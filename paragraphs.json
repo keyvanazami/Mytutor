@@ -1,0 +1,10 @@
+{
+  "topic": "How Transformer Neural Networks Work",
+  "paragraphs": [
+    "Transformers are a type of neural network architecture introduced in 2017 in a paper called Attention Is All You Need. They revolutionized natural language processing by replacing recurrent layers with a mechanism called self-attention, which lets every token in a sequence directly interact with every other token in parallel rather than sequentially.",
+    "The core operation in a transformer is self-attention. Each input token is projected into three vectors: a query, a key, and a value. The model computes how much each token should attend to every other token by taking dot products of queries with keys, scaling them, and applying a softmax to produce attention weights.",
+    "Transformers use multi-head attention, which runs several attention operations in parallel with different learned projections. Each head can specialize in different relationships, such as syntactic structure or long-range coreference. The outputs of all heads are concatenated and passed through a final linear layer to combine their perspectives.",
+    "Because attention itself has no notion of word order, transformers add positional encodings to input embeddings. These can be fixed sinusoidal patterns or learned vectors. Without them, the model would treat its input as an unordered set, which would be disastrous for language where word order carries critical meaning.",
+    "Modern large language models like GPT and Gemini stack dozens of transformer blocks, each containing attention plus a feed-forward network with residual connections and layer normalization. Training on enormous text corpora with next-token prediction lets these models learn rich representations that transfer to translation, summarization, and conversation."
+  ]
+}

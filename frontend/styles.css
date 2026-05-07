@@ -1,0 +1,144 @@
+:root {
+  --bg: #0e1116;
+  --panel: #161b22;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #58a6ff;
+  --idle: #3fb950;
+  --speaking: #d29922;
+  --listening: #db61a2;
+  --processing: #a371f7;
+  --danger: #f85149;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 20px;
+}
+
+header h1 {
+  margin: 0 0 12px 0;
+  font-size: 22px;
+}
+
+.state-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  font-size: 14px;
+}
+
+.state-label {
+  color: var(--muted);
+}
+
+.state-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  background: var(--panel);
+}
+
+.state-idle {
+  color: var(--idle);
+  border: 1px solid var(--idle);
+}
+.state-speaking {
+  color: var(--speaking);
+  border: 1px solid var(--speaking);
+}
+.state-listening_question {
+  color: var(--listening);
+  border: 1px solid var(--listening);
+}
+.state-answering_question {
+  color: var(--processing);
+  border: 1px solid var(--processing);
+}
+
+.counter {
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: auto;
+}
+
+#paragraph-card {
+  background: var(--panel);
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  min-height: 140px;
+  font-size: 16px;
+}
+
+.controls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid #30363d;
+  padding: 10px 18px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 120ms, background 120ms;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+#next-btn {
+  border-color: var(--idle);
+}
+#raise-hand-btn {
+  border-color: var(--listening);
+}
+#done-speaking-btn {
+  border-color: var(--processing);
+}
+
+.log-section {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#event-log {
+  max-height: 200px;
+  overflow-y: auto;
+  padding-left: 24px;
+  margin: 8px 0 0 0;
+}
+
+#event-log li {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin-bottom: 2px;
+}

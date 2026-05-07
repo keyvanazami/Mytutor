@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Gemini Live - Half-Duplex Paragraph Reader</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Half-Duplex Paragraph Reader</h1>
+        <div class="state-row">
+          <span class="state-label">State:</span>
+          <span id="state-indicator" class="state-pill state-idle">IDLE</span>
+          <span id="paragraph-counter" class="counter">paragraph 0 / 0</span>
+        </div>
+      </header>
+
+      <section id="paragraph-card">
+        <p id="paragraph-text">Loading paragraphs&hellip;</p>
+      </section>
+
+      <section class="controls">
+        <button id="next-btn" disabled>Next</button>
+        <button id="raise-hand-btn" disabled>Raise hand</button>
+        <button id="done-speaking-btn" disabled>Done speaking</button>
+      </section>
+
+      <section class="log-section">
+        <details>
+          <summary>Event log</summary>
+          <ol id="event-log"></ol>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "name": "live-test",
+  "version": "1.0.0",
+  "description": "Half-duplex Gemini Flash Live paragraph reader with raise-hand interruption",
+  "type": "module",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "keywords": [
+    "gemini",
+    "live",
+    "audio",
+    "half-duplex",
+    "tts"
+  ],
+  "author": "Keyvan Azami",
+  "license": "MIT",
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "ws": "^8.18.0"
+  }
+}
