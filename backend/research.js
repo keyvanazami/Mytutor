@@ -11,9 +11,13 @@
 
 const WIKI_OPENSEARCH = "https://en.wikipedia.org/w/api.php";
 const WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/";
-const ARXIV_QUERY = "http://export.arxiv.org/api/query";
+const ARXIV_QUERY = "https://export.arxiv.org/api/query";
 
 const DEFAULT_TIMEOUT_MS = 8000;
+// arXiv's public API is notoriously slow under load (5-15s typical, sometimes
+// more). Give it a separate, longer budget so transient slowness doesn't
+// reduce every lesson to Wikipedia-only.
+const ARXIV_TIMEOUT_MS = 25000;
 
 /** Time-bounded fetch — Wikipedia or arXiv hanging shouldn't stall a request. */
 async function fetchWithTimeout(url, opts = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
@@ -109,12 +113,22 @@ export async function searchArxiv(query, maxResults = 3) {
       search_query: `all:${query}`,
       max_results: String(maxResults),
     });
-    const resp = await fetchWithTimeout(`${ARXIV_QUERY}?${params}`);
+    const resp = await fetchWithTimeout(
+      `${ARXIV_QUERY}?${params}`,
+      {},
+      ARXIV_TIMEOUT_MS,
+    );
     if (!resp.ok) return [];
     const xml = await resp.text();
     return parseArxivAtom(xml);
   } catch (err) {
-    console.warn("[research] arxiv error:", err?.message ?? err);
+    // arXiv timeouts are expected under load. Lesson synthesis falls back to
+    // Wikipedia-only sources — log at info level so it's visible without
+    // looking like a real failure.
+    const message = err?.name === "AbortError"
+      ? `timed out after ${ARXIV_TIMEOUT_MS}ms (lesson will use Wikipedia-only)`
+      : String(err?.message ?? err);
+    console.info("[research] arxiv:", message);
     return [];
   }
 }
