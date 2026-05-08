@@ -6,7 +6,8 @@
   "main": "backend/server.js",
   "scripts": {
     "start": "node backend/server.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "gen-visuals": "node scripts/generate-visuals.js"
   },
   "engines": {
     "node": ">=24.0.0"

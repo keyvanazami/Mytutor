@@ -1,0 +1,78 @@
+<svg viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="14">
+  <style>
+    .box { fill: #f0f0f0; stroke: black; stroke-width: 1; }
+    .label { text-anchor: middle; dominant-baseline: central; }
+    .arrow { stroke: black; stroke-width: 1; marker-end: url(#arrowhead); fill: none; }
+    .arrow-red { stroke: red; stroke-width: 1; marker-end: url(#arrowhead); fill: none; }
+    .title { font-size: 16px; font-weight: bold; }
+    .small-text { font-size: 12px; }
+    .plus-circle { fill: #e0e0e0; stroke: black; stroke-width: 1; }
+    .plus-text { font-size: 20px; font-weight: bold; }
+  </style>
+
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="black" />
+    </marker>
+  </defs>
+
+  <!-- Left Side: Without Positional Encodings (The Problem) -->
+  <text x="150" y="30" class="label title">Without Positional Encodings</text>
+
+  <!-- Input Embeddings (unordered) -->
+  <rect x="75" y="70" width="150" height="50" class="box" />
+  <text x="150" y="95" class="label">Input Embeddings</text>
+  <text x="150" y="110" class="label small-text">(e.g., "The cat sat")</text>
+
+  <path d="M150 120 V160" class="arrow" />
+  <text x="150" y="140" class="label small-text" fill="red">No Word Order Info</text>
+
+  <!-- Attention Mechanism -->
+  <rect x="75" y="170" width="150" height="50" class="box" />
+  <text x="150" y="195" class="label">Attention Mechanism</text>
+
+  <path d="M150 220 V260" class="arrow-red" />
+  <text x="150" y="240" class="label small-text" fill="red">Treats input as unordered set</text>
+
+  <!-- Disastrous Output -->
+  <rect x="50" y="270" width="200" height="60" class="box" stroke="red"/>
+  <text x="150" y="290" class="label" fill="red">Disastrous Output</text>
+  <text x="150" y="310" class="label small-text" fill="red">Meaning Lost (e.g., "sat cat The")</text>
+  
+  <text x="150" y="355" class="label small-text">Because attention itself has no</text>
+  <text x="150" y="370" class="label small-text">notion of word order.</text>
+
+
+  <!-- Right Side: With Positional Encodings (The Solution) -->
+  <text x="450" y="30" class="label title">With Positional Encodings</text>
+
+  <!-- Input Embeddings -->
+  <rect x="375" y="70" width="150" height="50" class="box" />
+  <text x="450" y="95" class="label">Input Embeddings</text>
+  <text x="450" y="110" class="label small-text">(e.g., "The cat sat")</text>
+
+  <!-- Positional Encodings -->
+  <rect x="375" y="140" width="150" height="50" class="box" />
+  <text x="450" y="165" class="label">Positional Encodings</text>
+  <text x="450" y="180" class="label small-text">(Fixed Sinusoidal or Learned Vectors)</text>
+
+  <!-- Addition -->
+  <circle cx="450" cy="215" r="15" class="plus-circle" />
+  <text x="450" y="215" class="label plus-text">+</text>
+
+  <path d="M450 120 V200" class="arrow" />
+  <path d="M450 190 V200" class="arrow" />
+
+  <!-- Combined Embeddings -->
+  <rect x="375" y="240" width="150" height="60" class="box" />
+  <text x="450" y="260" class="label">Input Embeddings + PE</text>
+  <text x="450" y="280" class="label small-text">(Now includes word order)</text>
+
+  <path d="M450 300 V330" class="arrow" />
+
+  <!-- Attention Mechanism (with PE) -->
+  <rect x="375" y="340" width="150" height="50" class="box" />
+  <text x="450" y="365" class="label">Attention Mechanism</text>
+  <text x="450" y="380" class="label small-text">(Understands word order)</text>
+
+</svg>

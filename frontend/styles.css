@@ -26,7 +26,7 @@ body {
 }
 
 main {
-  max-width: 720px;
+  max-width: 1080px;
   margin: 0 auto;
   padding: 32px 20px;
 }
@@ -80,13 +80,59 @@ header h1 {
   margin-left: auto;
 }
 
+#paragraph-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-bottom: 20px;
+  align-items: stretch;
+}
+
+#paragraph-visual {
+  margin: 0;
+  padding: 12px;
+  background: #f5f7fa;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 200ms ease-in;
+  max-width: 480px;
+}
+
+#paragraph-visual[hidden] {
+  display: none;
+}
+
+#paragraph-visual.is-loaded {
+  opacity: 1;
+}
+
+#paragraph-visual-img {
+  max-width: 100%;
+  max-height: 360px;
+  height: auto;
+  display: block;
+}
+
 #paragraph-card {
   background: var(--panel);
   padding: 20px;
   border-radius: 8px;
-  margin-bottom: 20px;
   min-height: 140px;
   font-size: 16px;
+  flex: 1;
+}
+
+@media (min-width: 800px) {
+  #paragraph-layout {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  #paragraph-visual {
+    flex: 0 0 480px;
+  }
 }
 
 .controls {
