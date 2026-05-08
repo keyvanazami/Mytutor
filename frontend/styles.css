@@ -219,6 +219,28 @@ header h1 {
   flex: 1;
 }
 
+/* Bullet list shown while the speaker reads the full paragraph aloud.
+ * Tighter than browser defaults; sized so the bullets feel like notes,
+ * not body copy. */
+#paragraph-card .paragraph-bullets {
+  margin: 0;
+  padding-left: 1.25em;
+  list-style: disc;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 17px;
+  line-height: 1.45;
+}
+#paragraph-card .paragraph-bullets li {
+  padding-left: 4px;
+}
+/* Plain-text fallback (string-only paragraphs). */
+#paragraph-card > p {
+  margin: 0;
+  line-height: 1.55;
+}
+
 @media (min-width: 800px) {
   #paragraph-layout {
     flex-direction: row;

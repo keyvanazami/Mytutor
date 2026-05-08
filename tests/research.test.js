@@ -155,25 +155,72 @@ test("extractJsonObject returns null on garbage", () => {
   assert.equal(extractJsonObject(null), null);
 });
 
-test("extractParagraphs requires exactly 5 non-empty strings", () => {
+test("extractParagraphs accepts legacy bare-string shape and wraps to {text, bullets:[]}", () => {
   assert.deepEqual(extractParagraphs({ paragraphs: ["a", "b", "c", "d", "e"] }), [
-    "a",
-    "b",
-    "c",
-    "d",
-    "e",
+    { text: "a", bullets: [] },
+    { text: "b", bullets: [] },
+    { text: "c", bullets: [] },
+    { text: "d", bullets: [] },
+    { text: "e", bullets: [] },
   ]);
   assert.equal(extractParagraphs({ paragraphs: ["a", "b", "c", "d"] }), null);
   assert.equal(extractParagraphs({ paragraphs: ["a", "b", "c", "d", "e", "f"] }), null);
   assert.equal(extractParagraphs(null), null);
   // Bare array form (some models drop the wrapper).
   assert.deepEqual(extractParagraphs(["a", "b", "c", "d", "e"]), [
-    "a",
-    "b",
-    "c",
-    "d",
-    "e",
+    { text: "a", bullets: [] },
+    { text: "b", bullets: [] },
+    { text: "c", bullets: [] },
+    { text: "d", bullets: [] },
+    { text: "e", bullets: [] },
   ]);
+});
+
+test("extractParagraphs accepts new {text, bullets} shape", () => {
+  const out = extractParagraphs({
+    paragraphs: [
+      { text: "P1", bullets: ["b1a", "b1b"] },
+      { text: "P2", bullets: ["b2a"] },
+      { text: "P3", bullets: [] },
+      { text: "P4", bullets: ["b4a", "b4b", "b4c"] },
+      { text: "P5", bullets: ["b5"] },
+    ],
+  });
+  assert.deepEqual(out, [
+    { text: "P1", bullets: ["b1a", "b1b"] },
+    { text: "P2", bullets: ["b2a"] },
+    { text: "P3", bullets: [] },
+    { text: "P4", bullets: ["b4a", "b4b", "b4c"] },
+    { text: "P5", bullets: ["b5"] },
+  ]);
+});
+
+test("extractParagraphs filters non-string bullets and trims", () => {
+  const out = extractParagraphs({
+    paragraphs: [
+      { text: "P1", bullets: ["  b1a  ", null, undefined, "b1b"] },
+      { text: "P2", bullets: ["b2"] },
+      { text: "P3", bullets: ["b3"] },
+      { text: "P4", bullets: ["b4"] },
+      { text: "P5", bullets: ["b5"] },
+    ],
+  });
+  assert.deepEqual(out[0].bullets, ["b1a", "b1b"]);
+});
+
+test("extractParagraphs rejects entries missing text", () => {
+  assert.equal(
+    extractParagraphs({
+      paragraphs: [
+        { text: "P1", bullets: [] },
+        { bullets: ["no text"] },
+        { text: "P3", bullets: [] },
+        { text: "P4", bullets: [] },
+        { text: "P5", bullets: [] },
+      ],
+    }),
+    null,
+  );
 });
 
 // ---------- synthesizeLesson control flow ----------
@@ -207,7 +254,15 @@ test("synthesizeLesson parses 5 paragraphs from a clean first response", async (
     arxiv: [],
   });
   assert.equal(lesson.topic, "photosynthesis");
-  assert.deepEqual(lesson.paragraphs, ["P1", "P2", "P3", "P4", "P5"]);
+  // Paragraphs are normalized to {text, bullets} objects (legacy bare-string
+  // shape from the model is wrapped on the way out).
+  assert.deepEqual(lesson.paragraphs, [
+    { text: "P1", bullets: [] },
+    { text: "P2", bullets: [] },
+    { text: "P3", bullets: [] },
+    { text: "P4", bullets: [] },
+    { text: "P5", bullets: [] },
+  ]);
   // Sources are normalized title/url, the original Wikipedia entry kept.
   assert.equal(lesson.sources.wikipedia[0].title, "Photosynthesis");
   assert.equal(lesson.sources.wikipedia[0].url, "https://wiki");
@@ -246,7 +301,7 @@ test("synthesizeLesson handles markdown-fenced JSON output (Gemini's common quir
     '```json\n{"paragraphs": ["p1", "p2", "p3", "p4", "p5"]}\n```',
   ]);
   const lesson = await synthesizeLesson(genai, "topic", { wikipedia: [], arxiv: [] });
-  assert.equal(lesson.paragraphs[0], "p1");
+  assert.deepEqual(lesson.paragraphs[0], { text: "p1", bullets: [] });
 });
 
 // ---------- normalizeSources contract ----------

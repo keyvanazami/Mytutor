@@ -74,10 +74,15 @@ export function buildLessonPrompt(topic, sources, { strict = false } = {}) {
     "",
     buildSourcesBlock(sources),
     "",
-    `Produce exactly 5 paragraphs, each 50–80 words, suitable for a narrator to read aloud. Each paragraph should stand on its own (no "as we saw above"). The first paragraph introduces the topic; the last wraps it up. Plain prose only — no lists, no headings, no markdown.`,
+    `Produce exactly 5 paragraphs, each 50–80 words, suitable for a narrator to read aloud. Each paragraph should stand on its own (no "as we saw above"). The first paragraph introduces the topic; the last wraps it up. Plain prose only inside each paragraph's "text" field — no lists, no headings, no markdown.`,
+    "",
+    `For each paragraph also produce 2–3 short "bullets" (≤ 12 words each) that capture the paragraph's key points for on-screen display while the narrator reads. Bullets are not full sentences; they're concise glanceable facts.`,
     "",
     `Return JSON in this shape and nothing else:`,
-    `{"paragraphs": ["...", "...", "...", "...", "..."]}`,
+    `{"paragraphs": [`,
+    `  {"text": "Full paragraph text…", "bullets": ["Key point 1", "Key point 2", "Key point 3"]},`,
+    `  ... 4 more entries ...`,
+    `]}`,
   ].join("\n");
 }
 
@@ -102,9 +107,11 @@ export function extractJsonObject(raw) {
 }
 
 /**
- * Pull a 5-element string array out of a parsed JSON blob, regardless of
- * minor shape variations (e.g., model returns `{ paragraphs: [...] }` vs
- * a bare array). Returns null if it can't get exactly 5 non-empty strings.
+ * Pull a 5-element paragraph array out of a parsed JSON blob, normalizing
+ * across the new `{text, bullets}` shape and the legacy bare-string shape.
+ * Returns an array of `{text, bullets}` entries (bullets defaults to []
+ * when the model emits the old shape) or null if it can't get exactly 5
+ * non-empty entries.
  */
 export function extractParagraphs(parsed) {
   if (!parsed) return null;
@@ -114,8 +121,22 @@ export function extractParagraphs(parsed) {
   else if (Array.isArray(parsed.lesson)) arr = parsed.lesson;
   if (!arr) return null;
   const cleaned = arr
-    .map((p) => (typeof p === "string" ? p.trim() : ""))
-    .filter((p) => p.length > 0);
+    .map((p) => {
+      if (typeof p === "string") {
+        const t = p.trim();
+        return t ? { text: t, bullets: [] } : null;
+      }
+      if (p && typeof p === "object" && typeof p.text === "string") {
+        const text = p.text.trim();
+        if (!text) return null;
+        const bullets = Array.isArray(p.bullets)
+          ? p.bullets.map((b) => String(b || "").trim()).filter(Boolean)
+          : [];
+        return { text, bullets };
+      }
+      return null;
+    })
+    .filter((p) => p !== null);
   if (cleaned.length !== 5) return null;
   return cleaned;
 }

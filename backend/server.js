@@ -175,7 +175,12 @@ app.post("/api/lesson", async (req, res) => {
       { lessonId },
     );
     let completed = 0;
-    const visualPromises = lesson.paragraphs.map(async (text, i) => {
+    const visualPromises = lesson.paragraphs.map(async (p, i) => {
+      // Paragraphs are now `{ text, bullets }` objects from the synthesizer.
+      // The visual module is grounded in the full paragraph text (more
+      // signal than the bullet summary), but we tolerate the legacy
+      // bare-string shape just in case.
+      const text = typeof p === "string" ? p : (p && p.text) || "";
       const code = await generateVisualModule(ai, text, DEFAULT_VISUAL_MODEL);
       completed += 1;
       broadcastProgress(

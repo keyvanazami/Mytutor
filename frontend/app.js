@@ -68,6 +68,43 @@ async function loadParagraphs() {
   paragraphText.textContent = `Click "Next" to start. Topic: ${j.topic}.`;
 }
 
+// Each entry in the `paragraphs` array can be either:
+//   - a raw string (legacy shape)              → no bullets, render text as-is
+//   - { text, bullets: [string, ...] }         → speaker reads `text`, UI shows bullets
+// The two helpers below paper over the difference so the rest of the code
+// can ignore which shape the current lesson uses.
+function paragraphTextOf(p) {
+  if (typeof p === "string") return p;
+  if (p && typeof p === "object" && typeof p.text === "string") return p.text;
+  return "";
+}
+function paragraphBulletsOf(p) {
+  if (p && typeof p === "object" && Array.isArray(p.bullets)) return p.bullets;
+  return null;
+}
+
+// Render the paragraph card. If bullets are available, show a tight <ul>;
+// otherwise fall back to the raw paragraph text in a <p>. Either way, the
+// SPEAKER reads the full text (TTS uses paragraphTextOf in startTTS).
+function renderParagraphCard(p) {
+  const bullets = paragraphBulletsOf(p);
+  paragraphText.innerHTML = "";
+  if (bullets && bullets.length > 0) {
+    const ul = document.createElement("ul");
+    ul.className = "paragraph-bullets";
+    for (const b of bullets) {
+      const li = document.createElement("li");
+      li.textContent = b;
+      ul.appendChild(li);
+    }
+    paragraphText.appendChild(ul);
+  } else {
+    const para = document.createElement("p");
+    para.textContent = paragraphTextOf(p);
+    paragraphText.appendChild(para);
+  }
+}
+
 // ---------- WebSocket to server ----------
 let ws = null;
 let wsReady = false;
@@ -321,7 +358,7 @@ const sm = new StateMachine({
         logEvent(`resuming paragraph (${pendingResumeText.length} chars left)`);
         pendingResumeText = null;
       } else {
-        const text = paragraphs[currentIndex];
+        const text = paragraphTextOf(paragraphs[currentIndex]);
         prompt = `Read this paragraph aloud verbatim, with natural pacing: ${text}`;
       }
       wsSend({ type: "tts_request", text: prompt });
@@ -391,7 +428,7 @@ const sm = new StateMachine({
 // Returns null when the model already finished the paragraph (no resume).
 function computeResumeSliceForCurrentParagraph() {
   if (currentIndex < 0 || currentIndex >= paragraphs.length) return null;
-  const paragraph = paragraphs[currentIndex];
+  const paragraph = paragraphTextOf(paragraphs[currentIndex]);
   // Primary: transcript-based.
   const fromTranscript = computeResumeSlice(paragraph, pausedTranscript);
   if (fromTranscript) return fromTranscript;
@@ -634,7 +671,7 @@ async function startParagraphTurn({ advance }) {
     }
     pausedTranscript = "";
     currentIndex += 1;
-    paragraphText.textContent = paragraphs[currentIndex];
+    renderParagraphCard(paragraphs[currentIndex]);
     updateVisualForIndex(currentIndex);
   }
   // Resume audio context on user gesture (autoplay policy). On the
