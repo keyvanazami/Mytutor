@@ -347,24 +347,28 @@ const sm = new StateMachine({
   },
   onStateChange: ({ from, to, event }) => {
     logEvent(`${from} -> ${to} via ${event}`);
+    // Always render so buttons track state even during the brief IDLE
+    // window before a synthesized resume CLICK_NEXT fires.
+    render();
     // Resume hook: Q&A just finished. If the model didn't finish the
     // paragraph before the user interrupted, compute the unspoken tail
     // and synthesize a CLICK_NEXT on the SAME paragraph so the speaker
-    // picks back up. Done synchronously so the IDLE render() never
-    // arms the auto-advance timer (the pendingResumeText guard there
-    // belt-and-suspenders this same property).
+    // picks back up. Done SYNCHRONOUSLY (no await on audioCtx.resume —
+    // the context is already running from the answer playback we just
+    // finished) so the IDLE→SPEAKING transition lands in the same tick
+    // and render() updates the buttons (raiseHand enabled) immediately.
     if (from === STATES.ANSWERING_QUESTION && to === STATES.IDLE) {
       const slice = computeResumeSliceForCurrentParagraph();
       if (slice) {
         pendingResumeText = slice;
         logEvent("auto-resume firing");
-        startParagraphTurn({ advance: false });
-        // render() will be called from the synthesized state transition;
-        // skip the trailing render() below so we don't double-paint.
-        return;
+        // Inline equivalent of startParagraphTurn({ advance: false })
+        // without the async audioCtx.resume() — context is already on.
+        if (sm.canClickNext) {
+          sm.send(EVENTS.CLICK_NEXT);
+        }
       }
     }
-    render();
   },
 });
 
@@ -491,7 +495,10 @@ function armAutoAdvance() {
 function render() {
   stateIndicator.textContent = sm.state;
   stateIndicator.className = "state-pill state-" + sm.state.toLowerCase();
-  nextBtn.disabled = !sm.canClickNext;
+  // While a resume is pending the state is briefly IDLE before the
+  // synthesized CLICK_NEXT lands. Keep Next disabled in that window so
+  // a stray click doesn't skip the resume by accident.
+  nextBtn.disabled = !sm.canClickNext || pendingResumeText !== null;
   raiseHandBtn.disabled = !sm.canRaiseHand;
   doneSpeakingBtn.disabled = !sm.canSignalDoneSpeaking;
   paragraphCounter.textContent = `paragraph ${
