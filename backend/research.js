@@ -14,10 +14,13 @@ const WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/";
 const ARXIV_QUERY = "https://export.arxiv.org/api/query";
 
 const DEFAULT_TIMEOUT_MS = 8000;
-// arXiv's public API is notoriously slow under load (5-15s typical, sometimes
-// more). Give it a separate, longer budget so transient slowness doesn't
-// reduce every lesson to Wikipedia-only.
-const ARXIV_TIMEOUT_MS = 25000;
+// arXiv's public API is chronically slow (often 10-30s). We give it a tight
+// 5-second budget so it only contributes when it's actually fast: lesson
+// synthesis grounds primarily on Wikipedia and shouldn't wait on arXiv. If
+// arXiv hits this budget, the lesson builds Wikipedia-only — still useful,
+// and the user isn't punished with a 25-second pre-synthesis stall.
+// Override with ARXIV_TIMEOUT_MS env var if you want to wait longer.
+const ARXIV_TIMEOUT_MS = Number(process.env.ARXIV_TIMEOUT_MS) || 5000;
 
 /** Time-bounded fetch — Wikipedia or arXiv hanging shouldn't stall a request. */
 async function fetchWithTimeout(url, opts = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
