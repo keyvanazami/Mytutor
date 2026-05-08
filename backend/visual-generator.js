@@ -11,11 +11,11 @@
 // contract, and pulling in the express graph would slow tests and tangle
 // dependencies. Keep it standalone.
 
-// Default model for visual generation. Honor an env override the same way
-// the original script did so existing GEMINI_VISUAL_MODEL deployments keep
-// working.
+// Default model for visual generation. Use the full Flash model (not Lite).
+// `gemini-flash-latest` is the rolling alias that resolves to the current
+// Flash GA on this API key. Override with GEMINI_VISUAL_MODEL if needed.
 export const DEFAULT_VISUAL_MODEL =
-  process.env.GEMINI_VISUAL_MODEL || "gemini-3.1-flash-lite";
+  process.env.GEMINI_VISUAL_MODEL || "gemini-flash-latest";
 
 /** Build the prompt sent to Gemini for a single paragraph's visual. */
 export function JS_PROMPT(concept) {
