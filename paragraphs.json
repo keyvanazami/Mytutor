@@ -4,41 +4,41 @@
     {
       "text": "Transformers are a type of neural network architecture introduced in 2017 in a paper called Attention Is All You Need. They revolutionized natural language processing by replacing recurrent layers with a mechanism called self-attention, which lets every token in a sequence directly interact with every other token in parallel rather than sequentially.",
       "bullets": [
-        "Introduced in 2017 in 'Attention Is All You Need'",
-        "Replaced recurrent layers with self-attention",
-        "Every token interacts with every other token in parallel"
+        "Born in 2017 — \"Attention Is All You Need\"",
+        "Killed the RNN bottleneck — no more step-by-step",
+        "Every token chats with every other, all at once"
       ]
     },
     {
       "text": "The core operation in a transformer is self-attention. Each input token is projected into three vectors: a query, a key, and a value. The model computes how much each token should attend to every other token by taking dot products of queries with keys, scaling them, and applying a softmax to produce attention weights.",
       "bullets": [
-        "Each token is projected into a query, key, and value vector",
-        "Attention weight = softmax(Q · K / √d)",
-        "Weights determine how much each token attends to others"
+        "Each token splits into 3 vectors: Query, Key, Value",
+        "Score = Q · K  →  scaled  →  softmax  →  weights",
+        "Weights × Values = the token's new look at the sequence"
       ]
     },
     {
       "text": "Transformers use multi-head attention, which runs several attention operations in parallel with different learned projections. Each head can specialize in different relationships, such as syntactic structure or long-range coreference. The outputs of all heads are concatenated and passed through a final linear layer to combine their perspectives.",
       "bullets": [
-        "Multiple attention heads run in parallel",
-        "Each head learns a different relationship type",
-        "Outputs are concatenated and linearly combined"
+        "Many \"heads\" attend in parallel — independent perspectives",
+        "Heads specialize: grammar, coreference, topic, style…",
+        "Concat all heads → one final linear mix"
       ]
     },
     {
       "text": "Because attention itself has no notion of word order, transformers add positional encodings to input embeddings. These can be fixed sinusoidal patterns or learned vectors. Without them, the model would treat its input as an unordered set, which would be disastrous for language where word order carries critical meaning.",
       "bullets": [
-        "Attention is order-agnostic by default",
-        "Positional encodings (sinusoidal or learned) are added to embeddings",
-        "Without them, the model would see input as an unordered bag"
+        "Attention is order-blind — \"dog bites man\" = \"man bites dog\"",
+        "Positional encodings (sin/cos waves or learned) add the where",
+        "Same words, different positions → different meanings restored"
       ]
     },
     {
       "text": "Modern large language models like GPT and Gemini stack dozens of transformer blocks, each containing attention plus a feed-forward network with residual connections and layer normalization. Training on enormous text corpora with next-token prediction lets these models learn rich representations that transfer to translation, summarization, and conversation.",
       "bullets": [
-        "Stacks of dozens of transformer blocks",
-        "Each block: attention + feed-forward + residuals + LayerNorm",
-        "Trained on web-scale text via next-token prediction"
+        "GPT, Gemini = stacks of dozens of transformer blocks",
+        "Each block: attention + FFN + residual + LayerNorm",
+        "Trained on the open web to predict the next token — one skill, many uses"
       ]
     }
   ]

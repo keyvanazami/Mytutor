@@ -76,7 +76,7 @@ export function buildLessonPrompt(topic, sources, { strict = false } = {}) {
     "",
     `Produce exactly 5 paragraphs, each 50–80 words, suitable for a narrator to read aloud. Each paragraph should stand on its own (no "as we saw above"). The first paragraph introduces the topic; the last wraps it up. Plain prose only inside each paragraph's "text" field — no lists, no headings, no markdown.`,
     "",
-    `For each paragraph also produce 2–3 short "bullets" (≤ 12 words each) that capture the paragraph's key points for on-screen display while the narrator reads. Bullets are not full sentences; they're concise glanceable facts.`,
+    `For each paragraph also produce 2–3 short "bullets" (≤ 14 words each) for a chalkboard summary that the listener glances at while the narrator reads. Make the bullets MEMORABLE: concrete examples, short formulas, vivid contrasts, named-entity callouts, "X killed Y" framings. Avoid dry restatement; pretend you're a teacher writing notes that should stick. Bullets are NOT full sentences and NOT a TL;DR — they're the headline facts.`,
     "",
     `Return JSON in this shape and nothing else:`,
     `{"paragraphs": [`,

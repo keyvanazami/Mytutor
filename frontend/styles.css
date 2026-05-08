@@ -210,35 +210,81 @@ header h1 {
   opacity: 1;
 }
 
+/* ===== Chalkboard paragraph card ===== */
+/*
+ * The visible paragraph card is styled like a chalkboard: dark green slate
+ * with subtle grain, a wooden frame (warm brown border with shadow), and
+ * cream-colored handwritten text. The narrator still reads the full
+ * paragraph; the chalkboard shows the bullets a student would write down.
+ */
 #paragraph-card {
-  background: var(--panel);
-  padding: 20px;
-  border-radius: 8px;
-  min-height: 140px;
-  font-size: 16px;
+  /* Layered background:
+   *   1. Faint chalk-dust noise (repeating linear gradient at 45deg)
+   *   2. Subtle vignette toward the center
+   *   3. Base slate green
+   */
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.018) 0 1px,
+      transparent 1px 5px
+    ),
+    radial-gradient(
+      ellipse at 30% 20%,
+      rgba(255, 255, 255, 0.04) 0%,
+      transparent 60%
+    ),
+    linear-gradient(180deg, #2c4a32 0%, #213a26 100%);
+  color: #f5efdc; /* warm chalk cream */
+  padding: 28px 32px;
+  border: 10px solid #5b3a23; /* wooden frame */
+  border-radius: 6px;
+  min-height: 200px;
   flex: 1;
+  box-shadow:
+    inset 0 0 60px rgba(0, 0, 0, 0.35),
+    inset 0 2px 0 rgba(255, 255, 255, 0.05),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+  /* Soft chalk-stroke vibe on text. */
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.18);
+  font-family: "Caveat", "Comic Sans MS", "Bradley Hand", cursive;
 }
 
 /* Bullet list shown while the speaker reads the full paragraph aloud.
- * Tighter than browser defaults; sized so the bullets feel like notes,
- * not body copy. */
+ * Bigger than body copy because handwriting fonts read smaller. */
 #paragraph-card .paragraph-bullets {
   margin: 0;
-  padding-left: 1.25em;
-  list-style: disc;
+  padding-left: 1.5em;
+  list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 17px;
-  line-height: 1.45;
+  gap: 14px;
+  font-size: 30px;
+  line-height: 1.25;
+  font-weight: 500;
 }
 #paragraph-card .paragraph-bullets li {
-  padding-left: 4px;
+  position: relative;
+  padding-left: 6px;
 }
-/* Plain-text fallback (string-only paragraphs). */
+/* Hand-drawn-looking bullet glyph in chalk cream. */
+#paragraph-card .paragraph-bullets li::before {
+  content: "✦";
+  position: absolute;
+  left: -1.1em;
+  top: 0;
+  color: #f0d878; /* yellow chalk */
+  font-size: 0.85em;
+  text-shadow: 0 0 2px rgba(240, 216, 120, 0.4);
+}
+
+/* Plain-text fallback (legacy bare-string paragraphs, or first-load
+ * "Click Next to start" message). */
 #paragraph-card > p {
   margin: 0;
-  line-height: 1.55;
+  font-size: 28px;
+  line-height: 1.4;
+  font-weight: 500;
 }
 
 @media (min-width: 800px) {
