@@ -137,12 +137,18 @@ wss.on("connection", async (clientWs) => {
     try {
       switch (parsed.type) {
         case "tts_request": {
-          // Send a text turn to Gemini to be read aloud. We end the turn
-          // immediately so the model produces audio without waiting.
-          liveSession.sendClientContent({
-            turns: [{ role: "user", parts: [{ text: parsed.text }] }],
-            turnComplete: true,
-          });
+          // Send the paragraph text for the model to read aloud.
+          //
+          // For gemini-3.1-flash-live-preview, sendClientContent is restricted
+          // to seeding initial history only (any post-open use → "Precondition
+          // check failed"). All real-time text must go through
+          // sendRealtimeInput({ text }), which the server treats as a complete
+          // user turn and responds with audio. See:
+          //   https://ai.google.dev/gemini-api/docs/live-api/capabilities
+          //
+          // The 2.5 native-audio family ALSO accepts this form, so we use it
+          // unconditionally to support both model generations.
+          liveSession.sendRealtimeInput({ text: parsed.text });
           break;
         }
         case "activity_start":
