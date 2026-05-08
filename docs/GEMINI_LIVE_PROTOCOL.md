@@ -1,0 +1,353 @@
+# Gemini Live — protocol notes
+
+A practical reference for how the Gemini Live API works in the JS SDK
+(`@google/genai`), focused on the signals and handshakes you actually have
+to get right to build a half-duplex voice app like this one. Everything
+here is grounded in what we hit while building `live-test`, plus the
+authoritative Google docs.
+
+If you are looking for a marketing overview, read [ai.google.dev/gemini-api/docs/live-api](https://ai.google.dev/gemini-api/docs/live-api). This file is for the protocol mechanics.
+
+---
+
+## 1. Connection lifecycle
+
+Gemini Live runs over a single bidirectional WebSocket. The SDK wraps it as
+`ai.live.connect({ model, config, callbacks })` and returns a `LiveSession`
+object you call `sendClientContent` / `sendRealtimeInput` on.
+
+```
+   client                              server
+     │                                    │
+     │ ──────────── open WS ───────────►  │
+     │                                    │
+     │ ◄──────── BidiGenerateContentSetup ┤   (init handshake)
+     │                                    │
+     │ ──── BidiGenerateContentClientContent / ClientRealtimeInput ────►
+     │ ◄─── BidiGenerateContentServerContent (audio / text deltas)  ───
+     │ ◄─── serverContent.turnComplete=true                          ───
+     │                                    │
+     │ ────────── close (any) ──────────► │
+```
+
+Lifecycle events the JS SDK surfaces via `callbacks`:
+
+| Event       | Meaning                                                       |
+|-------------|---------------------------------------------------------------|
+| `onopen`    | WS handshake done; you may now send messages.                 |
+| `onmessage` | Server frame received. Your handler decodes the union type.   |
+| `onerror`   | Transport or auth error. Often delivered just before `onclose`. |
+| `onclose`   | Session is dead. Inspect `event.reason` to decide what to do. |
+
+Common close reasons we observed:
+
+- `Request had invalid authentication credentials.` — your API key is the wrong type. AI Studio keys begin with `AIzaSy`. OAuth access tokens (`AQ.…`) won't work without `vertexai: true`.
+- `Precondition check failed.` — you broke a protocol rule. The model and SDK list says what's allowed; common cause is sending `sendClientContent` after the session has already opened on Gemini 3.1+ (see §6).
+
+---
+
+## 2. Setup config — what each field actually does
+
+```js
+const session = await ai.live.connect({
+  model: "gemini-2.5-flash-native-audio-latest",
+  config: {
+    responseModalities: [Modality.AUDIO],
+    realtimeInputConfig: {
+      automaticActivityDetection: { disabled: true },
+    },
+  },
+  callbacks: { onopen, onmessage, onerror, onclose },
+});
+```
+
+| Field                                                 | Purpose                                                                                                                                                                            |
+|-------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `responseModalities`                                  | What you want back. `[AUDIO]` for voice; `[TEXT]` for transcripts; you can include both but most models pick one path per turn.                                                    |
+| `realtimeInputConfig.automaticActivityDetection`      | Server-side VAD. **Default: enabled** — server decides when the user finished speaking. **`{ disabled: true }`** — you signal turn boundaries manually with `activityStart/End`.   |
+| `outputAudioTranscription` / `inputAudioTranscription` | If you want word-level transcripts of either side as a side-stream.                                                                                                                |
+| `speechConfig`                                         | Choose voice, language. Optional.                                                                                                                                                  |
+| `systemInstruction`                                    | The system prompt. Sent once on connect.                                                                                                                                           |
+
+**Picking the model is half the battle.** Each model variant supports a
+different subset of the above. As of writing:
+
+- `gemini-2.5-flash-native-audio-latest` and the dated previews — full
+  feature set including manual activity detection.
+- `gemini-3.1-flash-live-preview` — newer, but **also restricts
+  `sendClientContent`** (see §6); manual activity detection works.
+
+Always cross-check support against `https://ai.google.dev/gemini-api/docs/live-api/capabilities` for the model you are pinning.
+
+---
+
+## 3. Sending things to the model
+
+There are two send methods and you must use them for the right purposes.
+
+### 3.1 `sendClientContent({ turns, turnComplete })`
+
+This is for **seeding initial conversation history** — for example, replaying
+prior turns when reconnecting. On Gemini 3.1+ that is *the only* time it is
+legal; calling it for live messaging after the session has opened produces
+`Precondition check failed.`
+
+```js
+session.sendClientContent({
+  turns: [
+    { role: "user", parts: [{ text: "Hi, who are you?" }] },
+    { role: "model", parts: [{ text: "I'm a model." }] },
+  ],
+  turnComplete: true,
+});
+```
+
+### 3.2 `sendRealtimeInput({ … })`
+
+This is the workhorse. It accepts one of several union shapes per call:
+
+| Shape                                               | When to send                                                                                                                                  |
+|-----------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| `{ text: "…" }`                                     | You want the model to receive text and respond. **Use this for live text input on 2.5 *and* 3.1.** Treated as a complete user turn server-side. |
+| `{ audio: { data: <base64-pcm>, mimeType: "audio/pcm;rate=16000" } }` | Streaming user audio chunk. Send as you capture from the mic; format is **16-bit signed PCM little-endian @ 16 kHz**.                         |
+| `{ activityStart: {} }`                             | (Manual VAD only) "User turn begins now." You generally call this once and follow with `audio` chunks.                                          |
+| `{ activityEnd: {} }`                               | (Manual VAD only) "User turn ends now." Tells the server to commit and respond.                                                                 |
+| `{ videoStart / videoEnd / video }`                 | Same idea for camera/screen frames if your model is multimodal.                                                                               |
+
+**The critical rule:** with `automaticActivityDetection.disabled = true`, every user audio segment must be wrapped by an `activityStart` *before* and `activityEnd` *after*. Sending `activityEnd` without an open user activity → server may close with `Precondition check failed.`
+
+---
+
+## 4. Receiving things — the `serverContent` envelope
+
+Server frames arrive on `onmessage`. The shape that matters for half-duplex
+audio is:
+
+```js
+{
+  serverContent: {
+    modelTurn: {
+      parts: [
+        { inlineData: { mimeType: "audio/pcm;rate=24000", data: "<base64>" } },
+        // possibly more parts in the same frame, or text parts
+      ],
+    },
+    turnComplete: false,        // becomes true on the *final* frame of the turn
+    interrupted: false,         // true if your barge-in caused the model to stop
+    generationComplete: false,  // server set internal generation done; usually
+                                // followed by turnComplete in the same/next frame
+    inputTranscription:  { text: "...", finished: bool },   // optional, if enabled
+    outputTranscription: { text: "...", finished: bool },   // optional, if enabled
+    groundingMetadata: { ... },  // present when the model used search/tools
+  },
+}
+```
+
+Other top-level union shapes you may see on `onmessage`:
+
+- `setupComplete: {}` — the server-side setup (instructions, tools, compile)
+  is done. The SDK also resolves `connect()` around this point.
+- `toolCall: { functionCalls: [...] }` — model wants to invoke a tool.
+- `toolCallCancellation` — model retracted a tool call.
+- `goAway: { timeLeft: "..." }` — server is about to close, often for a
+  rolling restart.
+- `sessionResumptionUpdate: { newHandle, resumable: bool }` — handle for
+  reconnecting without losing state.
+
+---
+
+## 5. The signals you must wire up (and the order they fire)
+
+### 5.1 The model speaking
+
+```
+client → sendRealtimeInput({ text: "..." })
+        ─────────────────────────────────────────►
+                                              server
+client ◄────── serverContent.modelTurn.parts[*].inlineData (chunk 1)
+client ◄────── serverContent.modelTurn.parts[*].inlineData (chunk 2)
+                ...
+client ◄────── serverContent.modelTurn.parts[*].inlineData (chunk N)
+client ◄────── serverContent.turnComplete = true
+```
+
+`turnComplete` is the **only** trustworthy "done speaking" signal. Audio
+chunks arrive streaming, so your local "all scheduled `BufferSourceNode`s
+have ended" check will go true *between* chunks — the queue is empty for
+a few ms while the next chunk is in flight. **If you flip your UI on the
+local drain alone, you will enable the Next button mid-paragraph.**
+
+The correct pattern is a two-condition latch:
+
+```js
+let turnCompleteReceived = false;
+
+function maybeFireTurnDone() {
+  if (!turnCompleteReceived) return;
+  if (activeSources.length > 0) return;   // still playing audio
+  // …fire SPEECH_COMPLETE state-machine event…
+}
+
+// onmessage:
+if (msg.serverContent?.turnComplete) {
+  turnCompleteReceived = true;
+  maybeFireTurnDone();
+}
+
+// each BufferSource.onended:
+maybeFireTurnDone();
+
+// reset on new turn:
+turnCompleteReceived = false;
+```
+
+This is what the bug `c209137` ("Fix UI sync") in this repo fixed.
+
+### 5.2 The user speaking (manual VAD, half-duplex)
+
+```
+client: stop any active model audio                    (hard-stop, not fade)
+client → sendRealtimeInput({ activityStart: {} })
+client → sendRealtimeInput({ audio: { ...chunk1 } })
+client → sendRealtimeInput({ audio: { ...chunk2 } })
+        ...
+client → sendRealtimeInput({ activityEnd:   {} })       // commit
+                                              server
+client ◄────── serverContent.modelTurn.parts[*].inlineData (answer audio)
+client ◄────── serverContent.turnComplete = true
+```
+
+Important: with manual VAD, the server does **not** start generating the
+answer until it sees `activityEnd`. If your end-of-utterance detector
+(silence detection, manual button) misses, the user will sit waiting
+forever.
+
+### 5.3 Barge-in (raise hand)
+
+```
+user clicks "Raise hand"
+client: stop all model audio sources, call audioContext.suspend()
+client: optionally signal interrupt via SDK if the model supports it
+client → automaticActivityDetection ? user audio just begins flowing
+                                    : sendRealtimeInput({ activityStart: {} })
+                                      then audio chunks
+                                      then sendRealtimeInput({ activityEnd: {} })
+client ◄────── serverContent.interrupted = true   (if server-side VAD detected it)
+client ◄────── new modelTurn (the answer)
+```
+
+There is no separate "cancel current generation" call. Stopping audio
+locally + starting user activity is the cancellation. The server will
+emit `interrupted: true` in a subsequent frame to acknowledge it.
+
+---
+
+## 6. Model-specific gotchas we hit
+
+### 6.1 Gemini 3.1 — `sendClientContent` is for history seeding only
+
+On `gemini-3.1-flash-live-preview` (and likely successors), calling
+`sendClientContent` after the session is open closes the session with
+`Precondition check failed.`
+
+- **Use `sendRealtimeInput({ text })` for live text input.** It is treated
+  as a complete user turn and works on both 2.5 and 3.1.
+- The 3.1 docs explicitly call this out under "Capabilities → Send and
+  receive": [ai.google.dev/gemini-api/docs/live-api/capabilities](https://ai.google.dev/gemini-api/docs/live-api/capabilities).
+- This is the bug `a3139b3` in this repo fixed.
+
+### 6.2 Streaming-drain false-positive (model-agnostic)
+
+See §5.1. Hits any model. Fixed by latching `turnComplete`.
+
+### 6.3 API key vs OAuth token
+
+`new GoogleGenAI({ apiKey })` expects an AI Studio key
+(`AIzaSy…`). If you pass an OAuth access token (`AQ.…` or `ya29.…`), the
+server returns `Request had invalid authentication credentials.` because
+the SDK is sending it as `?key=<token>` rather than as
+`Authorization: Bearer <token>`.
+
+For OAuth-based access (Vertex AI / service account / `gcloud auth
+application-default print-access-token`), initialize the SDK as
+`new GoogleGenAI({ vertexai: true, project, location })` and let it pick
+up Application Default Credentials, **not** as `{ apiKey }`.
+
+### 6.4 Audio formats are asymmetric
+
+| Direction          | Encoding                                      |
+|--------------------|-----------------------------------------------|
+| **Client → server**| `audio/pcm;rate=16000`, 16-bit signed LE PCM. |
+| **Server → client**| `audio/pcm;rate=24000`, 16-bit signed LE PCM. |
+
+If you reuse the same `AudioContext` sample rate constant for both
+directions, mic capture will be slow-played and the server will reject
+your audio. They are different.
+
+### 6.5 `getUserMedia` requires a secure context
+
+`navigator.mediaDevices` is `undefined` on plain HTTP origins that aren't
+`localhost`. Either serve the page from `localhost` (SSH-forwarded if you
+must), or put it behind HTTPS — Tailscale Serve works well for dev:
+
+```bash
+tailscale serve --bg --https=8443 http://localhost:3123
+```
+
+This is a browser security policy, not a Gemini issue, but every voice
+project has to deal with it.
+
+---
+
+## 7. State-machine contract for half-duplex
+
+```
+                      ┌──────┐
+            CLICK ───►│ IDLE │◄─── ANSWER_PLAYBACK_COMPLETE
+            NEXT  ┌──►└──────┘
+                  │       │
+                  │       ▼
+                  │ ┌──────────┐
+                  │ │ SPEAKING │◄── TTS_PLAYBACK_COMPLETE = (turnComplete && drain)
+                  │ └──────────┘
+                  │       │
+                  │       │ CLICK_RAISE_HAND
+                  │       ▼
+                  │ ┌─────────────────┐
+                  │ │ LISTENING_      │
+                  │ │   QUESTION      │
+                  │ └─────────────────┘
+                  │       │
+                  │       │ USER_DONE_SPEAKING
+                  │       ▼
+                  │ ┌──────────────────┐
+                  └─┤ ANSWERING_       │
+                    │   QUESTION       │
+                    └──────────────────┘
+```
+
+Hard invariants this app enforces (and that the tests verify):
+
+1. The **mic** is hard-stopped (`MediaStreamTrack.stop()`) before any TTS audio plays.
+2. The **TTS audio** is hard-stopped (`BufferSource.stop()` on every active source) before `getUserMedia` is called.
+3. The **Next button** is enabled iff the state is exactly `IDLE`. It is *never* enabled simultaneously with mic active.
+4. **Stale events are rejected** by a generation counter: a `TTS_PLAYBACK_COMPLETE` arriving from a generation older than the current one is dropped. Without this, a slow drain after the user already raised hand could flip you back to `IDLE` and re-enable Next while you are listening.
+
+See `frontend/state-machine.js` for the implementation and
+`tests/timing.test.js` / `tests/state-machine.test.js` for the
+verification.
+
+---
+
+## 8. References
+
+- Gemini Live API capabilities (canonical):
+  https://ai.google.dev/gemini-api/docs/live-api/capabilities
+- Gemini 3.1 Flash Live preview model card:
+  https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-live-preview
+- `@google/genai` SDK source:
+  https://github.com/googleapis/js-genai
+- Google's own SDK skill guide (mirrors the protocol rules):
+  https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-live-api-dev/SKILL.md
+- Tailscale Serve (for HTTPS dev):
+  https://tailscale.com/kb/1242/tailscale-serve

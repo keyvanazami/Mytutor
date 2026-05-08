@@ -125,6 +125,15 @@ true } } })` session and relays JSON-framed messages in both directions:
 The model is configurable via `GEMINI_LIVE_MODEL`; default is
 `gemini-2.5-flash-preview-native-audio-dialog`.
 
+## Protocol reference
+
+See [docs/GEMINI_LIVE_PROTOCOL.md](docs/GEMINI_LIVE_PROTOCOL.md) for a deep
+dive on Gemini Live's signals and handshakes — the lifecycle, the
+`sendClientContent` vs `sendRealtimeInput` distinction (load-bearing on
+3.1+), the `serverContent.turnComplete` latch you need for correct UI
+sync, manual vs automatic activity detection, and the model-specific
+gotchas this project hit while being built.
+
 ## Known limitations
 
 These are things this build did not verify end-to-end:
