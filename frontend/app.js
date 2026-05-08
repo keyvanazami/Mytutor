@@ -356,6 +356,43 @@ function handleServerMessage(msg) {
 }
 
 // ---------- Rendering ----------
+//
+// Auto-advance behavior: after the model finishes a paragraph (state flips
+// to IDLE with a next paragraph available), wait AUTO_ADVANCE_MS and then
+// auto-trigger Next. Cancelled the moment the user does anything that
+// transitions out of IDLE (Next click, Raise hand). Skipped on the very
+// first IDLE (currentIndex == -1) so the user has to start manually.
+const AUTO_ADVANCE_MS = 5000;
+let autoAdvanceTimer = null;
+let autoAdvanceDeadline = 0;
+
+function clearAutoAdvance() {
+  if (autoAdvanceTimer !== null) {
+    clearTimeout(autoAdvanceTimer);
+    autoAdvanceTimer = null;
+    autoAdvanceDeadline = 0;
+    logEvent("auto-advance cancelled");
+  }
+}
+
+function armAutoAdvance() {
+  if (autoAdvanceTimer !== null) return; // already armed
+  if (currentIndex < 0) return; // initial load — wait for user
+  if (currentIndex >= paragraphs.length - 1) return; // last paragraph
+  autoAdvanceDeadline = Date.now() + AUTO_ADVANCE_MS;
+  logEvent(`auto-advance armed (${AUTO_ADVANCE_MS / 1000}s)`);
+  autoAdvanceTimer = setTimeout(() => {
+    autoAdvanceTimer = null;
+    autoAdvanceDeadline = 0;
+    // Re-check: user might have done something between fire and now.
+    if (sm.state !== STATES.IDLE) return;
+    if (currentIndex >= paragraphs.length - 1) return;
+    logEvent("auto-advance firing");
+    // Trigger the same path as a manual click.
+    nextBtn.click();
+  }, AUTO_ADVANCE_MS);
+}
+
 function render() {
   stateIndicator.textContent = sm.state;
   stateIndicator.className = "state-pill state-" + sm.state.toLowerCase();
@@ -365,6 +402,13 @@ function render() {
   paragraphCounter.textContent = `paragraph ${
     currentIndex + 1
   } / ${paragraphs.length}`;
+
+  // Drive auto-advance off the rendered state.
+  if (sm.state === STATES.IDLE) {
+    armAutoAdvance();
+  } else {
+    clearAutoAdvance();
+  }
 }
 
 // ---------- Visual loading ----------
