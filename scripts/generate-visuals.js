@@ -9,8 +9,8 @@
 //
 // Constraints:
 //   - GEMINI_API_KEY MUST come from env (.env via dotenv). Never hardcoded.
-//   - Default model is gemini-3.1-flash-lite (text generation, not image —
-//     we want JS code, not pixels). Override via GEMINI_VISUAL_MODEL.
+//   - Default model is gemini-flash-latest (full Flash, not Lite — we want
+//     JS code, not pixels). Override via GEMINI_VISUAL_MODEL.
 //   - Print one summary line per paragraph.
 //
 // Prompt + cleanup + init-export validation live in
