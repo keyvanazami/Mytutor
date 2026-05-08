@@ -95,6 +95,11 @@ wss.on("connection", async (clientWs) => {
         realtimeInputConfig: {
           automaticActivityDetection: { disabled: true },
         },
+        // Side-stream transcript of the model's own audio output. The frontend
+        // accumulates these chunks during SPEAKING and uses them to compute
+        // where to resume the paragraph after a raise-hand → Q&A round-trip.
+        // See frontend/resume-slice.js + the resume logic in app.js.
+        outputAudioTranscription: {},
       },
       callbacks: {
         onopen: () => {

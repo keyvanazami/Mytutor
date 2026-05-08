@@ -19,6 +19,11 @@ import {
   EVENTS,
 } from "/state-machine.js";
 import { visualUrlForIndex } from "/visual-url.js";
+import {
+  computeResumeSlice,
+  timeFallback,
+  MIN_USEFUL_TRANSCRIPT,
+} from "/resume-slice.js";
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -99,6 +104,21 @@ let activeTurnGeneration = null; // tags playback to a state-machine generation
 // empty mid-stream. We must wait for both `turnCompleteReceived` AND
 // `activeSources.length === 0` before firing the completion event.
 let turnCompleteReceived = false;
+
+// ---------- Resume-after-question state ----------
+// Accumulator for `serverContent.outputTranscription.text` chunks that arrive
+// while we're SPEAKING. On raise-hand we freeze it; after Q&A returns to IDLE,
+// we slice the original paragraph against this transcript to figure out where
+// to resume. See frontend/resume-slice.js for the matching algorithm.
+let pausedTranscript = "";
+// Non-null between (a) ANSWERING_QUESTION→IDLE detecting an unspoken tail and
+// (b) the synthesized resume turn entering SPEAKING. While set, auto-advance
+// is suppressed and `startTTS` overrides the model prompt with this text.
+let pendingResumeText = null;
+// audioCtx.currentTime stamps used by the time-fallback path when the
+// transcript is empty/unparseable.
+let speakingStartedAt = 0;
+let interruptedAt = 0;
 
 function resetPlayback() {
   for (const s of activeSources) {
@@ -271,11 +291,27 @@ const sm = new StateMachine({
       // Reset completion latch — we're starting a fresh turn, so any
       // previous turn's turnComplete signal must not leak through.
       turnCompleteReceived = false;
+      // Reset the transcript accumulator and time stamp for THIS turn so
+      // a future raise-hand has fresh signal to slice from.
+      pausedTranscript = "";
+      speakingStartedAt = audioCtx ? audioCtx.currentTime : 0;
       // Make sure mic is fully torn down before we start playback.
       closeMic();
-      // Send the paragraph to Gemini for TTS.
-      const text = paragraphs[currentIndex];
-      wsSend({ type: "tts_request", text: `Read this paragraph aloud verbatim, with natural pacing: ${text}` });
+      // Choose between a fresh-paragraph turn and a resume-from-pause turn.
+      // pendingResumeText is set by the ANSWERING_QUESTION→IDLE path when
+      // the transcript shows the model didn't finish the paragraph; we
+      // consume and clear it here so subsequent resume turns recompute
+      // their own slice from a fresh transcript.
+      let prompt;
+      if (pendingResumeText) {
+        prompt = `Continue reading this paragraph aloud verbatim from where it was paused, with natural pacing. Do not repeat earlier sentences and do not add any preamble: ${pendingResumeText}`;
+        logEvent(`resuming paragraph (${pendingResumeText.length} chars left)`);
+        pendingResumeText = null;
+      } else {
+        const text = paragraphs[currentIndex];
+        prompt = `Read this paragraph aloud verbatim, with natural pacing: ${text}`;
+      }
+      wsSend({ type: "tts_request", text: prompt });
     },
     stopTTS: () => {
       // Hard-stop: cut all scheduled buffer sources immediately.
@@ -311,9 +347,55 @@ const sm = new StateMachine({
   },
   onStateChange: ({ from, to, event }) => {
     logEvent(`${from} -> ${to} via ${event}`);
+    // Resume hook: Q&A just finished. If the model didn't finish the
+    // paragraph before the user interrupted, compute the unspoken tail
+    // and synthesize a CLICK_NEXT on the SAME paragraph so the speaker
+    // picks back up. Done synchronously so the IDLE render() never
+    // arms the auto-advance timer (the pendingResumeText guard there
+    // belt-and-suspenders this same property).
+    if (from === STATES.ANSWERING_QUESTION && to === STATES.IDLE) {
+      const slice = computeResumeSliceForCurrentParagraph();
+      if (slice) {
+        pendingResumeText = slice;
+        logEvent("auto-resume firing");
+        startParagraphTurn({ advance: false });
+        // render() will be called from the synthesized state transition;
+        // skip the trailing render() below so we don't double-paint.
+        return;
+      }
+    }
     render();
   },
 });
+
+// Compute the slice to resume the current paragraph from, using the
+// transcript captured during SPEAKING. Falls back to time-based estimate
+// if the transcript is too short, then to re-reading the whole paragraph.
+// Returns null when the model already finished the paragraph (no resume).
+function computeResumeSliceForCurrentParagraph() {
+  if (currentIndex < 0 || currentIndex >= paragraphs.length) return null;
+  const paragraph = paragraphs[currentIndex];
+  // Primary: transcript-based.
+  const fromTranscript = computeResumeSlice(paragraph, pausedTranscript);
+  if (fromTranscript) return fromTranscript;
+  // computeResumeSlice returns null in two cases:
+  //   (1) transcript shorter than MIN_USEFUL_TRANSCRIPT — too little signal
+  //       to trust; we should try the time-based fallback.
+  //   (2) transcript was meaningful AND matched the whole paragraph — model
+  //       finished before the user noticed; skip resume entirely so normal
+  //       auto-advance fires for the next paragraph.
+  // Differentiate by transcript length.
+  const transcriptLen = (pausedTranscript || "").trim().length;
+  if (transcriptLen >= MIN_USEFUL_TRANSCRIPT) {
+    // Case (2): whole paragraph spoken. No resume.
+    return null;
+  }
+  // Case (1): try time-based fallback.
+  const elapsed = interruptedAt - speakingStartedAt;
+  const fromTime = timeFallback(paragraph, elapsed);
+  if (fromTime) return fromTime;
+  return null;
+}
 
 // ---------- Server message dispatcher ----------
 function handleServerMessage(msg) {
@@ -341,6 +423,14 @@ function handleServerMessage(msg) {
           // requires both server turnComplete AND all sources drained.
           schedulePcmChunk(p.inlineData.data, gen, () => {});
         }
+      }
+      // Side-stream transcript of the model's own audio output (enabled
+      // server-side via outputAudioTranscription). Accumulate text only
+      // while we're SPEAKING — answer-playback transcripts are not useful
+      // for the resume slice and would contaminate it.
+      const transcriptText = payload?.serverContent?.outputTranscription?.text;
+      if (typeof transcriptText === "string" && sm.state === STATES.SPEAKING) {
+        pausedTranscript += transcriptText;
       }
       // Server says the model turn is fully generated. Latch the flag and
       // re-check completion (in case audio already drained while we were
@@ -378,6 +468,11 @@ function armAutoAdvance() {
   if (autoAdvanceTimer !== null) return; // already armed
   if (currentIndex < 0) return; // initial load — wait for user
   if (currentIndex >= paragraphs.length - 1) return; // last paragraph
+  // CRITICAL: don't arm auto-advance if a resume is pending. The resume
+  // path fires synchronously from onStateChange, but this guard belt-and-
+  // suspenders against any future deferred-resume variants and is what
+  // the test suite asserts.
+  if (pendingResumeText !== null) return;
   autoAdvanceDeadline = Date.now() + AUTO_ADVANCE_MS;
   logEvent(`auto-advance armed (${AUTO_ADVANCE_MS / 1000}s)`);
   autoAdvanceTimer = setTimeout(() => {
@@ -386,6 +481,7 @@ function armAutoAdvance() {
     // Re-check: user might have done something between fire and now.
     if (sm.state !== STATES.IDLE) return;
     if (currentIndex >= paragraphs.length - 1) return;
+    if (pendingResumeText !== null) return;
     logEvent("auto-advance firing");
     // Trigger the same path as a manual click.
     nextBtn.click();
@@ -482,22 +578,48 @@ async function updateVisualForIndex(i) {
 }
 
 // ---------- Buttons ----------
-nextBtn.addEventListener("click", async () => {
+
+// Shared body for both manual Next clicks and synthesized resume turns.
+// `advance: true`  → user pressed Next: bump currentIndex, swap paragraph
+//                    text + visual, drop any pending resume.
+// `advance: false` → resume same paragraph (visual + text stay): leave
+//                    currentIndex alone, leave DOM alone, leave the
+//                    pendingResumeText that startTTS will consume.
+async function startParagraphTurn({ advance }) {
   if (!sm.canClickNext) return;
-  if (currentIndex >= paragraphs.length - 1) {
-    paragraphText.textContent = "All paragraphs done. Refresh to start over.";
-    return;
+  if (advance) {
+    if (currentIndex >= paragraphs.length - 1) {
+      paragraphText.textContent = "All paragraphs done. Refresh to start over.";
+      return;
+    }
+    // Manual Next clears any pending resume — user is choosing to skip
+    // the rest of the current paragraph.
+    if (pendingResumeText !== null) {
+      logEvent("pending resume cleared by manual Next");
+      pendingResumeText = null;
+    }
+    pausedTranscript = "";
+    currentIndex += 1;
+    paragraphText.textContent = paragraphs[currentIndex];
+    updateVisualForIndex(currentIndex);
   }
-  currentIndex += 1;
-  paragraphText.textContent = paragraphs[currentIndex];
-  updateVisualForIndex(currentIndex);
-  // Resume audio context on user gesture (autoplay policy).
+  // Resume audio context on user gesture (autoplay policy). On the
+  // synthesized resume turn this is also called from a click-driven
+  // chain (Done speaking / silence detector triggers ANSWERING; the
+  // call here is defensive and a no-op if already resumed).
   await getAudioCtx().resume();
   sm.send(EVENTS.CLICK_NEXT);
+}
+
+nextBtn.addEventListener("click", () => {
+  startParagraphTurn({ advance: true });
 });
 
 raiseHandBtn.addEventListener("click", () => {
   if (!sm.canRaiseHand) return;
+  // Stamp the interruption time for the time-based fallback when the
+  // outputAudioTranscription is empty/unavailable.
+  interruptedAt = audioCtx ? audioCtx.currentTime : 0;
   sm.send(EVENTS.CLICK_RAISE_HAND);
 });
 
