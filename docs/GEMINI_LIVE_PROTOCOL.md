@@ -339,7 +339,197 @@ verification.
 
 ---
 
-## 8. References
+## 8. UI ↔ voice synchronization in this app
+
+This section is concrete to `live-test` (rather than the abstract protocol).
+It documents how the buttons, paragraph text, the per-paragraph SVG
+diagram, and the audio playback are kept in lockstep with the model's
+turn — and how stale events are rejected so the UI never opens a button
+at the wrong moment.
+
+### 8.1 The two clocks we have to merge
+
+The hard problem is that **the UI is driven by two independent clocks**:
+
+1. **Audio clock** — `BufferSourceNode.onended` fires when each scheduled
+   chunk finishes playing locally.
+2. **Server-turn clock** — `serverContent.turnComplete = true` arrives
+   over the WebSocket when Gemini decides the model turn is done.
+
+Either one alone is wrong:
+
+- Trusting only the audio clock → the queue can be momentarily empty
+  *between* streamed chunks, so we'd flip the UI to IDLE mid-paragraph
+  and re-enable Next while the speaker is still talking.
+- Trusting only the server clock → `turnComplete` typically arrives
+  *while* the last few chunks are still queued for playback (the SDK
+  fires it as soon as the model finishes generating, before any local
+  drain), so we'd flip the UI to IDLE while audio is still playing.
+
+The fix is to wait for **both** ([`frontend/app.js:118`](../frontend/app.js)):
+
+```js
+let turnCompleteReceived = false;       // latched on serverContent.turnComplete
+
+function maybeFireTurnDone(generation) {
+  if (generation !== activeTurnGeneration) return;  // stale-event guard (§8.4)
+  if (!turnCompleteReceived) return;                // server isn't done yet
+  if (activeSources.length > 0) return;             // still playing audio
+  if (sm.state === STATES.SPEAKING) {
+    sm.send(EVENTS.TTS_PLAYBACK_COMPLETE, { generation });
+  } else if (sm.state === STATES.ANSWERING_QUESTION) {
+    sm.send(EVENTS.ANSWER_PLAYBACK_COMPLETE);
+  }
+}
+```
+
+`maybeFireTurnDone` is the **only** code path that flips state out of
+`SPEAKING` / `ANSWERING_QUESTION` on a successful read-through. It is
+called from two places:
+
+- **`BufferSource.onended`** — fires after each chunk drains. Triggers a
+  re-check (will no-op until `turnCompleteReceived` is also true).
+- **The Gemini message handler**, when `payload.serverContent.turnComplete
+  === true` — sets `turnCompleteReceived = true`, then triggers the same
+  re-check (will no-op until audio drains).
+
+Whichever signal lands second is the one that actually fires the event.
+
+### 8.2 Button enablement is a pure function of state
+
+The state machine ([`frontend/state-machine.js`](../frontend/state-machine.js))
+exposes three derived flags that the render loop reads directly:
+
+| State                    | `canClickNext` | `canRaiseHand` | `canSignalDoneSpeaking` |
+|--------------------------|:--------------:|:--------------:|:-----------------------:|
+| `IDLE`                   |       ✓       |       ✗       |           ✗            |
+| `SPEAKING`               |       ✗       |       ✓       |           ✗            |
+| `LISTENING_QUESTION`     |       ✗       |       ✗       |           ✓            |
+| `ANSWERING_QUESTION`     |       ✗       |       ✗       |           ✗            |
+
+`render()` runs after every state-machine `send()` and toggles
+`button.disabled`. There is no other place buttons get enabled, which
+makes the half-duplex invariants impossible to violate from the UI side
+(["Next is enabled iff state == IDLE" is enforced by construction, not by
+discipline](../frontend/app.js)). The test suite asserts the table above
+([`tests/state-machine.test.js`](../tests/state-machine.test.js)) and the
+half-duplex consequence — that "Next is *never* enabled simultaneously
+with mic active" — separately
+([`tests/timing.test.js`](../tests/timing.test.js)).
+
+### 8.3 What happens on each user gesture (timeline)
+
+#### Click "Next" (transition: `IDLE` → `SPEAKING`)
+
+```
+time   user / DOM event                     state-machine effect              audio / UI side-effect
+────   ────────────────                     ─────────────────────             ──────────────────────
+t+0    nextBtn.click                        —                                 currentIndex += 1
+t+0                                         —                                 paragraphText.textContent = ...
+t+0                                         —                                 updateVisualForIndex()  ←  <img src> swaps
+t+0                                         —                                 audioCtx.resume()       ←  user-gesture autoplay unblock
+t+0    sm.send(CLICK_NEXT)                  enter SPEAKING                    —
+t+0                                         effect: startTTS                  closeMic() (defensive)
+t+0                                         effect: startTTS                  turnCompleteReceived = false
+t+0                                         effect: startTTS                  ws → { tts_request, text }
+t+0                                         render()                          Next.disabled=true, RaiseHand.disabled=false
+t+~50ms                                     ←─────── audio chunk #1
+t+~50ms                                     ←─────── audio chunk #2
+…                                           ←─────── audio chunks
+t+~Xs                                       ←─── serverContent.turnComplete   turnCompleteReceived = true; maybeFireTurnDone()
+t+~Xs+δ                                     audio drains                      maybeFireTurnDone() fires
+t+~Xs+δ  sm.send(TTS_PLAYBACK_COMPLETE)     enter IDLE                        —
+t+~Xs+δ                                     render()                          Next.disabled=false, RaiseHand.disabled=true
+```
+
+Note the visual swap happens **before** the state-machine event, on the
+DOM click handler. By the time the first audio chunk hits the speakers,
+the new diagram is already on screen.
+
+#### Click "Raise hand" (transition: `SPEAKING` → `LISTENING_QUESTION`)
+
+```
+time   user event                           sm effect                         audio / UI side-effect
+────   ──────────                           ──────────                        ──────────────────────
+t+0    raiseHandBtn.click                   —                                 —
+t+0    sm.send(CLICK_RAISE_HAND)            exit SPEAKING                     effect: stopTTS → resetPlayback()
+                                                                              ↳ stop() every active BufferSource
+                                                                              ↳ activeSources = []
+                                                                              ↳ activeTurnGeneration = null
+                                            enter LISTENING_QUESTION          effect: sendActivityStart → ws { activity_start }
+                                            enter LISTENING_QUESTION          effect: startMic → getUserMedia(...)
+                                            render()                          RaiseHand.disabled=true, Done.disabled=false
+t+~50ms  mic open                           —                                 mic samples flow → sendRealtimeInput({ audio })
+```
+
+The audio cut is *synchronous* with the click — `resetPlayback()` runs in
+the same task as the SM transition, so `BufferSource.stop()` fires before
+the browser yields. This is what the
+"raise-hand at t=1s into 3s playback cancels TTS within 50ms" test
+verifies: cancellation is bounded by the synchronous code path, not by
+wall-clock.
+
+### 8.4 The generation counter (stale-event rejection)
+
+Each time the SM enters a state that owns audio playback (`SPEAKING` or
+`ANSWERING_QUESTION`), the effect bumps a generation counter and stores
+it in `activeTurnGeneration`. Every audio-related event includes the
+generation it was scheduled under, and every check verifies the
+generation is current.
+
+Concrete failure this prevents:
+
+```
+SPEAKING (gen=N)                     →  audio scheduled, tagged gen=N
+user clicks Raise hand               →  enter LISTENING_QUESTION, activeTurnGeneration = null
+                                        (audio is stopped, but a leftover onended may still fire)
+chunk N's onended fires              →  maybeFireTurnDone(N)
+                                        ↳ generation !== activeTurnGeneration → IGNORED ✓
+```
+
+Without the guard, the leftover onended would call back into the SM and
+attempt a `TTS_PLAYBACK_COMPLETE` transition that is illegal from
+`LISTENING_QUESTION` (and would either be silently dropped by the SM's
+illegal-transition handling, or — worse, in a buggy version — flip state
+back to `IDLE` and re-enable Next while the user is mid-question).
+[`tests/timing.test.js`](../tests/timing.test.js) asserts this case
+explicitly: "stale TTS-complete arriving AFTER raise-hand does NOT flip
+back to IDLE".
+
+### 8.5 What the visual is synced to (and what it isn't)
+
+The per-paragraph SVG is swapped **on the DOM click**, before the
+state-machine event is dispatched. This makes the visual feel
+instantaneous and keeps it firmly tied to `currentIndex`, *not* to any
+audio event. Specifically:
+
+- Visual updates **on Next click**, before the model has even been asked
+  for audio. Latency to first paint is dominated by `<img>` decode
+  (~10ms for ~3-6 KB SVGs), not the network.
+- Visual does **not** revert on raise-hand. The user is still on
+  paragraph N — they've just paused to ask a question. The diagram for
+  paragraph N stays on screen during `LISTENING_QUESTION` and
+  `ANSWERING_QUESTION`.
+- Visual does **not** advance on Q&A completion. After
+  `ANSWERING_QUESTION → IDLE`, the same paragraph N is still shown; the
+  user can press Next to move to N+1.
+
+This decoupling is intentional: the visual is the topical frame for the
+paragraph, not a frame of the audio.
+
+### 8.6 The `audioCtx.resume()` dance
+
+Browsers block audio playback until a user gesture has resumed the
+`AudioContext`. `nextBtn.click` is the qualifying gesture for the very
+first paragraph; we call `await audioCtx.resume()` in the click handler
+*before* sending `CLICK_NEXT`. After that the context stays running
+across paragraphs unless we explicitly suspend it (we don't).
+
+A subtle consequence: if the page is left idle long enough for the
+browser to auto-suspend the context, the *first* paragraph after that
+may have a brief silent prelude. Refresh fixes it.
+
+## 9. References
 
 - Gemini Live API capabilities (canonical):
   https://ai.google.dev/gemini-api/docs/live-api/capabilities
