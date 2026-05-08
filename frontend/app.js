@@ -90,6 +90,13 @@ function getAudioCtx() {
 let activeSources = [];
 let nextStartTime = 0;
 let activeTurnGeneration = null; // tags playback to a state-machine generation
+// Whether the server has signaled `serverContent.turnComplete` for the
+// current generation. Audio drain alone is NOT sufficient to flip state
+// to IDLE because chunks arrive streaming — the first chunk can finish
+// playing before the second arrives, leaving activeSources momentarily
+// empty mid-stream. We must wait for both `turnCompleteReceived` AND
+// `activeSources.length === 0` before firing the completion event.
+let turnCompleteReceived = false;
 
 function resetPlayback() {
   for (const s of activeSources) {
@@ -102,6 +109,21 @@ function resetPlayback() {
   }
   activeSources = [];
   nextStartTime = 0;
+  turnCompleteReceived = false;
+}
+
+// Fire the appropriate state-machine completion event when (a) the server
+// has sent turnComplete AND (b) all scheduled audio sources have drained.
+// Called from BufferSource onended and from the gemini message handler.
+function maybeFireTurnDone(generation) {
+  if (generation !== activeTurnGeneration) return;
+  if (!turnCompleteReceived) return;
+  if (activeSources.length > 0) return;
+  if (sm.state === STATES.SPEAKING) {
+    sm.send(EVENTS.TTS_PLAYBACK_COMPLETE, { generation });
+  } else if (sm.state === STATES.ANSWERING_QUESTION) {
+    sm.send(EVENTS.ANSWER_PLAYBACK_COMPLETE);
+  }
 }
 
 function decodePcm16ToFloat32(uint8) {
@@ -144,14 +166,14 @@ function schedulePcmChunk(b64, generation, onLastChunkEnded) {
   activeSources.push(src);
 
   src.onended = () => {
-    // Treat the LAST scheduled source as the turn-complete signal. Because we
-    // schedule sources in order and onended fires in start-time order, the
-    // last source's end is the playback drain.
+    // Audio drain → MAYBE fire completion. We can't fire it here unconditionally
+    // because chunks arrive streaming and activeSources can be empty between
+    // chunks. The actual completion check (waits for server `turnComplete`
+    // too) happens in maybeFireTurnDone — onLastChunkEnded is now a no-op
+    // kept only for backwards-compat with callers; real logic is centralized.
     const idx = activeSources.indexOf(src);
     if (idx !== -1) activeSources.splice(idx, 1);
-    if (activeSources.length === 0 && generation === activeTurnGeneration) {
-      onLastChunkEnded();
-    }
+    maybeFireTurnDone(generation);
   };
 }
 
@@ -244,6 +266,9 @@ const sm = new StateMachine({
   effects: {
     startTTS: ({ generation }) => {
       activeTurnGeneration = generation;
+      // Reset completion latch — we're starting a fresh turn, so any
+      // previous turn's turnComplete signal must not leak through.
+      turnCompleteReceived = false;
       // Make sure mic is fully torn down before we start playback.
       closeMic();
       // Send the paragraph to Gemini for TTS.
@@ -269,6 +294,8 @@ const sm = new StateMachine({
     sendActivityEnd: () => wsSend({ type: "activity_end" }),
     startAnswerPlayback: ({ generation }) => {
       activeTurnGeneration = generation;
+      // Reset completion latch for this new (answer) turn.
+      turnCompleteReceived = false;
       // (mic is already closed by stopMic in the transition; defensive close
       // here too, costs nothing.)
       closeMic();
@@ -307,30 +334,18 @@ function handleServerMessage(msg) {
       for (const p of parts) {
         if (p.inlineData?.data) {
           const gen = activeTurnGeneration;
-          schedulePcmChunk(p.inlineData.data, gen, () => {
-            // Drain finished. Decide which completion event to fire based on
-            // current state; this is also generation-guarded so a stale drain
-            // can't flip us.
-            if (
-              sm.state === STATES.SPEAKING &&
-              gen === activeTurnGeneration
-            ) {
-              sm.send(EVENTS.TTS_PLAYBACK_COMPLETE, { generation: gen });
-            } else if (
-              sm.state === STATES.ANSWERING_QUESTION &&
-              gen === activeTurnGeneration
-            ) {
-              sm.send(EVENTS.ANSWER_PLAYBACK_COMPLETE);
-            }
-          });
+          // The third argument is unused under the new drain model — audio
+          // completion is now decided centrally by maybeFireTurnDone, which
+          // requires both server turnComplete AND all sources drained.
+          schedulePcmChunk(p.inlineData.data, gen, () => {});
         }
       }
-      // Some SDK variants emit a separate turnComplete signal; if no audio
-      // ever arrived we still need to recover. Treat turnComplete with no
-      // active sources as immediate drain.
-      if (payload?.serverContent?.turnComplete && activeSources.length === 0) {
-        if (sm.state === STATES.SPEAKING) sm.send(EVENTS.TTS_PLAYBACK_COMPLETE, { generation: activeTurnGeneration });
-        else if (sm.state === STATES.ANSWERING_QUESTION) sm.send(EVENTS.ANSWER_PLAYBACK_COMPLETE);
+      // Server says the model turn is fully generated. Latch the flag and
+      // re-check completion (in case audio already drained while we were
+      // waiting for this signal — common when chunks arrive in one burst).
+      if (payload?.serverContent?.turnComplete) {
+        turnCompleteReceived = true;
+        maybeFireTurnDone(activeTurnGeneration);
       }
       break;
     }
