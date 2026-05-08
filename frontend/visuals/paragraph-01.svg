@@ -1,76 +1,31 @@
-<svg viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="12">
+<svg viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg">
+  <rect x="50" y="50" width="100" height="40" fill="none" stroke="black" stroke-width="2"/>
+  <text x="100" y="75" text-anchor="middle" font-family="sans-serif" font-size="12">Input Token</text>
+  
+  <line x1="150" y1="70" x2="200" y2="70" stroke="black" stroke-width="2" marker-end="url(#arrowhead)"/>
+  
+  <rect x="200" y="30" width="80" height="30" fill="none" stroke="black" stroke-width="1"/>
+  <text x="240" y="50" text-anchor="middle" font-family="sans-serif" font-size="10">Query (Q)</text>
+  
+  <rect x="200" y="70" width="80" height="30" fill="none" stroke="black" stroke-width="1"/>
+  <text x="240" y="90" text-anchor="middle" font-family="sans-serif" font-size="10">Key (K)</text>
+  
+  <rect x="200" y="110" width="80" height="30" fill="none" stroke="black" stroke-width="1"/>
+  <text x="240" y="130" text-anchor="middle" font-family="sans-serif" font-size="10">Value (V)</text>
+  
+  <path d="M 300 60 L 350 85 L 300 110" fill="none" stroke="black" stroke-width="2"/>
+  <text x="325" y="75" text-anchor="middle" font-family="sans-serif" font-size="12">Dot Product</text>
+  
+  <rect x="380" y="60" width="60" height="50" fill="none" stroke="black" stroke-width="2"/>
+  <text x="410" y="90" text-anchor="middle" font-family="sans-serif" font-size="10">Softmax</text>
+  
+  <line x1="440" y1="85" x2="490" y2="85" stroke="black" stroke-width="2" marker-end="url(#arrowhead)"/>
+  
+  <text x="540" y="90" text-anchor="middle" font-family="sans-serif" font-weight="bold">Attention Weights</text>
+  
   <defs>
-    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="0" refY="3.5" orient="auto">
-      <polygon points="0 0, 10 3.5, 0 7" fill="black" />
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" />
     </marker>
   </defs>
-
-  <!-- Rectangles for operations and data blocks -->
-  <g fill="none" stroke="black" stroke-width="1">
-    <rect x="50" y="30" width="100" height="40" />
-    <text x="100" y="50" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Input Tokens</text>
-
-    <rect x="50" y="100" width="100" height="40" />
-    <text x="100" y="120" text-anchor="middle" dominant-baseline="middle">Projection (per token)</text>
-
-    <!-- Q, K, V vectors/matrices -->
-    <rect x="200" y="30" width="60" height="30" />
-    <text x="230" y="45" text-anchor="middle" dominant-baseline="middle">Q</text>
-    <rect x="200" y="80" width="60" height="30" />
-    <text x="230" y="95" text-anchor="middle" dominant-baseline="middle">K</text>
-    <rect x="200" y="130" width="60" height="30" />
-    <text x="230" y="145" text-anchor="middle" dominant-baseline="middle">V</text>
-
-    <!-- K Transpose -->
-    <rect x="300" y="80" width="60" height="30" />
-    <text x="330" y="95" text-anchor="middle" dominant-baseline="middle">K^T</text>
-
-    <!-- Dot Product (Q.K^T) -->
-    <rect x="400" y="30" width="80" height="40" />
-    <text x="440" y="50" text-anchor="middle" dominant-baseline="middle">Q ⋅ K^T</text>
-
-    <!-- Scale -->
-    <rect x="500" y="30" width="80" height="40" />
-    <text x="540" y="50" text-anchor="middle" dominant-baseline="middle">Scale (1/√dk)</text>
-
-    <!-- Softmax -->
-    <rect x="500" y="100" width="80" height="40" />
-    <text x="540" y="120" text-anchor="middle" dominant-baseline="middle">Softmax</text>
-
-    <!-- Weighted Sum (Attn ⋅ V) -->
-    <rect x="400" y="200" width="80" height="40" />
-    <text x="440" y="220" text-anchor="middle" dominant-baseline="middle">Attn ⋅ V</text>
-
-    <!-- Output Tokens -->
-    <rect x="500" y="200" width="80" height="40" />
-    <text x="540" y="220" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Output Tokens</text>
-  </g>
-
-  <!-- Arrows for flow -->
-  <g stroke="black" stroke-width="1" fill="none" marker-end="url(#arrowhead)">
-    <line x1="100" y1="70" x2="100" y2="100" /> <!-- Input -> Projection -->
-
-    <line x1="150" y1="120" x2="200" y2="45" /> <!-- Projection -> Q -->
-    <line x1="150" y1="120" x2="200" y2="95" /> <!-- Projection -> K -->
-    <line x1="150" y1="120" x2="200" y2="145" /> <!-- Projection -> V -->
-
-    <line x1="260" y1="95" x2="300" y2="95" /> <!-- K -> K^T -->
-    <text x="280" y="80" text-anchor="middle" font-size="10">Transpose</text>
-
-    <line x1="260" y1="45" x2="400" y2="45" /> <!-- Q -> Q.K^T -->
-    <path d="M360 95 L400 50" /> <!-- K^T -> Q.K^T (diagonal for clarity) -->
-
-    <line x1="480" y1="50" x2="500" y2="50" /> <!-- Q.K^T -> Scale -->
-
-    <line x1="540" y1="70" x2="540" y2="100" /> <!-- Scale -> Softmax -->
-
-    <!-- Softmax (Attention Weights) -> Attn.V -->
-    <path d="M540 140 V 180 H 440 V 200" /> 
-    <text x="480" y="170" text-anchor="middle" font-size="10">Attention Weights</text>
-
-    <!-- V -> Attn.V -->
-    <path d="M230 160 V 220 H 400" />
-
-    <line x1="480" y1="220" x2="500" y2="220" /> <!-- Attn.V -> Output -->
-  </g>
 </svg>
