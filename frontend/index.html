@@ -17,6 +17,25 @@
         </div>
       </header>
 
+      <section id="research-panel">
+        <h2 class="panel-title">Research a topic</h2>
+        <div class="research-row">
+          <input
+            type="text"
+            id="topic-input"
+            maxlength="200"
+            placeholder="e.g. 'photosynthesis', 'attention is all you need', 'tardigrades'"
+            autocomplete="off"
+          />
+          <button id="build-lesson-btn">Build lesson</button>
+        </div>
+        <div id="build-status" hidden></div>
+        <details id="lesson-sources" hidden>
+          <summary>Sources used</summary>
+          <ul id="lesson-sources-list"></ul>
+        </details>
+      </section>
+
       <section id="paragraph-layout">
         <div id="paragraph-visual" role="img" aria-label="Interactive diagram for the current paragraph" hidden></div>
         <section id="paragraph-card">

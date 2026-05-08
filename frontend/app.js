@@ -18,7 +18,10 @@ import {
   STATES,
   EVENTS,
 } from "/state-machine.js";
-import { visualUrlForIndex } from "/visual-url.js";
+import {
+  visualUrlForIndex,
+  visualUrlForLessonIndex,
+} from "/visual-url.js";
 import {
   computeResumeSlice,
   timeFallback,
@@ -35,6 +38,11 @@ const raiseHandBtn = $("raise-hand-btn");
 const doneSpeakingBtn = $("done-speaking-btn");
 const eventLog = $("event-log");
 const paragraphVisual = $("paragraph-visual");
+const topicInput = $("topic-input");
+const buildLessonBtn = $("build-lesson-btn");
+const buildStatus = $("build-status");
+const lessonSources = $("lesson-sources");
+const lessonSourcesList = $("lesson-sources-list");
 
 function logEvent(line) {
   const li = document.createElement("li");
@@ -46,6 +54,11 @@ function logEvent(line) {
 // ---------- Paragraph data ----------
 let paragraphs = [];
 let currentIndex = -1;
+// When non-null, visuals come from /lessons/<id>/visuals/... rather than the
+// static /visuals/ tree. Set by the lesson builder; cleared on a re-load of
+// the default static lesson (currently never happens at runtime — a page
+// reload starts fresh).
+let currentLessonId = null;
 
 async function loadParagraphs() {
   const r = await fetch("/paragraphs.json");
@@ -415,6 +428,15 @@ function handleServerMessage(msg) {
     case "error":
       logEvent(`error: ${msg.message}`);
       break;
+    case "lesson_progress":
+      // Real-time progress events from the lesson builder. The HTTP
+      // POST also returns the final lesson; these just keep the user
+      // informed during the multi-step build.
+      if (isBuildingLesson) {
+        setBuildStatus(msg.message || msg.phase || "…");
+      }
+      logEvent(`lesson_progress[${msg.phase}]: ${msg.message ?? ""}`);
+      break;
     case "gemini": {
       const payload = msg.payload;
       // Audio chunks: serverContent.modelTurn.parts[*].inlineData.data
@@ -545,7 +567,12 @@ async function updateVisualForIndex(i) {
   }
 
   // Cache-bust so re-runs of `gen-visuals` are picked up without hard refresh.
-  const url = `/${visualUrlForIndex(i)}?v=${Date.now()}`;
+  // When a dynamic lesson is loaded, its visuals are namespaced under a
+  // per-lesson route so different lessons don't collide in the import cache.
+  const path = currentLessonId
+    ? visualUrlForLessonIndex(currentLessonId, i)
+    : visualUrlForIndex(i);
+  const url = `/${path}?v=${Date.now()}`;
 
   let mod;
   try {
@@ -634,6 +661,154 @@ doneSpeakingBtn.addEventListener("click", () => {
   if (!sm.canSignalDoneSpeaking) return;
   sm.send(EVENTS.USER_DONE_SPEAKING);
 });
+
+// ---------- Lesson builder ----------
+//
+// POSTs the user's topic to /api/lesson, watches WebSocket
+// `lesson_progress` events for live status updates, swaps the loaded
+// paragraphs + visuals into the existing reader pipeline on success.
+
+let isBuildingLesson = false;
+
+function setBuildStatus(message, kind = "") {
+  if (!buildStatus) return;
+  buildStatus.hidden = !message;
+  buildStatus.textContent = message || "";
+  buildStatus.classList.remove("is-error", "is-done");
+  if (kind === "error") buildStatus.classList.add("is-error");
+  if (kind === "done") buildStatus.classList.add("is-done");
+}
+
+function setBuildControlsDisabled(disabled) {
+  if (topicInput) topicInput.disabled = disabled;
+  if (buildLessonBtn) {
+    buildLessonBtn.disabled = disabled;
+    buildLessonBtn.textContent = disabled ? "Building…" : "Build lesson";
+  }
+  // Block reader controls during the build so a stray click doesn't race
+  // with the swap-in of new paragraphs.
+  if (disabled) {
+    nextBtn.disabled = true;
+    raiseHandBtn.disabled = true;
+    doneSpeakingBtn.disabled = true;
+  } else {
+    render();
+  }
+}
+
+function renderSources(sources) {
+  if (!lessonSources || !lessonSourcesList) return;
+  lessonSourcesList.innerHTML = "";
+  const all = [];
+  for (const s of sources?.wikipedia ?? []) {
+    if (s?.title) all.push({ label: `Wikipedia: ${s.title}`, url: s.url });
+  }
+  for (const s of sources?.arxiv ?? []) {
+    if (s?.title) all.push({ label: `arXiv: ${s.title}`, url: s.url });
+  }
+  if (!all.length) {
+    lessonSources.hidden = true;
+    return;
+  }
+  for (const item of all) {
+    const li = document.createElement("li");
+    if (item.url) {
+      const a = document.createElement("a");
+      a.href = item.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = item.label;
+      li.appendChild(a);
+    } else {
+      li.textContent = item.label;
+    }
+    lessonSourcesList.appendChild(li);
+  }
+  lessonSources.hidden = false;
+}
+
+function resetReaderState() {
+  // Clear all the pieces of reader state that could leak from a prior
+  // lesson into the new one.
+  pendingResumeText = null;
+  pausedTranscript = "";
+  activeTurnGeneration = null;
+  turnCompleteReceived = false;
+  speakingStartedAt = 0;
+  interruptedAt = 0;
+  resetPlayback();
+  clearAutoAdvance();
+}
+
+async function buildLesson(topic) {
+  if (isBuildingLesson) return;
+  isBuildingLesson = true;
+  setBuildControlsDisabled(true);
+  setBuildStatus(`Researching "${topic}"…`);
+  if (lessonSources) lessonSources.hidden = true;
+
+  try {
+    const resp = await fetch("/api/lesson", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ topic }),
+    });
+    if (!resp.ok) {
+      const body = await resp.text();
+      let msg = body;
+      try {
+        msg = JSON.parse(body)?.error ?? body;
+      } catch {}
+      throw new Error(`HTTP ${resp.status}: ${msg}`);
+    }
+    const lesson = await resp.json();
+    if (
+      !lesson ||
+      !Array.isArray(lesson.paragraphs) ||
+      lesson.paragraphs.length === 0
+    ) {
+      throw new Error("Server returned an empty lesson");
+    }
+
+    // Swap into the existing reader pipeline.
+    resetReaderState();
+    paragraphs = lesson.paragraphs;
+    currentIndex = -1;
+    currentLessonId = lesson.lessonId;
+    paragraphCounter.textContent = `paragraph 0 / ${paragraphs.length}`;
+    paragraphText.textContent = `Click "Next" to start. Topic: ${lesson.topic}.`;
+    await updateVisualForIndex(-1); // hides the figure
+    renderSources(lesson.sources);
+
+    setBuildStatus(`Done. ${paragraphs.length} paragraphs ready.`, "done");
+    logEvent(`lesson built: ${lesson.lessonId} (${paragraphs.length} paragraphs)`);
+  } catch (err) {
+    setBuildStatus(`Build failed: ${err?.message ?? err}`, "error");
+    logEvent(`lesson build failed: ${err?.message ?? err}`);
+  } finally {
+    isBuildingLesson = false;
+    setBuildControlsDisabled(false);
+  }
+}
+
+if (buildLessonBtn) {
+  buildLessonBtn.addEventListener("click", () => {
+    const topic = (topicInput?.value || "").trim();
+    if (!topic) {
+      setBuildStatus("Type a topic first.", "error");
+      return;
+    }
+    buildLesson(topic);
+  });
+}
+if (topicInput) {
+  topicInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !isBuildingLesson) {
+      ev.preventDefault();
+      buildLessonBtn?.click();
+    }
+  });
+}
 
 // ---------- Boot ----------
 loadParagraphs().then(() => {

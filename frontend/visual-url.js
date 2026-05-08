@@ -2,14 +2,25 @@
 // app.js (which depends on browser globals like `document` and absolute-path
 // module specifiers that only the static-served browser context resolves).
 //
-// Maps a paragraph index (0-based) to the URL path of its generated JS
-// module, as emitted by `scripts/generate-visuals.js`. The static server
-// roots `frontend/` so the URL drops that prefix.
+// Two URL builders:
+//   - visualUrlForIndex(i):              static lesson, served from /visuals/
+//   - visualUrlForLessonIndex(id, i):    dynamic lesson, served from
+//                                        /lessons/<id>/visuals/
+
+function zeroPad2(i) {
+  if (typeof i !== "number" || !Number.isInteger(i) || i < 0) {
+    throw new RangeError(`expected non-negative integer, got ${i}`);
+  }
+  return String(i).padStart(2, "0");
+}
 
 export function visualUrlForIndex(i) {
-  if (typeof i !== "number" || !Number.isInteger(i) || i < 0) {
-    throw new RangeError(`visualUrlForIndex: expected non-negative integer, got ${i}`);
+  return `visuals/paragraph-${zeroPad2(i)}.js`;
+}
+
+export function visualUrlForLessonIndex(lessonId, i) {
+  if (typeof lessonId !== "string" || !lessonId) {
+    throw new TypeError("visualUrlForLessonIndex: lessonId must be a non-empty string");
   }
-  const idx = String(i).padStart(2, "0");
-  return `visuals/paragraph-${idx}.js`;
+  return `lessons/${encodeURIComponent(lessonId)}/visuals/paragraph-${zeroPad2(i)}.js`;
 }
