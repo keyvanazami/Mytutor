@@ -25,17 +25,32 @@ export const EVENTS = Object.freeze({
   CLICK_RAISE_HAND: "CLICK_RAISE_HAND",
   USER_DONE_SPEAKING: "USER_DONE_SPEAKING",
   ANSWER_PLAYBACK_COMPLETE: "ANSWER_PLAYBACK_COMPLETE",
+  // User-initiated pause from SPEAKING. Transitions to IDLE just like
+  // a natural TTS_PLAYBACK_COMPLETE would, but additionally hard-stops
+  // any in-flight audio. The frontend layer captures the partial
+  // transcript and sets up `pendingResumeText` so a later Resume click
+  // picks up where we paused. See app.js.
+  CLICK_PAUSE: "CLICK_PAUSE",
 });
 
 // Defines which events are legal in which state. Any event arriving in a state
 // where it is not listed is rejected (returns false from .send()).
+//
+// IDLE accepts CLICK_RAISE_HAND so the user can ask a question:
+//   - between paragraphs (during the auto-advance grace window), and
+//   - as a follow-up after an answer just played (ANSWERING → IDLE → ask
+//     again → LISTENING → ANSWERING → IDLE → …).
+// The same LISTENING_QUESTION → ANSWERING_QUESTION → IDLE chain runs for
+// follow-ups; no new state is needed.
 const TRANSITIONS = {
   [STATES.IDLE]: {
     [EVENTS.CLICK_NEXT]: STATES.SPEAKING,
+    [EVENTS.CLICK_RAISE_HAND]: STATES.LISTENING_QUESTION,
   },
   [STATES.SPEAKING]: {
     [EVENTS.TTS_PLAYBACK_COMPLETE]: STATES.IDLE,
     [EVENTS.CLICK_RAISE_HAND]: STATES.LISTENING_QUESTION,
+    [EVENTS.CLICK_PAUSE]: STATES.IDLE,
   },
   [STATES.LISTENING_QUESTION]: {
     [EVENTS.USER_DONE_SPEAKING]: STATES.ANSWERING_QUESTION,
@@ -75,11 +90,19 @@ export class StateMachine {
   get canClickNext() {
     return this.state === STATES.IDLE;
   }
+  // Raise-hand is enabled both while a paragraph is being read (interrupt)
+  // AND while idle (between paragraphs / after a prior answer just played).
+  // The latter gives the user a clear opportunity for a follow-up question.
   get canRaiseHand() {
-    return this.state === STATES.SPEAKING;
+    return this.state === STATES.SPEAKING || this.state === STATES.IDLE;
   }
   get canSignalDoneSpeaking() {
     return this.state === STATES.LISTENING_QUESTION;
+  }
+  // Pause is only meaningful while we're actively speaking a paragraph.
+  // In every other state there's nothing to pause.
+  get canPause() {
+    return this.state === STATES.SPEAKING;
   }
   // Half-duplex invariant the test suite asserts: mic must never be active in
   // a state where playback is active or about to start.
@@ -132,11 +155,34 @@ export class StateMachine {
       this._generation += 1;
       this.effects.startTTS({ generation: this._generation });
     } else if (from === STATES.SPEAKING && to === STATES.IDLE) {
-      // Natural completion: TTS already drained itself. No mic to deal with.
-      this.state = to;
+      if (event === EVENTS.CLICK_PAUSE) {
+        // User pause: hard-stop TTS first, then bump generation so any
+        // in-flight TTS_PLAYBACK_COMPLETE for the audio we just cut
+        // becomes stale (its generation no longer matches). Without the
+        // bump, a late-arriving completion event would flip us back to
+        // IDLE-naturally and arm auto-advance — defeating the pause.
+        this.effects.stopTTS();
+        this._generation += 1;
+        this.state = to;
+      } else {
+        // Natural completion (TTS_PLAYBACK_COMPLETE): TTS already drained
+        // itself. No mic to deal with.
+        this.state = to;
+      }
     } else if (from === STATES.SPEAKING && to === STATES.LISTENING_QUESTION) {
       // Hard-stop TTS first (no fade), then bump generation so any in-flight
       // TTS-complete event becomes stale, then open the mic.
+      this.effects.stopTTS();
+      this._generation += 1;
+      this.state = to;
+      this.effects.sendActivityStart();
+      this.effects.startMic();
+    } else if (from === STATES.IDLE && to === STATES.LISTENING_QUESTION) {
+      // Follow-up / between-paragraph question. No active TTS to tear down,
+      // but call stopTTS() defensively to keep the half-duplex invariant
+      // identical to the SPEAKING→LISTENING path. Bump generation so any
+      // late TTS-complete from a prior turn can't flip us back to IDLE
+      // mid-question.
       this.effects.stopTTS();
       this._generation += 1;
       this.state = to;

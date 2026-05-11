@@ -27,22 +27,48 @@ import {
   timeFallback,
   MIN_USEFUL_TRANSCRIPT,
 } from "/resume-slice.js";
+import {
+  LIVE_TOOL_NAMES,
+  extractToolCalls,
+  resolveNavigationCall,
+  navigationToolResponse,
+  searchToolResponse,
+  flattenResearchPayload,
+} from "/live-mode.js";
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
 const stateIndicator = $("state-indicator");
 const paragraphText = $("paragraph-text");
 const paragraphCounter = $("paragraph-counter");
+const prevBtn = $("prev-btn");
 const nextBtn = $("next-btn");
+const pauseBtn = $("pause-btn");
 const raiseHandBtn = $("raise-hand-btn");
 const doneSpeakingBtn = $("done-speaking-btn");
 const eventLog = $("event-log");
 const paragraphVisual = $("paragraph-visual");
 const topicInput = $("topic-input");
 const buildLessonBtn = $("build-lesson-btn");
+const saveLessonBtn = $("save-lesson-btn");
 const buildStatus = $("build-status");
 const lessonSources = $("lesson-sources");
 const lessonSourcesList = $("lesson-sources-list");
+const savedLessonsList = $("saved-lessons-list");
+const goLiveBtn = $("go-live-btn");
+const stopLiveBtn = $("stop-live-btn");
+const livePanel = $("live-panel");
+const liveStatus = $("live-status");
+const liveTranscript = $("live-transcript");
+const quizLauncher = $("quiz-launcher");
+const quizPanel = $("quiz-panel");
+const quizQuestionEl = $("quiz-question");
+const quizChoicesEl = $("quiz-choices");
+const quizFeedbackEl = $("quiz-feedback");
+const quizProgressEl = $("quiz-progress");
+const quizStartBtn = $("quiz-start-btn");
+const quizNextBtn = $("quiz-next-btn");
+const quizCloseBtn = $("quiz-close-btn");
 
 function logEvent(line) {
   const li = document.createElement("li");
@@ -59,12 +85,26 @@ let currentIndex = -1;
 // the default static lesson (currently never happens at runtime — a page
 // reload starts fresh).
 let currentLessonId = null;
+// The source-id list the currently loaded lesson was built from. Used
+// by the live-mode searchSources tool so additional research stays on
+// the same set the user originally chose. Null when no lesson is loaded.
+let currentLessonSourceIds = null;
+// End-of-lesson quiz (array of {question, choices, correct, explanation})
+// or null if the lesson didn't ship one. The quiz launcher pops up when
+// the user reaches the last slide; the live-mode session also has the
+// same quiz in its system instruction so the model can conduct it.
+let currentLessonQuiz = null;
+// Index into currentLessonQuiz the user is currently answering, plus the
+// running score. Reset each time the quiz panel is (re)opened.
+let quizIndex = 0;
+let quizScore = 0;
+let quizAnswered = false;
 
 async function loadParagraphs() {
   const r = await fetch("/paragraphs.json");
   const j = await r.json();
   paragraphs = j.paragraphs;
-  paragraphCounter.textContent = `paragraph 0 / ${paragraphs.length}`;
+  paragraphCounter.textContent = `slide 0 / ${paragraphs.length}`;
   paragraphText.textContent = `Click "Next" to start. Topic: ${j.topic}.`;
 }
 
@@ -169,6 +209,13 @@ let pendingResumeText = null;
 // transcript is empty/unparseable.
 let speakingStartedAt = 0;
 let interruptedAt = 0;
+// Marks raise-hand presses that started from IDLE rather than SPEAKING —
+// i.e. the user is asking a follow-up or between-paragraph question,
+// NOT interrupting an in-progress read. The post-Q&A return-to-IDLE
+// hook checks this flag and skips the resume-slice computation entirely
+// (otherwise an incomplete transcript could produce a spurious "resume
+// the previous paragraph" turn after a follow-up).
+let raiseHandWasFollowUp = false;
 
 function resetPlayback() {
   for (const s of activeSources) {
@@ -221,8 +268,11 @@ function uint8ToBase64(u8) {
 }
 
 function schedulePcmChunk(b64, generation, onLastChunkEnded) {
-  // Drop late chunks from a previous turn (defensive).
-  if (generation !== activeTurnGeneration) return;
+  // Drop late chunks from a previous turn (defensive). `null` on either
+  // side means "no active turn"; both being null must NOT pass the check
+  // (that would let post-pause chunks through — see the gemini handler
+  // for the matching guard).
+  if (generation === null || generation !== activeTurnGeneration) return;
   const ctx = getAudioCtx();
   const u8 = base64ToUint8(b64);
   const f32 = decodePcm16ToFloat32(u8);
@@ -354,12 +404,12 @@ const sm = new StateMachine({
       // their own slice from a fresh transcript.
       let prompt;
       if (pendingResumeText) {
-        prompt = `Continue reading this paragraph aloud verbatim from where it was paused, with natural pacing. Do not repeat earlier sentences and do not add any preamble: ${pendingResumeText}`;
-        logEvent(`resuming paragraph (${pendingResumeText.length} chars left)`);
+        prompt = `Continue reading this slide aloud verbatim from where it was paused, with natural pacing. Do not repeat earlier sentences and do not add any preamble: ${pendingResumeText}`;
+        logEvent(`resuming slide (${pendingResumeText.length} chars left)`);
         pendingResumeText = null;
       } else {
         const text = paragraphTextOf(paragraphs[currentIndex]);
-        prompt = `Read this paragraph aloud verbatim, with natural pacing: ${text}`;
+        prompt = `Read this slide aloud verbatim, with natural pacing: ${text}`;
       }
       wsSend({ type: "tts_request", text: prompt });
     },
@@ -408,6 +458,13 @@ const sm = new StateMachine({
     // finished) so the IDLE→SPEAKING transition lands in the same tick
     // and render() updates the buttons (raiseHand enabled) immediately.
     if (from === STATES.ANSWERING_QUESTION && to === STATES.IDLE) {
+      // If the raise-hand that started this Q&A was a follow-up from IDLE
+      // (not an interruption of SPEAKING), there's nothing to resume —
+      // skip the slice logic and let auto-advance handle the next move.
+      if (raiseHandWasFollowUp) {
+        raiseHandWasFollowUp = false;
+        return;
+      }
       const slice = computeResumeSliceForCurrentParagraph();
       if (slice) {
         pendingResumeText = slice;
@@ -481,6 +538,14 @@ function handleServerMessage(msg) {
       for (const p of parts) {
         if (p.inlineData?.data) {
           const gen = activeTurnGeneration;
+          // Drop chunks when there is no active turn — this happens when
+          // the user paused / raised hand / Q&A just ended. Gemini doesn't
+          // know we cut and keeps streaming the rest of the model's
+          // utterance over the WS; without this guard those late chunks
+          // would slip past the schedulePcmChunk generation check
+          // (null === null) and keep playing after Pause. Was the
+          // "pause doesn't stop the audio" bug in half-duplex.
+          if (gen === null) continue;
           // The third argument is unused under the new drain model — audio
           // completion is now decided centrally by maybeFireTurnDone, which
           // requires both server turnComplete AND all sources drained.
@@ -531,6 +596,11 @@ function armAutoAdvance() {
   if (autoAdvanceTimer !== null) return; // already armed
   if (currentIndex < 0) return; // initial load — wait for user
   if (currentIndex >= paragraphs.length - 1) return; // last paragraph
+  // Don't arm in live mode: the live conversation has its own turn-taking
+  // (Gemini's automatic VAD + the navigation tools); the half-duplex
+  // auto-advance has no business firing CLICK_NEXT here. It would bump
+  // `activeTurnGeneration` and silence the live audio stream.
+  if (isLiveModeActive) return;
   // CRITICAL: don't arm auto-advance if a resume is pending. The resume
   // path fires synchronously from onStateChange, but this guard belt-and-
   // suspenders against any future deferred-resume variants and is what
@@ -554,13 +624,75 @@ function armAutoAdvance() {
 function render() {
   stateIndicator.textContent = sm.state;
   stateIndicator.className = "state-pill state-" + sm.state.toLowerCase();
-  // While a resume is pending the state is briefly IDLE before the
-  // synthesized CLICK_NEXT lands. Keep Next disabled in that window so
-  // a stray click doesn't skip the resume by accident.
-  nextBtn.disabled = !sm.canClickNext || pendingResumeText !== null;
+  // In live mode the half-duplex state machine is dormant — disable every
+  // button that would fire an SM transition. A stray click here would
+  // bump `activeTurnGeneration` via the startTTS effect and silence every
+  // incoming live audio chunk. Bug #1 in the no-sound report.
+  if (isLiveModeActive) {
+    prevBtn.disabled = true;
+    nextBtn.disabled = true;
+    pauseBtn.disabled = true;
+    raiseHandBtn.disabled = true;
+    doneSpeakingBtn.disabled = true;
+    if (saveLessonBtn) saveLessonBtn.disabled = true;
+    if (goLiveBtn) goLiveBtn.disabled = true;
+    paragraphCounter.textContent = `slide ${currentIndex + 1} / ${paragraphs.length}`;
+    return;
+  }
+  // Next is enabled in IDLE except when:
+  //   - a resume is pending (auto-resume is firing or user just paused —
+  //     Next would skip the rest of the paused paragraph; we keep it
+  //     enabled actually, that's the documented "manual override")
+  //   - the user is on the last paragraph
+  // We keep Next disabled while pending-resume is set ONLY in the brief
+  // window where the auto-resume is about to fire (after Q&A); the pause
+  // flow sets pendingResumeText AND stays in IDLE long-term, in which
+  // case the user should be free to skip ahead via Next.
+  // Manual nav (Next/Prev) is allowed whenever the state machine accepts
+  // a CLICK_NEXT — i.e. IDLE. If pendingResumeText is set it means either
+  // (a) the user paused and may want to skip ahead, or
+  // (b) the auto-resume from Q&A is about to fire synchronously and
+  //     render() won't be re-entered until after it lands as SPEAKING.
+  // Neither case requires us to disable nav.
+  const lastParagraph =
+    paragraphs.length > 0 && currentIndex >= paragraphs.length - 1;
+  nextBtn.disabled = !sm.canClickNext || lastParagraph;
+  prevBtn.disabled = !sm.canClickNext || currentIndex <= 0;
   raiseHandBtn.disabled = !sm.canRaiseHand;
   doneSpeakingBtn.disabled = !sm.canSignalDoneSpeaking;
-  paragraphCounter.textContent = `paragraph ${
+
+  // Pause button doubles as Resume:
+  //   * SPEAKING                   → "Pause" (enabled)
+  //   * IDLE + pendingResumeText  → "Resume" (enabled)
+  //   * everything else           → disabled
+  if (sm.state === STATES.SPEAKING) {
+    pauseBtn.textContent = "Pause";
+    pauseBtn.disabled = false;
+  } else if (sm.state === STATES.IDLE && pendingResumeText !== null) {
+    pauseBtn.textContent = "Resume";
+    pauseBtn.disabled = false;
+  } else {
+    pauseBtn.textContent = "Pause";
+    pauseBtn.disabled = true;
+  }
+
+  // Save is only enabled when there's a live lesson in memory.
+  if (saveLessonBtn) {
+    saveLessonBtn.disabled =
+      currentLessonId === null || isBuildingLesson || isSavingLesson;
+  }
+
+  // Go Live is enabled only when a lesson is loaded AND we're not already
+  // in some other audio state (would compete with the half-duplex audio).
+  if (goLiveBtn) {
+    goLiveBtn.disabled =
+      currentLessonId === null ||
+      isLiveModeActive ||
+      sm.state !== STATES.IDLE ||
+      isBuildingLesson;
+  }
+
+  paragraphCounter.textContent = `slide ${
     currentIndex + 1
   } / ${paragraphs.length}`;
 
@@ -570,6 +702,9 @@ function render() {
   } else {
     clearAutoAdvance();
   }
+
+  // Surface the end-of-lesson quiz launcher when applicable.
+  maybeOfferQuiz();
 }
 
 // ---------- Visual loading ----------
@@ -650,27 +785,33 @@ async function updateVisualForIndex(i) {
 
 // ---------- Buttons ----------
 
-// Shared body for both manual Next clicks and synthesized resume turns.
-// `advance: true`  → user pressed Next: bump currentIndex, swap paragraph
-//                    text + visual, drop any pending resume.
-// `advance: false` → resume same paragraph (visual + text stay): leave
-//                    currentIndex alone, leave DOM alone, leave the
-//                    pendingResumeText that startTTS will consume.
-async function startParagraphTurn({ advance }) {
+// Shared body for Next, Prev, and synthesized resume turns.
+// `delta = +1`  → Next: bump currentIndex, swap text+visual, drop pending resume.
+// `delta = -1`  → Prev: decrement currentIndex, swap text+visual, drop pending resume.
+// `delta =  0`  → Resume same paragraph: leave currentIndex/DOM alone, let
+//                  startTTS consume the pendingResumeText that's already set.
+async function startParagraphTurn({ delta }) {
   if (!sm.canClickNext) return;
-  if (advance) {
-    if (currentIndex >= paragraphs.length - 1) {
-      paragraphText.textContent = "All paragraphs done. Refresh to start over.";
+  // CRITICAL: kill any pending auto-advance BEFORE the async work below.
+  // Otherwise the timer can fire during `await audioCtx.resume()` while
+  // we're still in IDLE, race our own CLICK_NEXT, and ship the model the
+  // wrong paragraph. Was bug #2 in the Prev→flip-to-next-page report.
+  clearAutoAdvance();
+  if (delta !== 0) {
+    const target = currentIndex + delta;
+    if (target < 0) return;
+    if (target >= paragraphs.length) {
+      paragraphText.textContent = "All slides done. Refresh to start over.";
       return;
     }
-    // Manual Next clears any pending resume — user is choosing to skip
+    // Navigating clears any pending resume — user is choosing to skip
     // the rest of the current paragraph.
     if (pendingResumeText !== null) {
-      logEvent("pending resume cleared by manual Next");
+      logEvent("pending resume cleared by manual navigation");
       pendingResumeText = null;
     }
     pausedTranscript = "";
-    currentIndex += 1;
+    currentIndex = target;
     renderParagraphCard(paragraphs[currentIndex]);
     updateVisualForIndex(currentIndex);
   }
@@ -683,13 +824,54 @@ async function startParagraphTurn({ advance }) {
 }
 
 nextBtn.addEventListener("click", () => {
-  startParagraphTurn({ advance: true });
+  startParagraphTurn({ delta: +1 });
+});
+
+prevBtn.addEventListener("click", () => {
+  startParagraphTurn({ delta: -1 });
+});
+
+// Pause / Resume share one button. While SPEAKING it pauses (cuts audio,
+// captures the partial transcript, stays in IDLE without auto-advancing).
+// While IDLE with a pending resume it fires the resume turn — startTTS
+// consumes `pendingResumeText` and the model continues from the slice.
+pauseBtn.addEventListener("click", async () => {
+  if (sm.state === STATES.SPEAKING) {
+    // Stamp the pause time for the time-based fallback, the same way
+    // raise-hand does. (Transcript-based slicing usually wins, but the
+    // stamp is cheap and makes pause robust to transcripts being off.)
+    interruptedAt = audioCtx ? audioCtx.currentTime : 0;
+    sm.send(EVENTS.CLICK_PAUSE);
+    // After the SPEAKING→IDLE transition lands, compute the resume slice
+    // so a subsequent Pause-button click (now labelled Resume) picks up
+    // exactly where we cut.
+    const slice = computeResumeSliceForCurrentParagraph();
+    if (slice) {
+      pendingResumeText = slice;
+      logEvent(`paused (${slice.length} chars remaining)`);
+    } else {
+      logEvent("paused (no resume slice; click Next or Resume to retry)");
+    }
+    render();
+    return;
+  }
+  // IDLE with pendingResumeText — Resume the paused paragraph.
+  if (pendingResumeText !== null && sm.canClickNext) {
+    await startParagraphTurn({ delta: 0 });
+  }
 });
 
 raiseHandBtn.addEventListener("click", () => {
   if (!sm.canRaiseHand) return;
+  // Two flavors of raise-hand:
+  //   * from SPEAKING: an interruption — afterwards we may need to compute
+  //     a resume slice for the partly-read paragraph
+  //   * from IDLE: a follow-up / between-paragraph question — we should
+  //     NOT try to resume anything; user is just continuing the dialog
+  raiseHandWasFollowUp = sm.state === STATES.IDLE;
   // Stamp the interruption time for the time-based fallback when the
-  // outputAudioTranscription is empty/unavailable.
+  // outputAudioTranscription is empty/unavailable. (Only meaningful for
+  // the SPEAKING-interruption flavor; harmless to set for follow-ups.)
   interruptedAt = audioCtx ? audioCtx.currentTime : 0;
   sm.send(EVENTS.CLICK_RAISE_HAND);
 });
@@ -706,6 +888,9 @@ doneSpeakingBtn.addEventListener("click", () => {
 // paragraphs + visuals into the existing reader pipeline on success.
 
 let isBuildingLesson = false;
+// Locks the Save button while a save POST is in flight to prevent
+// double-saves (also disabled by isBuildingLesson during a build).
+let isSavingLesson = false;
 
 function setBuildStatus(message, kind = "") {
   if (!buildStatus) return;
@@ -725,9 +910,12 @@ function setBuildControlsDisabled(disabled) {
   // Block reader controls during the build so a stray click doesn't race
   // with the swap-in of new paragraphs.
   if (disabled) {
+    prevBtn.disabled = true;
     nextBtn.disabled = true;
+    pauseBtn.disabled = true;
     raiseHandBtn.disabled = true;
     doneSpeakingBtn.disabled = true;
+    if (saveLessonBtn) saveLessonBtn.disabled = true;
   } else {
     render();
   }
@@ -742,6 +930,9 @@ function renderSources(sources) {
   }
   for (const s of sources?.arxiv ?? []) {
     if (s?.title) all.push({ label: `arXiv: ${s.title}`, url: s.url });
+  }
+  for (const s of sources?.openalex ?? []) {
+    if (s?.title) all.push({ label: `OpenAlex: ${s.title}`, url: s.url });
   }
   if (!all.length) {
     lessonSources.hidden = true;
@@ -773,22 +964,45 @@ function resetReaderState() {
   turnCompleteReceived = false;
   speakingStartedAt = 0;
   interruptedAt = 0;
+  raiseHandWasFollowUp = false;
   resetPlayback();
   clearAutoAdvance();
+  closeQuiz();
+  if (quizLauncher) quizLauncher.hidden = true;
 }
 
-async function buildLesson(topic) {
+// Level selector lives in a fieldset of <input type="radio" name="level">.
+// Reads the currently checked one; falls back to "enthusiast" if none is
+// selected (the HTML pre-checks it, but be defensive).
+function getSelectedLevel() {
+  const checked = document.querySelector('input[name="level"]:checked');
+  const v = checked?.value;
+  if (v === "beginner" || v === "enthusiast" || v === "advanced") return v;
+  return "enthusiast";
+}
+
+// Source checkboxes — fieldset of <input type="checkbox" name="source">.
+// Returns an array of selected source ids; empty array (= "none picked")
+// is left as-is, the server will fall back to its default set.
+function getSelectedSources() {
+  return [...document.querySelectorAll('input[name="source"]:checked')].map(
+    (el) => el.value,
+  );
+}
+
+async function buildLesson(topic, level, sourceIds) {
   if (isBuildingLesson) return;
   isBuildingLesson = true;
   setBuildControlsDisabled(true);
-  setBuildStatus(`Researching "${topic}"…`);
+  const sourcesLabel = sourceIds.length ? sourceIds.join(" + ") : "default sources";
+  setBuildStatus(`Researching "${topic}" (${sourcesLabel}) at ${level} level…`);
   if (lessonSources) lessonSources.hidden = true;
 
   try {
     const resp = await fetch("/api/lesson", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ topic }),
+      body: JSON.stringify({ topic, level, sources: sourceIds }),
     });
     if (!resp.ok) {
       const body = await resp.text();
@@ -812,13 +1026,17 @@ async function buildLesson(topic) {
     paragraphs = lesson.paragraphs;
     currentIndex = -1;
     currentLessonId = lesson.lessonId;
-    paragraphCounter.textContent = `paragraph 0 / ${paragraphs.length}`;
+    currentLessonSourceIds = Array.isArray(lesson.sourceIds)
+      ? lesson.sourceIds.slice()
+      : sourceIds.slice();
+    currentLessonQuiz = Array.isArray(lesson.quiz) ? lesson.quiz : null;
+    paragraphCounter.textContent = `slide 0 / ${paragraphs.length}`;
     paragraphText.textContent = `Click "Next" to start. Topic: ${lesson.topic}.`;
     await updateVisualForIndex(-1); // hides the figure
     renderSources(lesson.sources);
 
-    setBuildStatus(`Done. ${paragraphs.length} paragraphs ready.`, "done");
-    logEvent(`lesson built: ${lesson.lessonId} (${paragraphs.length} paragraphs)`);
+    setBuildStatus(`Done. ${paragraphs.length} slides ready.`, "done");
+    logEvent(`lesson built: ${lesson.lessonId} (${paragraphs.length} slides)`);
   } catch (err) {
     setBuildStatus(`Build failed: ${err?.message ?? err}`, "error");
     logEvent(`lesson build failed: ${err?.message ?? err}`);
@@ -835,7 +1053,196 @@ if (buildLessonBtn) {
       setBuildStatus("Type a topic first.", "error");
       return;
     }
-    buildLesson(topic);
+    const sourceIds = getSelectedSources();
+    if (!sourceIds.length) {
+      setBuildStatus("Pick at least one research source.", "error");
+      return;
+    }
+    buildLesson(topic, getSelectedLevel(), sourceIds);
+  });
+}
+
+// ---------- Saved lessons ----------
+//
+// Save = POST /api/saved-lessons/:id with the current in-memory lesson id.
+// List = GET /api/saved-lessons.
+// Load = GET /api/saved-lessons/:id (server restores the lesson to the in-
+//        memory cache, returns the manifest; we then swap the reader to it).
+// Delete = DELETE /api/saved-lessons/:id.
+//
+// The store is abstract on the server side — backend/lesson-store.js (and
+// python_backend/lesson_store.py) hide where these actually persist.
+
+async function saveCurrentLesson() {
+  if (!currentLessonId || isSavingLesson) return;
+  isSavingLesson = true;
+  render();
+  setBuildStatus("Saving lesson…");
+  try {
+    const resp = await fetch(
+      `/api/saved-lessons/${encodeURIComponent(currentLessonId)}`,
+      { method: "POST" },
+    );
+    if (!resp.ok) {
+      const body = await resp.text();
+      let msg = body;
+      try {
+        msg = JSON.parse(body)?.error ?? body;
+      } catch {}
+      throw new Error(`HTTP ${resp.status}: ${msg}`);
+    }
+    const manifest = await resp.json();
+    setBuildStatus(
+      `Saved "${manifest.topic ?? "lesson"}" (${manifest.paragraphCount ?? "?"} slides).`,
+      "done",
+    );
+    logEvent(`lesson saved: ${manifest.id}`);
+    await refreshSavedLessonsList();
+  } catch (err) {
+    setBuildStatus(`Save failed: ${err?.message ?? err}`, "error");
+    logEvent(`save failed: ${err?.message ?? err}`);
+  } finally {
+    isSavingLesson = false;
+    render();
+  }
+}
+
+async function refreshSavedLessonsList() {
+  if (!savedLessonsList) return;
+  try {
+    const resp = await fetch("/api/saved-lessons");
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const { items } = await resp.json();
+    renderSavedLessonsList(items || []);
+  } catch (err) {
+    savedLessonsList.innerHTML = "";
+    const li = document.createElement("li");
+    li.className = "saved-empty";
+    li.textContent = `Failed to load saved lessons: ${err?.message ?? err}`;
+    savedLessonsList.appendChild(li);
+  }
+}
+
+function formatSavedDate(ms) {
+  if (!ms) return "";
+  const d = new Date(ms);
+  // Local short date+time, e.g. "5/10 14:23".
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function renderSavedLessonsList(items) {
+  if (!savedLessonsList) return;
+  savedLessonsList.innerHTML = "";
+  if (!items.length) {
+    const li = document.createElement("li");
+    li.className = "saved-empty";
+    li.textContent = "No saved lessons yet.";
+    savedLessonsList.appendChild(li);
+    return;
+  }
+  for (const item of items) {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    info.className = "saved-info";
+    const topic = document.createElement("span");
+    topic.className = "saved-topic";
+    topic.textContent = item.topic || "(untitled)";
+    const meta = document.createElement("span");
+    meta.className = "saved-meta";
+    const parts = [];
+    if (item.level) parts.push(item.level);
+    if (item.paragraphCount) parts.push(`${item.paragraphCount} slides`);
+    if (item.savedAt) parts.push(formatSavedDate(item.savedAt));
+    meta.textContent = parts.join(" · ");
+    info.appendChild(topic);
+    info.appendChild(meta);
+    li.appendChild(info);
+
+    const loadBtn = document.createElement("button");
+    loadBtn.className = "saved-load";
+    loadBtn.textContent = "Load";
+    loadBtn.addEventListener("click", () => loadSavedLesson(item.id));
+    li.appendChild(loadBtn);
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "saved-delete";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", () => deleteSavedLesson(item.id, item.topic));
+    li.appendChild(delBtn);
+
+    savedLessonsList.appendChild(li);
+  }
+}
+
+async function loadSavedLesson(id) {
+  if (isBuildingLesson) return;
+  setBuildStatus("Loading saved lesson…");
+  try {
+    const resp = await fetch(`/api/saved-lessons/${encodeURIComponent(id)}`);
+    if (!resp.ok) {
+      const body = await resp.text();
+      let msg = body;
+      try {
+        msg = JSON.parse(body)?.error ?? body;
+      } catch {}
+      throw new Error(`HTTP ${resp.status}: ${msg}`);
+    }
+    const lesson = await resp.json();
+    if (
+      !lesson ||
+      !Array.isArray(lesson.paragraphs) ||
+      lesson.paragraphs.length === 0
+    ) {
+      throw new Error("Saved lesson is empty");
+    }
+    // Same swap as a freshly built lesson — reset reader state, point at
+    // the lesson's in-memory namespace, render the first card.
+    resetReaderState();
+    paragraphs = lesson.paragraphs;
+    currentIndex = -1;
+    currentLessonId = lesson.lessonId;
+    currentLessonSourceIds = Array.isArray(lesson.sourceIds)
+      ? lesson.sourceIds.slice()
+      : null;
+    currentLessonQuiz = Array.isArray(lesson.quiz) ? lesson.quiz : null;
+    paragraphCounter.textContent = `slide 0 / ${paragraphs.length}`;
+    paragraphText.textContent = `Click "Next" to start. Topic: ${lesson.topic}.`;
+    await updateVisualForIndex(-1);
+    renderSources(lesson.sources);
+    setBuildStatus(`Loaded "${lesson.topic}" (${paragraphs.length} slides).`, "done");
+    logEvent(`lesson loaded: ${lesson.lessonId} (${paragraphs.length} slides)`);
+    render();
+  } catch (err) {
+    setBuildStatus(`Load failed: ${err?.message ?? err}`, "error");
+    logEvent(`load failed: ${err?.message ?? err}`);
+  }
+}
+
+async function deleteSavedLesson(id, topic) {
+  if (!confirm(`Delete saved lesson "${topic ?? id}"?`)) return;
+  try {
+    const resp = await fetch(`/api/saved-lessons/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (!resp.ok) {
+      const body = await resp.text();
+      let msg = body;
+      try {
+        msg = JSON.parse(body)?.error ?? body;
+      } catch {}
+      throw new Error(`HTTP ${resp.status}: ${msg}`);
+    }
+    logEvent(`saved lesson deleted: ${id}`);
+    await refreshSavedLessonsList();
+  } catch (err) {
+    setBuildStatus(`Delete failed: ${err?.message ?? err}`, "error");
+    logEvent(`delete failed: ${err?.message ?? err}`);
+  }
+}
+
+if (saveLessonBtn) {
+  saveLessonBtn.addEventListener("click", () => {
+    saveCurrentLesson();
   });
 }
 if (topicInput) {
@@ -847,8 +1254,470 @@ if (topicInput) {
   });
 }
 
+// ---------- End-of-lesson quiz (half-duplex) ----------
+//
+// Multi-choice quiz that appears after the user reaches the last slide.
+// The quiz JSON is generated at lesson-build time and ships in the
+// /api/lesson response (and the saved-lesson manifest). The live-mode
+// session also gets it in the system instruction so the model can
+// conduct it conversationally — see backend/live-tools.js.
+
+function maybeOfferQuiz() {
+  if (!quizLauncher) return;
+  // Show the launcher when (a) we have a quiz, (b) we're on the last
+  // slide, (c) we're in IDLE (model just finished reading it), and
+  // (d) we're not in live mode (the model handles it there).
+  const lastSlide =
+    paragraphs.length > 0 && currentIndex === paragraphs.length - 1;
+  const show =
+    Array.isArray(currentLessonQuiz) &&
+    currentLessonQuiz.length > 0 &&
+    lastSlide &&
+    sm.state === STATES.IDLE &&
+    !isLiveModeActive &&
+    quizPanel?.hidden !== false;
+  quizLauncher.hidden = !show;
+}
+
+function openQuiz() {
+  if (!quizPanel || !Array.isArray(currentLessonQuiz) || currentLessonQuiz.length === 0) return;
+  // Auto-advance would compete with the quiz; kill it for the duration.
+  clearAutoAdvance();
+  quizIndex = 0;
+  quizScore = 0;
+  quizAnswered = false;
+  if (quizLauncher) quizLauncher.hidden = true;
+  quizPanel.hidden = false;
+  renderQuizQuestion();
+}
+
+function closeQuiz() {
+  if (!quizPanel) return;
+  quizPanel.hidden = true;
+  if (quizFeedbackEl) quizFeedbackEl.hidden = true;
+  if (quizChoicesEl) quizChoicesEl.innerHTML = "";
+  quizIndex = 0;
+  quizScore = 0;
+  quizAnswered = false;
+}
+
+function renderQuizQuestion() {
+  if (!quizPanel || !Array.isArray(currentLessonQuiz)) return;
+  const total = currentLessonQuiz.length;
+  if (quizIndex >= total) {
+    renderQuizFinished();
+    return;
+  }
+  const q = currentLessonQuiz[quizIndex];
+  quizAnswered = false;
+  if (quizProgressEl) {
+    quizProgressEl.textContent = `${quizIndex + 1} / ${total}  ·  score ${quizScore}`;
+  }
+  if (quizQuestionEl) quizQuestionEl.textContent = q.question;
+  if (quizFeedbackEl) {
+    quizFeedbackEl.hidden = true;
+    quizFeedbackEl.className = "quiz-feedback";
+    quizFeedbackEl.textContent = "";
+  }
+  if (quizChoicesEl) {
+    quizChoicesEl.innerHTML = "";
+    q.choices.forEach((choice, i) => {
+      const btn = document.createElement("button");
+      btn.className = "quiz-choice";
+      btn.type = "button";
+      btn.textContent = `${String.fromCharCode(65 + i)}. ${choice}`;
+      btn.addEventListener("click", () => handleQuizAnswer(i, btn));
+      quizChoicesEl.appendChild(btn);
+    });
+  }
+  if (quizNextBtn) {
+    quizNextBtn.disabled = true;
+    quizNextBtn.textContent =
+      quizIndex + 1 >= total ? "See score" : "Next question";
+  }
+}
+
+function handleQuizAnswer(choiceIndex, btnEl) {
+  if (quizAnswered) return;
+  const q = currentLessonQuiz?.[quizIndex];
+  if (!q) return;
+  quizAnswered = true;
+  const correctEl = quizChoicesEl?.children?.[q.correct];
+  const isCorrect = choiceIndex === q.correct;
+  if (isCorrect) {
+    quizScore += 1;
+    btnEl?.classList.add("is-correct");
+  } else {
+    btnEl?.classList.add("is-wrong");
+    correctEl?.classList.add("is-correct");
+  }
+  // Disable every choice once an answer is locked in.
+  if (quizChoicesEl) {
+    for (const c of quizChoicesEl.children) c.disabled = true;
+  }
+  if (quizFeedbackEl) {
+    quizFeedbackEl.hidden = false;
+    quizFeedbackEl.classList.add(isCorrect ? "is-correct" : "is-wrong");
+    quizFeedbackEl.textContent = isCorrect
+      ? `Correct. ${q.explanation || ""}`
+      : `Not quite. ${q.explanation || ""}`;
+  }
+  if (quizProgressEl) {
+    quizProgressEl.textContent = `${quizIndex + 1} / ${currentLessonQuiz.length}  ·  score ${quizScore}`;
+  }
+  if (quizNextBtn) quizNextBtn.disabled = false;
+}
+
+function renderQuizFinished() {
+  const total = currentLessonQuiz?.length ?? 0;
+  if (quizQuestionEl) {
+    quizQuestionEl.textContent = `You scored ${quizScore} of ${total}.`;
+  }
+  if (quizChoicesEl) quizChoicesEl.innerHTML = "";
+  if (quizFeedbackEl) {
+    quizFeedbackEl.hidden = false;
+    quizFeedbackEl.className = "quiz-feedback";
+    if (quizScore === total) {
+      quizFeedbackEl.textContent =
+        "All correct — you've nailed it. Close this to keep using the reader.";
+      quizFeedbackEl.classList.add("is-correct");
+    } else if (quizScore >= total / 2) {
+      quizFeedbackEl.textContent =
+        "Solid pass. Review the slides where you missed, or try again.";
+    } else {
+      quizFeedbackEl.textContent =
+        "Worth another pass through the slides. Click Close to revisit them.";
+      quizFeedbackEl.classList.add("is-wrong");
+    }
+  }
+  if (quizProgressEl) quizProgressEl.textContent = `done`;
+  if (quizNextBtn) {
+    quizNextBtn.disabled = false;
+    quizNextBtn.textContent = "Restart quiz";
+  }
+}
+
+if (quizStartBtn) {
+  quizStartBtn.addEventListener("click", () => openQuiz());
+}
+if (quizNextBtn) {
+  quizNextBtn.addEventListener("click", () => {
+    if (quizIndex + 1 >= (currentLessonQuiz?.length ?? 0) && quizAnswered) {
+      // We just finished the last question — show the score screen.
+      quizIndex += 1;
+      renderQuizQuestion();
+      return;
+    }
+    // From the score screen, Restart resets and re-renders Q1.
+    if (quizIndex >= (currentLessonQuiz?.length ?? 0)) {
+      quizIndex = 0;
+      quizScore = 0;
+      renderQuizQuestion();
+      return;
+    }
+    // Normal "next question" path.
+    quizIndex += 1;
+    renderQuizQuestion();
+  });
+}
+if (quizCloseBtn) {
+  quizCloseBtn.addEventListener("click", () => closeQuiz());
+}
+
+// ---------- Live mode (full-interactive conversational tutoring) ----------
+//
+// Live mode bypasses the half-duplex state machine entirely. The mic
+// stays continuously open, Gemini's automatic VAD decides when to speak
+// and when to listen, and the model can call function tools to navigate
+// the lesson or run additional research queries.
+//
+// Wire choreography:
+//   1. Browser closes the half-duplex WS (if open).
+//   2. Browser opens a new WS to /ws?mode=live.
+//   3. Browser sends `live_init { lessonId, startIndex }`.
+//   4. Server opens a Gemini Live session pre-configured with the lesson
+//      paragraphs in the system instruction + function tools.
+//   5. Server sends `live_open`. Browser starts the mic.
+//   6. As audio arrives, browser plays it; as user speaks, browser sends
+//      `audio_chunk`s; Gemini's VAD decides the turn structure.
+//   7. When Gemini emits a toolCall, the browser dispatches it
+//      (navigation tools mutate the DOM; searchSources hits /api/research)
+//      and sends back `tool_response`.
+//   8. Stop-live closes the WS, closes the mic, and reopens the half-
+//      duplex WS so the regular reader is ready again.
+
+let isLiveModeActive = false;
+let liveAudioGeneration = 0;
+
+function paragraphTexts() {
+  return paragraphs.map((p) => paragraphTextOf(p));
+}
+
+function setLiveStatus(msg) {
+  if (liveStatus) liveStatus.textContent = msg;
+}
+
+function pushTranscriptLine(who, text) {
+  if (!liveTranscript || !text) return;
+  // Coalesce into the most recent line if it's the same speaker — the
+  // Live API delivers transcripts in fragments and we don't want a new
+  // line per fragment.
+  const last = liveTranscript.lastElementChild;
+  if (last && last.dataset.who === who) {
+    const what = last.querySelector(".what");
+    if (what) {
+      what.textContent = (what.textContent || "") + text;
+      liveTranscript.scrollTop = liveTranscript.scrollHeight;
+      return;
+    }
+  }
+  const li = document.createElement("li");
+  li.dataset.who = who;
+  const whoSpan = document.createElement("span");
+  whoSpan.className = `who-${who}`;
+  whoSpan.textContent = who === "model" ? "Model" : who === "user" ? "You" : "Tool";
+  const whatSpan = document.createElement("span");
+  whatSpan.className = "what";
+  whatSpan.textContent = text;
+  li.appendChild(whoSpan);
+  li.appendChild(whatSpan);
+  liveTranscript.appendChild(li);
+  liveTranscript.scrollTop = liveTranscript.scrollHeight;
+}
+
+// Dispatch a single function call returned by Gemini. Returns the
+// response payload the browser should send back via `tool_response`.
+async function dispatchLiveToolCall(call) {
+  if (!LIVE_TOOL_NAMES.has(call.name)) {
+    return {
+      id: call.id,
+      name: call.name,
+      response: { ok: false, error: `unknown tool: ${call.name}` },
+    };
+  }
+  if (call.name === "searchSources") {
+    const query = String(call.args?.query || "").trim();
+    if (!query) {
+      return {
+        id: call.id,
+        name: call.name,
+        response: { ok: false, error: "empty query" },
+      };
+    }
+    pushTranscriptLine("tool", `searchSources("${query}")`);
+    try {
+      const sources = (currentLessonSourceIds || []).join(",");
+      const url = `/api/research?q=${encodeURIComponent(query)}${sources ? `&sources=${encodeURIComponent(sources)}` : ""}`;
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const payload = await resp.json();
+      const excerpts = flattenResearchPayload(payload);
+      return searchToolResponse(call, excerpts);
+    } catch (err) {
+      return {
+        id: call.id,
+        name: call.name,
+        response: { ok: false, error: String(err?.message ?? err) },
+      };
+    }
+  }
+
+  // Navigation tools — pure resolution + UI side-effect.
+  const result = resolveNavigationCall(call, currentIndex, paragraphTexts());
+  if (result.ok) {
+    currentIndex = result.newIndex;
+    renderParagraphCard(paragraphs[currentIndex]);
+    updateVisualForIndex(currentIndex);
+    pushTranscriptLine(
+      "tool",
+      `${call.name} → slide ${result.indexOneBased}/${result.total}`,
+    );
+    render();
+  } else {
+    pushTranscriptLine("tool", `${call.name} → ${result.error}`);
+  }
+  return navigationToolResponse(call, result);
+}
+
+// Stop any in-flight live-mode playback (e.g. on user interruption or
+// when exiting live mode).
+function stopLivePlayback() {
+  liveAudioGeneration += 1;
+  activeTurnGeneration = liveAudioGeneration; // tags any future chunks as stale
+  resetPlayback();
+}
+
+function handleLiveServerMessage(msg) {
+  switch (msg.type) {
+    case "live_open":
+      setLiveStatus("Live. Say hi, or ask the model anything about the lesson.");
+      logEvent("live mode: session open");
+      // Bump generation + tag it so subsequent audio chunks are accepted.
+      liveAudioGeneration += 1;
+      activeTurnGeneration = liveAudioGeneration;
+      // Drain any queued wsSends from before the session opened.
+      wsReady = true;
+      while (wsQueue.length) ws.send(JSON.stringify(wsQueue.shift()));
+      // Open the mic now that the server is ready to accept audio.
+      openMic().catch((err) => {
+        setLiveStatus(`Mic error: ${err?.message ?? err}`);
+      });
+      break;
+    case "live_close":
+      logEvent(`live mode: session closed (${msg.reason ?? "?"})`);
+      setLiveStatus(`Disconnected${msg.reason ? ` — ${msg.reason}` : ""}.`);
+      // Don't auto-exit live mode here — the user might want to read the
+      // transcript. Stop-live click handles the full teardown.
+      break;
+    case "error":
+      logEvent(`live mode error: ${msg.message}`);
+      setLiveStatus(`Error: ${msg.message}`);
+      break;
+    case "gemini": {
+      const payload = msg.payload;
+      // User-interruption signal: stop in-flight audio so it doesn't
+      // bleed over the user's voice.
+      if (payload?.serverContent?.interrupted) {
+        stopLivePlayback();
+      }
+      // Audio chunks → schedule for playback.
+      const parts = payload?.serverContent?.modelTurn?.parts || [];
+      for (const p of parts) {
+        if (p.inlineData?.data) {
+          // In live mode the generation bookkeeping isn't used for state-
+          // machine transitions — it's just used by stopLivePlayback to
+          // invalidate any half-played chunks on user interruption.
+          schedulePcmChunk(p.inlineData.data, liveAudioGeneration, () => {});
+        }
+      }
+      // Output transcript (what the model is saying).
+      const modelTranscript = payload?.serverContent?.outputTranscription?.text;
+      if (typeof modelTranscript === "string") {
+        pushTranscriptLine("model", modelTranscript);
+      }
+      // Input transcript (what the user just said).
+      const userTranscript = payload?.serverContent?.inputTranscription?.text;
+      if (typeof userTranscript === "string") {
+        pushTranscriptLine("user", userTranscript);
+      }
+      // Tool calls — dispatch each, then send the response back.
+      const calls = extractToolCalls(payload);
+      for (const call of calls) {
+        dispatchLiveToolCall(call).then((response) => {
+          wsSend({ type: "tool_response", ...response });
+        });
+      }
+      break;
+    }
+  }
+}
+
+async function enterLiveMode() {
+  if (isLiveModeActive) return;
+  if (!currentLessonId) {
+    setBuildStatus("Build or load a lesson before going live.", "error");
+    return;
+  }
+  isLiveModeActive = true;
+  // Cancel any pending half-duplex auto-advance right away — if one was
+  // armed from a prior IDLE moment it must not fire during live mode.
+  clearAutoAdvance();
+  if (livePanel) livePanel.hidden = false;
+  if (liveTranscript) liveTranscript.innerHTML = "";
+  setLiveStatus("Connecting…");
+  logEvent("live mode: entering");
+
+  // Tear down the half-duplex WS — we need a fresh session with the live
+  // config.
+  try {
+    if (ws) {
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      ws.close();
+    }
+  } catch {}
+  wsReady = false;
+  wsQueue.length = 0;
+
+  // Resume audioCtx synchronously off the user gesture (this function is
+  // invoked from the button click handler).
+  await getAudioCtx().resume();
+
+  // Open the live-mode WS. handleServerMessage routes by isLiveModeActive.
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${proto}//${location.host}/ws?mode=live`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    logEvent("live ws open");
+    // Send the live_init handshake immediately. The server uses lessonId
+    // to look up the in-memory lesson and build the system instruction.
+    ws.send(
+      JSON.stringify({
+        type: "live_init",
+        lessonId: currentLessonId,
+        startIndex: Math.max(0, currentIndex),
+      }),
+    );
+  };
+  ws.onmessage = (ev) => handleLiveServerMessage(JSON.parse(ev.data));
+  ws.onerror = () => logEvent("live ws error");
+  ws.onclose = () => {
+    wsReady = false;
+    logEvent("live ws closed");
+    if (isLiveModeActive) {
+      setLiveStatus("Disconnected.");
+    }
+  };
+
+  render();
+}
+
+async function exitLiveMode() {
+  if (!isLiveModeActive) return;
+  isLiveModeActive = false;
+  logEvent("live mode: exiting");
+  setLiveStatus("Stopping…");
+
+  // Close mic, cut any in-flight audio.
+  closeMic();
+  stopLivePlayback();
+
+  // Close the live WS. The onclose handler logs but doesn't re-enter.
+  try {
+    if (ws) {
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      ws.close();
+    }
+  } catch {}
+  wsReady = false;
+  wsQueue.length = 0;
+
+  if (livePanel) livePanel.hidden = true;
+
+  // Reopen the half-duplex WS so the regular reader works.
+  openWebSocket();
+  render();
+}
+
+if (goLiveBtn) {
+  goLiveBtn.addEventListener("click", () => {
+    enterLiveMode();
+  });
+}
+if (stopLiveBtn) {
+  stopLiveBtn.addEventListener("click", () => {
+    exitLiveMode();
+  });
+}
+
 // ---------- Boot ----------
 loadParagraphs().then(() => {
   openWebSocket();
   render();
+  // Hydrate the saved-lessons panel asynchronously — failure here is
+  // non-fatal; we render an empty/error state and move on.
+  refreshSavedLessonsList();
 });

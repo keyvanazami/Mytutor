@@ -1,65 +1,112 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>Gemini Live - Half-Duplex Paragraph Reader</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Handwriting font for the chalkboard paragraph card. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/styles.css" />
-  </head>
-  <body>
-    <main>
-      <header>
-        <h1>Half-Duplex Paragraph Reader</h1>
-        <div class="state-row">
-          <span class="state-label">State:</span>
-          <span id="state-indicator" class="state-pill state-idle">IDLE</span>
-          <span id="paragraph-counter" class="counter">paragraph 0 / 0</span>
-        </div>
-      </header>
 
-      <section id="research-panel">
-        <h2 class="panel-title">Research a topic</h2>
-        <div class="research-row">
-          <input
-            type="text"
-            id="topic-input"
-            maxlength="200"
-            placeholder="e.g. 'photosynthesis', 'attention is all you need', 'tardigrades'"
-            autocomplete="off"
-          />
-          <button id="build-lesson-btn">Build lesson</button>
-        </div>
-        <div id="build-status" hidden></div>
-        <details id="lesson-sources" hidden>
-          <summary>Sources used</summary>
-          <ul id="lesson-sources-list"></ul>
-        </details>
-      </section>
+<head>
+  <meta charset="utf-8" />
+  <title>Gemini Live - Half-Duplex Paragraph Reader</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Handwriting font for the chalkboard paragraph card. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
 
-      <section id="paragraph-layout">
-        <div id="paragraph-visual" role="img" aria-label="Interactive diagram for the current paragraph" hidden></div>
-        <section id="paragraph-card">
-          <p id="paragraph-text">Loading paragraphs&hellip;</p>
-        </section>
-      </section>
+<body>
+  <main>
+    <header>
+      <h1>Half-Duplex Paragraph Reader</h1>
+      <div class="state-row">
+        <span class="state-label">State:</span>
+        <span id="state-indicator" class="state-pill state-idle">IDLE</span>
+        <span id="paragraph-counter" class="counter">slide 0 / 0</span>
+      </div>
+    </header>
 
-      <section class="controls">
-        <button id="next-btn" disabled>Next</button>
-        <button id="raise-hand-btn" disabled>Raise hand</button>
-        <button id="done-speaking-btn" disabled>Done speaking</button>
-      </section>
+    <section id="research-panel">
+      <h2 class="panel-title">Research a topic</h2>
+      <div class="research-row">
+        <input type="text" id="topic-input" maxlength="200"
+          placeholder="e.g. 'photosynthesis', 'attention is all you need', 'tardigrades'" autocomplete="off" />
+        <button id="build-lesson-btn">Build lesson</button>
+        <button id="save-lesson-btn" disabled>Save</button>
+      </div>
+      <fieldset id="level-fieldset" class="level-row">
+        <legend>Level</legend>
+        <label><input type="radio" name="level" value="beginner" /> Beginner</label>
+        <label><input type="radio" name="level" value="enthusiast" checked /> Enthusiast</label>
+        <label><input type="radio" name="level" value="advanced" /> Advanced</label>
+      </fieldset>
+      <fieldset id="sources-fieldset" class="level-row">
+        <legend>Sources</legend>
+        <label><input type="checkbox" name="source" value="wikipedia" checked /> Wikipedia</label>
+        <label><input type="checkbox" name="source" value="arxiv" /> arXiv</label>
+        <label><input type="checkbox" name="source" value="openalex" /> OpenAlex</label>
+      </fieldset>
+      <div id="build-status" hidden></div>
+      <details id="lesson-sources" hidden>
+        <summary>Sources used</summary>
+        <ul id="lesson-sources-list"></ul>
+      </details>
+      <details id="saved-lessons-panel">
+        <summary>Saved lessons</summary>
+        <ul id="saved-lessons-list"><li class="saved-empty">Loading&hellip;</li></ul>
+      </details>
+    </section>
 
-      <section class="log-section">
-        <details>
-          <summary>Event log</summary>
-          <ol id="event-log"></ol>
-        </details>
+    <section id="paragraph-layout">
+      <div id="paragraph-visual" role="img" aria-label="Interactive diagram for the current paragraph" hidden></div>
+      <section id="paragraph-card">
+        <p id="paragraph-text">Loading slides&hellip;</p>
       </section>
-    </main>
-    <script type="module" src="/app.js"></script>
-  </body>
+    </section>
+
+    <section class="controls">
+      <button id="prev-btn" disabled title="Replay the previous paragraph">&larr; Prev</button>
+      <button id="next-btn" disabled>Next &rarr;</button>
+      <button id="pause-btn" disabled>Pause</button>
+      <button id="raise-hand-btn" disabled>Raise hand</button>
+      <button id="done-speaking-btn" disabled>Done speaking</button>
+      <button id="go-live-btn" disabled title="Open a fully interactive conversation with the model">Go live</button>
+    </section>
+
+    <section id="live-panel" hidden>
+      <div class="live-row">
+        <span class="live-pill">LIVE</span>
+        <span id="live-status">Connecting&hellip;</span>
+        <button id="stop-live-btn">Stop live</button>
+      </div>
+      <p class="live-hint">Mic is open. Say "next", "back", "go to slide 3", or ask anything &mdash; the model can also research new questions using your selected sources, and offer a quiz at the end.</p>
+      <ol id="live-transcript" aria-live="polite"></ol>
+    </section>
+
+    <section id="quiz-panel" hidden>
+      <div class="quiz-header">
+        <h2>Quiz</h2>
+        <span id="quiz-progress" class="quiz-progress">0 / 0</span>
+      </div>
+      <p id="quiz-question" class="quiz-question"></p>
+      <div id="quiz-choices" class="quiz-choices"></div>
+      <p id="quiz-feedback" class="quiz-feedback" hidden></p>
+      <div class="quiz-actions">
+        <button id="quiz-next-btn" disabled>Next question</button>
+        <button id="quiz-close-btn">Close</button>
+      </div>
+    </section>
+
+    <section id="quiz-launcher" class="quiz-launcher" hidden>
+      <p>You've reached the last slide. Want to test what you've learned?</p>
+      <button id="quiz-start-btn">Take the quiz</button>
+    </section>
+
+    <section class="log-section">
+      <details>
+        <summary>Event log</summary>
+        <ol id="event-log"></ol>
+      </details>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+
 </html>
