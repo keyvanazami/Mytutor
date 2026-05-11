@@ -1,0 +1,570 @@
+"""FastAPI app — wire-compatible mirror of ``backend/server.js``.
+
+Routes:
+  GET  /healthz                                 — health probe
+  GET  /paragraphs.json                         — static paragraph fixture
+  GET  /api/research?q=&sources=                — Wikipedia/arXiv/OpenAlex
+  GET  /api/sources                             — registry for the UI
+  POST /api/lesson                              — full pipeline
+  GET  /lessons/:lessonId/visuals/paragraph-:idx.js
+  WS   /ws                                      — Live API relay
+  GET  /                                        — static frontend
+
+Anything that touches Gemini goes through ``LessonAgent`` so the
+JS-vs-Python comparison isolates model-interaction code in one place.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import os
+import secrets
+from collections import OrderedDict
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from .agent import DEFAULT_LIVE_MODEL, LessonAgent
+from .lesson import DEFAULT_LESSON_MODEL, normalize_level
+from .lesson_store import create_lesson_store
+from .research import SOURCE_IDS, SOURCE_LABELS, normalize_source_ids
+from .visual_generator import DEFAULT_VISUAL_MODEL
+
+log = logging.getLogger("python_backend.server")
+
+
+def _to_standard_b64(s: str) -> str:
+    """URL-safe base64 (no-pad) → standard base64 with padding.
+
+    The Python google-genai SDK serializes ``bytes`` fields via Pydantic
+    v2's ``ser_json_bytes='base64'``, which emits URL-safe base64 (`-`/`_`)
+    *without* padding. The browser's ``atob()`` requires standard base64
+    (`+`/`/`) *with* padding — without this conversion the audio chunks
+    arrive but the frontend can't decode them, so playback is silent.
+    """
+    pad = "=" * (-len(s) % 4)
+    raw = base64.urlsafe_b64decode(s + pad)
+    return base64.b64encode(raw).decode("ascii")
+
+
+def _normalize_inline_data(payload: Any) -> None:
+    """Walk the payload tree in-place, fixing any inlineData.data fields."""
+    if isinstance(payload, dict):
+        for k, v in payload.items():
+            if k in ("inlineData", "inline_data") and isinstance(v, dict):
+                data = v.get("data")
+                if isinstance(data, str) and data and (
+                    "-" in data or "_" in data or len(data) % 4 != 0
+                ):
+                    try:
+                        v["data"] = _to_standard_b64(data)
+                    except Exception:  # noqa: BLE001
+                        pass  # leave as-is; frontend will skip the chunk
+            else:
+                _normalize_inline_data(v)
+    elif isinstance(payload, list):
+        for item in payload:
+            _normalize_inline_data(item)
+
+load_dotenv()
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+
+API_KEY = os.environ.get("GEMINI_API_KEY")
+if not API_KEY:
+    log.warning(
+        "[server] GEMINI_API_KEY is not set. /ws will be rejected and /api/lesson will fail."
+    )
+
+MAX_LESSONS = 8
+TOPIC_CAP = 200
+
+# In-memory lesson cache. OrderedDict gives us insertion-order + O(1) move/popitem.
+lessons: "OrderedDict[str, dict]" = OrderedDict()
+# Set of currently-connected WebSockets — used for broadcasting lesson_progress.
+live_clients: set[WebSocket] = set()
+# Single shared agent instance per process.
+agent: LessonAgent | None = None
+# Pluggable persistence layer (swappable via LESSON_STORE env). See
+# python_backend/lesson_store.py — defaults to a disk-backed store under
+# ./saved-lessons. Cache (above) is volatile; this is durable.
+lesson_store = create_lesson_store()
+
+
+def _evict_if_needed() -> None:
+    while len(lessons) > MAX_LESSONS:
+        lessons.popitem(last=False)
+
+
+def _new_lesson_id() -> str:
+    return secrets.token_hex(6)  # 12 hex chars, matches JS
+
+
+async def _broadcast_progress(phase: str, message: str, extra: dict[str, Any] | None = None) -> None:
+    payload = json.dumps(
+        {"type": "lesson_progress", "phase": phase, "message": message, **(extra or {})}
+    )
+    dead: list[WebSocket] = []
+    for ws in live_clients:
+        try:
+            await ws.send_text(payload)
+        except Exception:  # noqa: BLE001
+            dead.append(ws)
+    for ws in dead:
+        live_clients.discard(ws)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    global agent
+    if API_KEY:
+        agent = LessonAgent(API_KEY)
+    log.info("[server] http://localhost:%s", os.environ.get("PORT", "3000"))
+    log.info("[server] live model: %s", DEFAULT_LIVE_MODEL)
+    log.info("[server] lesson model: %s", DEFAULT_LESSON_MODEL)
+    log.info("[server] visual model: %s", DEFAULT_VISUAL_MODEL)
+    try:
+        yield
+    finally:
+        if agent is not None:
+            await agent.aclose()
+
+
+app = FastAPI(lifespan=_lifespan)
+
+
+# ---------- Health + static helpers ----------
+
+@app.get("/healthz")
+async def healthz() -> dict:
+    return {"ok": True, "model": DEFAULT_LIVE_MODEL, "hasKey": bool(API_KEY), "backend": "python"}
+
+
+@app.get("/paragraphs.json")
+async def paragraphs_json() -> FileResponse:
+    return FileResponse(PROJECT_ROOT / "paragraphs.json", media_type="application/json")
+
+
+# ---------- /api/sources ----------
+
+@app.get("/api/sources")
+async def api_sources() -> dict:
+    return {
+        "sources": [{"id": sid, "label": SOURCE_LABELS[sid]} for sid in SOURCE_IDS],
+        "default": list(SOURCE_IDS),
+    }
+
+
+# ---------- /api/research ----------
+
+@app.get("/api/research")
+async def api_research(
+    q: str = Query(default=""),
+    sources: str | None = Query(default=None),
+) -> JSONResponse:
+    query = (q or "")[:TOPIC_CAP].strip()
+    if not query:
+        return JSONResponse({"error": "missing query parameter `q`"}, status_code=400)
+    requested = sources.split(",") if isinstance(sources, str) else None
+    source_ids = normalize_source_ids(requested)
+    if agent is None:
+        # Research endpoints don't need the API key, but we want the pooled
+        # HTTP client. Fall back to a one-shot agent-less call.
+        from .research import gather_sources as _gather
+
+        try:
+            payload = await _gather(query, sources=source_ids)
+        except Exception as err:  # noqa: BLE001
+            return JSONResponse({"error": str(err)}, status_code=500)
+    else:
+        try:
+            payload = await agent.gather_sources(query, source_ids=source_ids)
+        except Exception as err:  # noqa: BLE001
+            return JSONResponse({"error": str(err)}, status_code=500)
+    return JSONResponse({"query": query, "sources": source_ids, **payload})
+
+
+# ---------- /api/lesson ----------
+
+@app.post("/api/lesson")
+async def api_lesson(request: Request) -> JSONResponse:
+    if agent is None:
+        return JSONResponse(
+            {"error": "Server has no GEMINI_API_KEY configured."}, status_code=503
+        )
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    topic = str((body or {}).get("topic") or "")[:TOPIC_CAP].strip()
+    if not topic:
+        return JSONResponse({"error": "missing or empty `topic`"}, status_code=400)
+    level = normalize_level((body or {}).get("level"))
+    source_ids = normalize_source_ids((body or {}).get("sources"))
+
+    lesson_id = _new_lesson_id()
+
+    async def progress(phase: str, message: str, extra: dict[str, Any]) -> None:
+        merged = {"lessonId": lesson_id, **extra}
+        await _broadcast_progress(phase, message, merged)
+
+    try:
+        result = await agent.build_lesson(
+            topic, level=level, source_ids=source_ids, on_progress=progress
+        )
+    except Exception as err:  # noqa: BLE001
+        msg = str(err)
+        log.error("[server] /api/lesson failed: %s", msg)
+        await _broadcast_progress("error", f"Build failed: {msg}", {"lessonId": lesson_id})
+        return JSONResponse({"error": msg}, status_code=500)
+
+    lessons[lesson_id] = {
+        "topic": result["topic"],
+        "paragraphs": result["paragraphs"],
+        "sources": result["sources"],
+        "sourceIds": result["source_ids"],
+        "level": result["level"],
+        "visuals": result["visuals"],
+        "visual_kinds": result["visual_kinds"],
+        "quiz": result.get("quiz") or None,
+    }
+    _evict_if_needed()
+
+    await _broadcast_progress("done", "Lesson ready.", {"lessonId": lesson_id})
+
+    return JSONResponse(
+        {
+            "lessonId": lesson_id,
+            "topic": result["topic"],
+            "paragraphs": result["paragraphs"],
+            "sources": result["sources"],
+            "sourceIds": result["source_ids"],
+            "model": result["model"],
+            "level": result["level"],
+            "quiz": result.get("quiz") or None,
+        }
+    )
+
+
+# ---------- /api/saved-lessons ----------
+#
+# Persistence endpoints (durable). Wire-compatible with the JS backend.
+# The runtime in-memory `lessons` cache stays the source of truth for
+# the visual route; Save copies cache → store, Load copies store → cache.
+
+
+@app.get("/api/saved-lessons")
+async def list_saved_lessons() -> JSONResponse:
+    try:
+        items = await lesson_store.list()
+    except Exception as err:  # noqa: BLE001
+        return JSONResponse({"error": str(err)}, status_code=500)
+    return JSONResponse({"items": items})
+
+
+@app.post("/api/saved-lessons/{lesson_id}")
+async def save_lesson(lesson_id: str) -> JSONResponse:
+    lesson = lessons.get(lesson_id)
+    if not lesson:
+        return JSONResponse(
+            {"error": "lesson not in memory; rebuild before saving"},
+            status_code=404,
+        )
+    try:
+        manifest = await lesson_store.save(lesson_id, lesson)
+    except Exception as err:  # noqa: BLE001
+        return JSONResponse({"error": str(err)}, status_code=500)
+    return JSONResponse(manifest)
+
+
+@app.get("/api/saved-lessons/{lesson_id}")
+async def load_saved_lesson(lesson_id: str) -> JSONResponse:
+    try:
+        lesson = await lesson_store.load(lesson_id)
+    except Exception as err:  # noqa: BLE001
+        return JSONResponse({"error": str(err)}, status_code=500)
+    if not lesson:
+        return JSONResponse({"error": "saved lesson not found"}, status_code=404)
+    # Restore to cache so /lessons/:id/visuals/... keeps serving from memory.
+    lessons[lesson_id] = {
+        "topic": lesson["topic"],
+        "paragraphs": lesson["paragraphs"],
+        "sources": lesson["sources"],
+        "sourceIds": lesson["sourceIds"],
+        "level": lesson["level"],
+        "visuals": lesson["visuals"],
+        "visual_kinds": lesson["visual_kinds"],
+        "quiz": lesson.get("quiz") or None,
+    }
+    _evict_if_needed()
+    return JSONResponse(
+        {
+            "lessonId": lesson_id,
+            "topic": lesson["topic"],
+            "paragraphs": lesson["paragraphs"],
+            "sources": lesson["sources"],
+            "sourceIds": lesson["sourceIds"],
+            "level": lesson["level"],
+            "quiz": lesson.get("quiz") or None,
+            "savedAt": lesson.get("savedAt"),
+            "createdAt": lesson.get("createdAt"),
+        }
+    )
+
+
+@app.delete("/api/saved-lessons/{lesson_id}")
+async def delete_saved_lesson(lesson_id: str) -> JSONResponse:
+    try:
+        ok = await lesson_store.delete(lesson_id)
+    except Exception as err:  # noqa: BLE001
+        return JSONResponse({"error": str(err)}, status_code=500)
+    return JSONResponse({"ok": ok})
+
+
+# ---------- /lessons/:id/visuals/paragraph-:idx.js ----------
+
+@app.get("/lessons/{lesson_id}/visuals/paragraph-{idx}.js")
+async def serve_visual(lesson_id: str, idx: str) -> Response:
+    lesson = lessons.get(lesson_id)
+    if not lesson:
+        return PlainTextResponse("// lesson not found", status_code=404)
+    try:
+        i = int(idx)
+    except ValueError:
+        return PlainTextResponse("// bad index", status_code=404)
+    if i < 0:
+        return PlainTextResponse("// bad index", status_code=404)
+    code = lesson["visuals"].get(i)
+    if not code:
+        return PlainTextResponse("// visual not found", status_code=404)
+    return Response(
+        content=code,
+        media_type="application/javascript; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+# ---------- /ws — Live API relay ----------
+
+@app.websocket("/ws")
+async def ws_endpoint(client_ws: WebSocket) -> None:
+    await client_ws.accept()
+    live_clients.add(client_ws)
+
+    if agent is None:
+        await client_ws.send_text(
+            json.dumps({"type": "error", "message": "Server has no GEMINI_API_KEY configured."})
+        )
+        await client_ws.close(code=1011)
+        live_clients.discard(client_ws)
+        return
+
+    # ``?mode=live`` opts in to full-live conversational mode (automatic
+    # VAD, function tools, system instruction with lesson context).
+    # Anything else (or no param) is the half-duplex paragraph reader.
+    mode = "halfduplex"
+    qp = client_ws.query_params.get("mode") if hasattr(client_ws, "query_params") else None
+    if qp == "live":
+        mode = "live"
+
+    async def safe_send(obj: dict) -> None:
+        try:
+            await client_ws.send_text(json.dumps(obj))
+        except Exception:  # noqa: BLE001
+            pass
+
+    # In live mode we wait for a `live_init` message before opening the
+    # Gemini session so we can build the system instruction from the
+    # lesson the user is currently viewing.
+    init_payload: dict | None = None
+    if mode == "live":
+        try:
+            raw = await client_ws.receive_text()
+            parsed_init = json.loads(raw)
+        except Exception as err:  # noqa: BLE001
+            await safe_send({"type": "error", "message": f"live_init wait failed: {err}"})
+            try:
+                await client_ws.close(code=1011)
+            except Exception:  # noqa: BLE001
+                pass
+            live_clients.discard(client_ws)
+            return
+        if parsed_init.get("type") != "live_init":
+            await safe_send(
+                {
+                    "type": "error",
+                    "message": "live mode requires `live_init` as the first message; got "
+                    + json.dumps(parsed_init.get("type")),
+                }
+            )
+            try:
+                await client_ws.close(code=1011)
+            except Exception:  # noqa: BLE001
+                pass
+            live_clients.discard(client_ws)
+            return
+        lesson_id = str(parsed_init.get("lessonId") or "")
+        lesson = lessons.get(lesson_id)
+        if not lesson:
+            await safe_send(
+                {
+                    "type": "error",
+                    "message": f"Lesson {json.dumps(lesson_id)} is not in memory. Build or load a lesson before going live.",
+                }
+            )
+            try:
+                await client_ws.close(code=1011)
+            except Exception:  # noqa: BLE001
+                pass
+            live_clients.discard(client_ws)
+            return
+        init_payload = {
+            "lesson": lesson,
+            "start_index": int(parsed_init.get("startIndex") or 0),
+        }
+
+    def open_session_ctx():
+        if mode == "live" and init_payload is not None:
+            lesson = init_payload["lesson"]
+            return agent.live_session_full(
+                topic=lesson.get("topic"),
+                paragraphs=lesson.get("paragraphs") or [],
+                source_ids=lesson.get("sourceIds") or [],
+                level=lesson.get("level"),
+                start_index=init_payload["start_index"],
+                quiz=lesson.get("quiz") or None,
+            )
+        return agent.live_session()
+
+    try:
+        async with open_session_ctx() as session:
+            await safe_send({"type": "live_open", "mode": mode})
+
+            # Background task: pump Gemini messages → client.
+            #
+            # NOTE: the Python SDK's session.receive() iterator is
+            # one-turn-at-a-time — it explicitly breaks after
+            # serverContent.turnComplete (see google/genai/live.py:456-460).
+            # The JS SDK by contrast fires its onmessage callback for the
+            # whole session lifetime. To mirror the JS behavior we wrap
+            # receive() in an outer loop: after each turn ends we re-enter
+            # receive() and wait for the next one. We exit the outer loop
+            # when receive() yields no messages (the WS underneath has
+            # closed) or when this task is cancelled by the WS-disconnect
+            # path below.
+            async def relay_from_gemini() -> None:
+                try:
+                    while True:
+                        had_any = False
+                        async for msg in session.receive():
+                            had_any = True
+                            # The SDK gives us a typed Pydantic object whose
+                            # Python field names are snake_case but the
+                            # alias names are the camelCase JSON-API names
+                            # the JS frontend reads (serverContent,
+                            # modelTurn, inlineData, mimeType, turnComplete,
+                            # outputTranscription). by_alias=True is
+                            # essential — without it audio data arrives but
+                            # the frontend can't find it.
+                            try:
+                                payload = msg.model_dump(  # type: ignore[attr-defined]
+                                    mode="json", by_alias=True, exclude_none=True
+                                )
+                            except Exception:  # noqa: BLE001
+                                payload = json.loads(
+                                    json.dumps(msg, default=lambda o: getattr(o, "__dict__", str(o)))
+                                )
+                            # Re-encode any audio blobs to standard padded
+                            # base64 so the browser's atob() can decode
+                            # them. See _to_standard_b64 above for the why.
+                            _normalize_inline_data(payload)
+                            await safe_send({"type": "gemini", "payload": payload})
+                        # An empty receive() means the underlying WS to
+                        # Gemini has closed — there's no next turn coming.
+                        if not had_any:
+                            break
+                        # Otherwise loop back: receive() will block until
+                        # the next server message (which arrives after the
+                        # next tts_request from the browser).
+                except Exception as err:  # noqa: BLE001
+                    await safe_send({"type": "error", "message": f"Live error: {err}"})
+                finally:
+                    await safe_send({"type": "live_close", "reason": "closed"})
+
+            relay_task = asyncio.create_task(relay_from_gemini())
+
+            try:
+                while True:
+                    raw = await client_ws.receive_text()
+                    try:
+                        parsed = json.loads(raw)
+                    except Exception:  # noqa: BLE001
+                        await safe_send({"type": "error", "message": "Invalid JSON"})
+                        continue
+
+                    msg_type = parsed.get("type")
+                    try:
+                        if msg_type == "tts_request":
+                            await session.send_realtime_input(text=parsed.get("text", ""))
+                        elif msg_type == "activity_start":
+                            await session.send_realtime_input(activity_start={})
+                        elif msg_type == "activity_end":
+                            await session.send_realtime_input(activity_end={})
+                        elif msg_type == "audio_chunk":
+                            data_b64 = parsed.get("data", "")
+                            audio_bytes = base64.b64decode(data_b64) if data_b64 else b""
+                            await session.send_realtime_input(
+                                audio={"data": audio_bytes, "mime_type": "audio/pcm;rate=16000"}
+                            )
+                        elif msg_type == "tool_response":
+                            # Live mode only. Browser executed a function call
+                            # and is returning the result so the model can
+                            # continue talking.
+                            await session.send_tool_response(
+                                function_responses=[
+                                    {
+                                        "id": parsed.get("id"),
+                                        "name": parsed.get("name"),
+                                        "response": parsed.get("response") or {},
+                                    }
+                                ]
+                            )
+                        else:
+                            await safe_send(
+                                {"type": "error", "message": f"Unknown message type: {msg_type}"}
+                            )
+                    except Exception as err:  # noqa: BLE001
+                        await safe_send({"type": "error", "message": f"Relay error: {err}"})
+            except WebSocketDisconnect:
+                pass
+            finally:
+                relay_task.cancel()
+                try:
+                    await relay_task
+                except (asyncio.CancelledError, Exception):
+                    pass
+    except Exception as err:  # noqa: BLE001
+        await safe_send(
+            {"type": "error", "message": f"Failed to open Gemini Live session: {err}"}
+        )
+        try:
+            await client_ws.close(code=1011)
+        except Exception:  # noqa: BLE001
+            pass
+    finally:
+        live_clients.discard(client_ws)
+
+
+# ---------- Static frontend (LAST so explicit routes win) ----------
+
+# StaticFiles with html=True serves index.html on `/`. Any path that doesn't
+# match a registered route will fall through to the static mount.
+app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

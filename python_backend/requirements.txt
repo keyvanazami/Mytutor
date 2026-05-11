@@ -1,0 +1,8 @@
+# Python backend deps — install into a venv with:
+#   python -m venv .venv
+#   .venv/Scripts/pip install -r python_backend/requirements.txt
+fastapi>=0.115
+uvicorn[standard]>=0.32
+httpx>=0.27
+python-dotenv>=1.0
+google-genai>=1.0
