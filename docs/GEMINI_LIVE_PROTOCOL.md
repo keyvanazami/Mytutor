@@ -304,19 +304,20 @@ project has to deal with it.
 ```
                       ┌──────┐
             CLICK ───►│ IDLE │◄─── ANSWER_PLAYBACK_COMPLETE
-            NEXT  ┌──►└──────┘
-                  │       │
-                  │       ▼
-                  │ ┌──────────┐
-                  │ │ SPEAKING │◄── TTS_PLAYBACK_COMPLETE = (turnComplete && drain)
-                  │ └──────────┘
-                  │       │
-                  │       │ CLICK_RAISE_HAND
-                  │       ▼
-                  │ ┌─────────────────┐
-                  │ │ LISTENING_      │
-                  │ │   QUESTION      │
-                  │ └─────────────────┘
+            NEXT  ┌──►└──────┘     CLICK_PAUSE (user pause; stopTTS + gen++)
+            CLICK_│      │  │      TTS_PLAYBACK_COMPLETE (natural end)
+            PREV  │      │  └─── CLICK_RAISE_HAND (follow-up / between-paragraph)
+                  │      │       ──────────────────┐
+                  │      ▼                         │
+                  │ ┌──────────┐                   │
+                  │ │ SPEAKING │                   │
+                  │ └──────────┘                   │
+                  │       │                        │
+                  │       │ CLICK_RAISE_HAND       │
+                  │       ▼                        ▼
+                  │ ┌─────────────────────────────────┐
+                  │ │       LISTENING_QUESTION        │
+                  │ └─────────────────────────────────┘
                   │       │
                   │       │ USER_DONE_SPEAKING
                   │       ▼
@@ -325,6 +326,35 @@ project has to deal with it.
                     │   QUESTION       │
                     └──────────────────┘
 ```
+
+`CLICK_RAISE_HAND` is legal in **both** `SPEAKING` (interrupt mid-read)
+and `IDLE` (ask a follow-up to a prior answer, or use the auto-advance
+window between paragraphs to ask a question). The two paths share the
+same `LISTENING_QUESTION → ANSWERING_QUESTION → IDLE` chain — no extra
+state is needed. The post-Q&A "resume the partly-read paragraph" hook
+fires only when the raise-hand was an interruption from `SPEAKING`; for
+follow-ups from `IDLE` the hook is suppressed via a one-shot
+`raiseHandWasFollowUp` flag in `app.js`, since there is nothing to resume.
+
+`CLICK_PAUSE` from `SPEAKING` lands in `IDLE` just like a natural
+`TTS_PLAYBACK_COMPLETE`, with two extra side effects:
+
+1. `stopTTS()` cuts every scheduled audio buffer immediately.
+2. The generation counter is bumped, so a `TTS_PLAYBACK_COMPLETE` for the
+   audio we just cut becomes stale and is rejected when it eventually
+   fires from `BufferSourceNode.onended`.
+
+After the pause transition, the frontend computes the resume slice from
+the captured `outputAudioTranscription` (the same path used for the
+raise-hand resume) and stores it in `pendingResumeText`. The Pause button
+re-labels as **Resume** in `IDLE`; clicking it fires `CLICK_NEXT` without
+moving `currentIndex`, and `startTTS` picks up `pendingResumeText`
+instead of the paragraph head. Manual `Next` or `Prev` clears the
+pending resume and starts a fresh paragraph.
+
+`Prev` is **not** a new event — it decrements `currentIndex` in the app
+layer and then fires the existing `CLICK_NEXT`. The state machine never
+needs to know which paragraph is being read.
 
 Hard invariants this app enforces (and that the tests verify):
 
@@ -398,14 +428,26 @@ Whichever signal lands second is the one that actually fires the event.
 ### 8.2 Button enablement is a pure function of state
 
 The state machine ([`frontend/state-machine.js`](../frontend/state-machine.js))
-exposes three derived flags that the render loop reads directly:
+exposes four derived flags that the render loop reads directly:
 
-| State                    | `canClickNext` | `canRaiseHand` | `canSignalDoneSpeaking` |
-|--------------------------|:--------------:|:--------------:|:-----------------------:|
-| `IDLE`                   |       ✓       |       ✗       |           ✗            |
-| `SPEAKING`               |       ✗       |       ✓       |           ✗            |
-| `LISTENING_QUESTION`     |       ✗       |       ✗       |           ✓            |
-| `ANSWERING_QUESTION`     |       ✗       |       ✗       |           ✗            |
+| State                    | `canClickNext` | `canRaiseHand` | `canSignalDoneSpeaking` | `canPause` |
+|--------------------------|:--------------:|:--------------:|:-----------------------:|:----------:|
+| `IDLE`                   |       ✓       |       ✓       |           ✗            |     ✗     |
+| `SPEAKING`               |       ✗       |       ✓       |           ✗            |     ✓     |
+| `LISTENING_QUESTION`     |       ✗       |       ✗       |           ✓            |     ✗     |
+| `ANSWERING_QUESTION`     |       ✗       |       ✗       |           ✗            |     ✗     |
+
+`canRaiseHand` is true in `IDLE` so the user can ask a follow-up after a
+prior answer or use the inter-paragraph auto-advance window to ask a
+question. `canClickNext` is still strictly `IDLE`-only — the half-duplex
+"Next is never enabled while mic is active" invariant continues to hold.
+`canPause` is only true in `SPEAKING` since there's nothing to pause
+otherwise; the Pause button is re-purposed as **Resume** in `IDLE` when
+`pendingResumeText !== null` (a UI-layer concern outside the state machine).
+
+The Prev button is also a pure UI-layer construct — it's enabled exactly
+when `canClickNext` is true *and* `currentIndex > 0`. The state machine
+treats the resulting click as an ordinary `CLICK_NEXT`.
 
 `render()` runs after every state-machine `send()` and toggles
 `button.disabled`. There is no other place buttons get enabled, which
@@ -529,14 +571,261 @@ A subtle consequence: if the page is left idle long enough for the
 browser to auto-suspend the context, the *first* paragraph after that
 may have a brief silent prelude. Refresh fixes it.
 
-## 9. References
+## 9. Python SDK nuances (`google-genai`)
+
+The Python SDK is wire-compatible with the JS SDK — same WebSocket, same
+JSON shapes underneath — but the **client surface is meaningfully
+different**, and several of those differences will silently break a
+straight port if you're not aware. This section documents the ones we
+hit while building `python_backend/` to match `backend/server.js`.
+
+For the file-by-file layout of the Python port, see
+[`python_backend/README.md`](../python_backend/README.md).
+
+### 9.1 Imports and client construction
+
+```python
+from google import genai
+from google.genai import types
+
+client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+```
+
+The SDK package on PyPI is `google-genai`; the import is
+`from google import genai`. Don't be misled by older `google-generativeai`
+tutorials — that is a different, deprecated package.
+
+The Live methods are under `client.aio.live` (the async client). All
+calls below are coroutines.
+
+### 9.2 Connecting — typed config, not plain dict
+
+The JS SDK accepts a config dict:
+
+```js
+const session = await ai.live.connect({
+  model,
+  config: {
+    responseModalities: [Modality.AUDIO],
+    realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
+    outputAudioTranscription: {},
+  },
+});
+```
+
+The Python SDK uses **typed Pydantic objects** for the same shape:
+
+```python
+config = types.LiveConnectConfig(
+    response_modalities=["AUDIO"],
+    realtime_input_config=types.RealtimeInputConfig(
+        automatic_activity_detection=types.AutomaticActivityDetection(
+            disabled=True,
+        ),
+    ),
+    output_audio_transcription=types.AudioTranscriptionConfig(),
+)
+
+async with client.aio.live.connect(model=LIVE_MODEL, config=config) as session:
+    ...
+```
+
+Two consequences:
+
+1. **Field names are snake_case in Python.** `responseModalities` →
+   `response_modalities`, `automaticActivityDetection` →
+   `automatic_activity_detection`, etc. These are aliased to camelCase on
+   the wire automatically — see §9.5.
+2. **`connect()` is an async context manager**, not a function returning
+   a session you tear down by hand. The `async with` block holds the WS
+   open; exiting the block closes it.
+
+### 9.3 The `session.receive()` trap — one turn per iterator
+
+This is the **single biggest behavioral difference** from the JS SDK,
+and the cause of the "audio works for paragraph 1 but not 2" bug.
+
+The JS SDK delivers server frames via a long-lived `onmessage` callback
+that fires for the entire session lifetime. You handle one `tts_request`,
+get audio frames, get `turnComplete`, then you handle the next
+`tts_request` on the same session and the callback fires again.
+
+The Python SDK delivers them via an **async iterator**, and that iterator
+**explicitly breaks out of its loop after `serverContent.turnComplete`**
+(see [`google/genai/live.py:456-460`](https://github.com/googleapis/python-genai/blob/main/google/genai/live.py)):
+
+```python
+async def receive(self):
+    while result := await self._receive():
+        if result.server_content and result.server_content.turn_complete:
+            yield result
+            break  # ← iterator exits after one turn
+        yield result
+```
+
+So this innocuous-looking relay loop only works for one paragraph:
+
+```python
+# WRONG — exits after the first turnComplete and never resumes.
+async for msg in session.receive():
+    await client_ws.send_text(json.dumps(msg.model_dump(...)))
+```
+
+For multi-turn sessions, you have to **wrap `receive()` in an outer loop**
+and re-enter it after each turn:
+
+```python
+# RIGHT — re-enter receive() for each subsequent turn.
+while True:
+    had_any = False
+    async for msg in session.receive():
+        had_any = True
+        await client_ws.send_text(json.dumps(msg.model_dump(
+            mode="json", by_alias=True, exclude_none=True
+        )))
+    # An empty receive() means the underlying WS to Gemini closed.
+    # Anything else means a turn just ended; loop and wait for the next.
+    if not had_any:
+        break
+```
+
+This is in [`python_backend/server.py`](../python_backend/server.py) under
+`relay_from_gemini()`. Without this the session stays "open" from
+`async with`'s perspective but no messages flow after the first turn.
+
+### 9.4 `send_realtime_input` — same union, snake_case keyword args
+
+```python
+# Text input (treated as a complete user turn, mirrors JS).
+await session.send_realtime_input(text="Read this aloud: ...")
+
+# Manual VAD turn signaling — empty dicts are accepted as the typed shape.
+await session.send_realtime_input(activity_start={})
+await session.send_realtime_input(activity_end={})
+
+# Streaming user audio. NOTE: `data` wants raw bytes, not base64;
+# `mime_type` is snake_case.
+await session.send_realtime_input(
+    audio={"data": pcm_bytes, "mime_type": "audio/pcm;rate=16000"},
+)
+```
+
+Subtleties:
+
+- The `audio.data` field wants `bytes`, not a base64 string. If you're
+  relaying from a browser that sends base64 (as our frontend does), call
+  `base64.b64decode(...)` first.
+- `mime_type` is snake_case; the SDK rewrites it to `mimeType` on the wire.
+- The `activity_start` / `activity_end` keyword args accept an empty dict
+  `{}` — Pydantic upcasts it to `ActivityStart()` / `ActivityEnd()`. You
+  do **not** need to import the typed wrappers just to send a no-arg
+  signal.
+
+### 9.5 Pydantic snake_case vs the camelCase wire format
+
+Every Live response message is a Pydantic model whose Python attribute
+names are snake_case (`server_content`, `model_turn`, `inline_data`,
+`mime_type`, `turn_complete`, `output_transcription`). The JS-API
+camelCase names that the JSON wire format uses (and that the JS frontend
+in this project reads — `serverContent.modelTurn.parts[*].inlineData.data`)
+are stored as **field aliases**.
+
+`model_dump()` and `model_dump_json()` default to attribute names
+(snake_case). To get the wire-shape JSON the frontend expects, you must
+pass `by_alias=True`:
+
+```python
+# WRONG — the frontend reads `payload.serverContent.modelTurn.parts[*].
+# inlineData.data` and won't find it under snake_case names. Audio
+# arrives but plays silently because the decode path never runs.
+payload = msg.model_dump(mode="json", exclude_none=True)
+
+# RIGHT
+payload = msg.model_dump(mode="json", by_alias=True, exclude_none=True)
+```
+
+This applies to **every** Pydantic model coming out of the SDK if you're
+forwarding it to a non-Python consumer. See `relay_from_gemini()` in
+`python_backend/server.py` for the surface where it matters.
+
+### 9.6 The `bytes`-as-base64 trap — Pydantic emits URL-safe, JS wants standard
+
+The SDK's `Blob` type stores audio data as `bytes`. The SDK's BaseModel
+sets `model_config.ser_json_bytes='base64'`, which sounds reassuring but
+**Pydantic's `'base64'` mode is URL-safe base64 without padding** — it
+emits `-`/`_` instead of `+`/`/` and drops trailing `=`.
+
+The browser's `atob()` strictly accepts standard base64 with padding only.
+URL-safe characters and missing padding both throw. If you forward a
+Pydantic dump straight to a browser, audio arrives but the decode path
+silently throws on every chunk and you hear nothing.
+
+The fix is to walk the dumped payload and re-encode any `inlineData.data`
+fields:
+
+```python
+def _to_standard_b64(s: str) -> str:
+    pad = "=" * (-len(s) % 4)
+    raw = base64.urlsafe_b64decode(s + pad)
+    return base64.b64encode(raw).decode("ascii")
+
+def _normalize_inline_data(payload):
+    """Walk in-place; fix every inlineData.data field's base64 variant."""
+    if isinstance(payload, dict):
+        for k, v in payload.items():
+            if k in ("inlineData", "inline_data") and isinstance(v, dict):
+                data = v.get("data")
+                if isinstance(data, str) and (
+                    "-" in data or "_" in data or len(data) % 4 != 0
+                ):
+                    v["data"] = _to_standard_b64(data)
+            else:
+                _normalize_inline_data(v)
+    elif isinstance(payload, list):
+        for item in payload:
+            _normalize_inline_data(item)
+```
+
+Apply this *after* `model_dump(by_alias=True)`. The walker is targeted
+at `inlineData` so legitimate `-`/`_` characters in text fields aren't
+clobbered. Implementation: `python_backend/server.py`.
+
+### 9.7 Symptoms cheat sheet — what each Python pitfall looks like
+
+| Symptom                                                      | Likely cause                                  |
+|--------------------------------------------------------------|-----------------------------------------------|
+| Frontend connects, no `gemini` messages ever flow            | Forgot to wrap `receive()` in an outer loop and the test never sends a tts_request before the first iteration; OR config object is wrong shape and `connect()` failed silently — check the WS error frame. |
+| First paragraph plays, second one is dead silent             | `receive()` exited after the first `turnComplete` (§9.3). |
+| Audio chunks arrive in the WS payload but nothing plays      | `model_dump` without `by_alias=True` (§9.5) — frontend reads `serverContent.*` and finds `server_content.*` instead. |
+| `payload` looks shape-correct but browser console shows base64 decode errors | URL-safe base64 from Pydantic (§9.6).         |
+| `Precondition check failed.` close on the WS                 | Same protocol rule as JS — `sendClientContent`-like history seeding restrictions on 3.1+, or `activityEnd` without an open user activity. |
+
+### 9.8 Diff cheat sheet — JS ↔ Python equivalents
+
+| JS (`@google/genai`)                                           | Python (`google-genai`)                                     |
+|----------------------------------------------------------------|-------------------------------------------------------------|
+| `new GoogleGenAI({ apiKey })`                                  | `genai.Client(api_key=...)`                                 |
+| `await ai.live.connect({ model, config, callbacks })`          | `async with client.aio.live.connect(model=, config=) as session:` |
+| `Modality.AUDIO`                                               | `"AUDIO"` (string) or `types.Modality.AUDIO`                |
+| `session.sendRealtimeInput({ text })`                          | `await session.send_realtime_input(text=...)`               |
+| `session.sendRealtimeInput({ activityStart: {} })`             | `await session.send_realtime_input(activity_start={})`      |
+| `session.sendRealtimeInput({ audio: { data, mimeType } })`     | `await session.send_realtime_input(audio={"data": bytes, "mime_type": ...})` |
+| `callbacks.onmessage = msg => ...`                             | `async for msg in session.receive():` (per turn — see §9.3) |
+| Wire field `serverContent.turnComplete`                        | `msg.server_content.turn_complete` (Python attr) / `serverContent.turnComplete` (alias) |
+| `session.close()`                                              | exit the `async with` block                                 |
+
+---
+
+## 10. References
 
 - Gemini Live API capabilities (canonical):
   https://ai.google.dev/gemini-api/docs/live-api/capabilities
 - Gemini 3.1 Flash Live preview model card:
   https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-live-preview
-- `@google/genai` SDK source:
+- `@google/genai` (JS SDK) source:
   https://github.com/googleapis/js-genai
+- `google-genai` (Python SDK) source:
+  https://github.com/googleapis/python-genai
 - Google's own SDK skill guide (mirrors the protocol rules):
   https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-live-api-dev/SKILL.md
 - Tailscale Serve (for HTTPS dev):

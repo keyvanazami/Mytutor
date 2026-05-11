@@ -1,13 +1,22 @@
 # live-test
 
-A small web app that uses Google's **Gemini Flash Live API** to read paragraphs
-aloud with **strict half-duplex turn-taking**. The user can interrupt mid-word
-with a "Raise hand" button to ask a spoken question; the model answers in
-audio, then control returns to the next paragraph.
+A small web app that uses Google's **Gemini Flash Live API** to read
+slides aloud with **strict half-duplex turn-taking**. The user can
+interrupt mid-word with a "Raise hand" button to ask a spoken question;
+the model answers in audio, then control returns to the next slide —
+or the user can ask a follow-up. There's also a fully conversational
+**live mode** where the mic stays open and the model can navigate the
+slides via function tools.
+
+The backend is **Python (FastAPI + google-genai)**. An earlier JS
+backend has been archived under [`legacy/`](./legacy/) for reference —
+new development happens in [`python_backend/`](./python_backend/).
 
 ## Prerequisites
 
-- **Node.js 24+**
+- **Python 3.11+** — the backend runtime
+- **Node.js 24+** — used only by `start.mjs` (the launcher) and the
+  test runner; the runtime backend is pure Python
 - A **Gemini API key** from <https://ai.google.dev>
 - A modern browser with `getUserMedia` and Web Audio support
   (Chrome, Edge, Firefox, Safari Tech Preview)
@@ -16,73 +25,176 @@ audio, then control returns to the next paragraph.
 
 ```bash
 npm install
+pip install -r python_backend/requirements.txt
 cp .env.example .env
 # then edit .env and set GEMINI_API_KEY=...
-npm start
 ```
 
-Open <http://localhost:3000>.
+## Run
+
+```bash
+npm start                    # launches the Python backend
+```
+
+Open <http://localhost:3123>. `start.mjs` is a thin launcher that picks
+`py -m python_backend` on Windows and `python3 -m python_backend`
+elsewhere. The launcher inherits the parent env (so `.env` works) and
+forwards stdout / stderr / exit code 1:1.
+
+The archived JS backend can still be run manually for comparison —
+`node legacy/backend/server.js` — see [`legacy/README.md`](./legacy/README.md).
 
 ## Run the tests
 
 ```bash
-npm test
+npm test                     # frontend tests (state machine, timing, resume, live-mode, visuals)
+npm run test:legacy          # archived JS-backend tests (parsers, lesson store)
+npm run test:all             # everything
 ```
 
-The tests use the built-in `node:test` runner and exercise the pure state
-machine + timing/synchronization contract. They never call real Gemini and
-never touch real audio devices.
+The default suite covers the pure state machine, timing/synchronization
+contracts, the resume-slice algorithm, the live-mode tool dispatcher,
+and the visual URL helpers. None of these call Gemini or touch real
+audio devices.
+
+## Lesson builder
+
+Type a topic into the **Research a topic** panel and press Build lesson.
+The backend:
+
+1. Searches the selected sources in parallel — **Wikipedia**, **arXiv**,
+   **OpenAlex** are all available and toggleable in the UI
+2. Synthesizes a 5-paragraph lesson with Gemini at the chosen
+   **Level** — Beginner / Enthusiast / Advanced — grounded in the sources
+3. Generates per-paragraph visuals in parallel: for each paragraph the
+   model picks between fetching a real photograph from
+   **Wikimedia Commons** (named animals, places, historical events,
+   microscopy) or generating an interactive **JS+SVG diagram** (abstract
+   concepts, algorithms, system diagrams)
+
+The lesson and its per-paragraph visuals are cached in-memory only
+(`MAX_LESSONS=8`, LRU eviction). Refresh between lessons.
+
+### Full-live conversational mode
+
+Click **Go live** (next to Done speaking) to leave the half-duplex reader
+and open a fully interactive conversation with the model. The mic stays
+continuously open, Gemini's automatic VAD decides when to listen and when
+to speak, and the model has four function-calling tools available:
+
+| Tool             | What it does                                                                                          |
+|------------------|-------------------------------------------------------------------------------------------------------|
+| `nextParagraph`  | Advance one paragraph. Returns the new text.                                                          |
+| `prevParagraph`  | Go back one paragraph. Returns the new text.                                                          |
+| `gotoParagraph`  | Jump to a 1-based paragraph index.                                                                    |
+| `searchSources`  | Run a fresh query against **the same source set the lesson was built from** (whichever you selected). |
+
+The system instruction pre-loads the lesson's full paragraph text into
+the session, so the model can quote / summarize / answer questions
+without re-fetching, and falls back to `searchSources` only when the
+paragraphs don't cover what the user asked. Citations come from the
+returned excerpts.
+
+Live mode runs in a parallel code path — the half-duplex state machine
+is bypassed entirely. Click **Stop live** to tear down the live session
+and return to the normal reader.
+
+### Saving lessons
+
+Click **Save** next to Build to persist the current lesson (paragraphs,
+sources, and the compiled per-paragraph visual JS modules) to durable
+storage. Saved lessons appear in the **Saved lessons** dropdown — each
+entry has Load / Delete buttons. Loading a saved lesson restores it into
+the in-memory cache and swaps it into the reader.
+
+The storage backend is **abstracted** — `backend/lesson-store.js` and
+`python_backend/lesson_store.py` both export a `LessonStore` interface
+with a default `DiskLessonStore` implementation that writes under
+`saved-lessons/<id>/` (configurable via `LESSON_STORE_DIR`). To plug in
+S3, a database, or any other backend, implement the interface and either
+extend the factory's `kind` dispatch or pass `createLessonStore({ impl })`
+directly.
 
 ## State machine
 
 ```
-                  click "Next"
-       +---------------------------+
-       |                           v
-       |                    +-------------+
-       |                    |  SPEAKING   |
-       |                    +-------------+
-       |          TTS done   /         \  click "Raise hand"
-       |          <---------+           +--> (hard-stop TTS, open mic)
-       |          /                          \
-+-------+                                   +---------------------+
-|       |                                   |                     |
-| IDLE  |                                   | LISTENING_QUESTION  |
-|       |                                   |                     |
-+-------+                                   +---------------------+
-       ^                                            |
-       |                                            | 1.5s silence  OR
-       |                                            | "Done speaking" click
-       |                                            v
-       |                                   +---------------------+
-       | answer audio drained              | ANSWERING_QUESTION  |
-       +-----------------------------------+                     |
-                                           +---------------------+
+                      ┌──────┐
+            CLICK ───►│ IDLE │◄─── ANSWER_PLAYBACK_COMPLETE
+            NEXT  ┌──►└──────┘     CLICK_PAUSE (user pause)
+            CLICK_│      │  │      TTS_PLAYBACK_COMPLETE (natural end)
+            PREV  │      │  └─── CLICK_RAISE_HAND (follow-up /
+                  │      │       between-paragraph question)
+                  │      ▼
+                  │ ┌──────────┐
+                  │ │ SPEAKING │
+                  │ └──────────┘
+                  │       │
+                  │       │ CLICK_RAISE_HAND (interrupt)
+                  │       ▼
+                  │ ┌─────────────────────────────────┐
+                  │ │       LISTENING_QUESTION        │
+                  │ └─────────────────────────────────┘
+                  │       │
+                  │       │ USER_DONE_SPEAKING
+                  │       ▼
+                  │ ┌──────────────────┐
+                  └─┤ ANSWERING_       │
+                    │   QUESTION       │
+                    └──────────────────┘
 ```
 
-**End-of-user-utterance signal**: this implementation uses **silence
-detection** with a **1.5-second** silence threshold (RMS-based VAD on the
-mic stream), with a manual "Done speaking" button as a fallback. Both fire
-the `USER_DONE_SPEAKING` event into the state machine.
+**End-of-user-utterance signal**: silence detection at a 1.5-second RMS
+threshold on the mic stream, with a manual "Done speaking" button as a
+fallback. Both fire `USER_DONE_SPEAKING`.
+
+**Follow-ups and between-paragraph questions**: `CLICK_RAISE_HAND` is
+legal in both `SPEAKING` (interrupt the current paragraph) and `IDLE`
+(use the inter-paragraph 5-second auto-advance window to ask a question,
+or chain follow-ups after a prior answer just played). Both paths share
+the `LISTENING_QUESTION → ANSWERING_QUESTION → IDLE` chain. The "resume
+the partly-read paragraph" logic only fires for the SPEAKING-interrupt
+case — follow-ups from IDLE skip it.
+
+**Pause / Resume**: `CLICK_PAUSE` from `SPEAKING` transitions to `IDLE`
+just like a natural completion would, but additionally hard-stops the
+audio and bumps the generation counter (so any in-flight
+`TTS_PLAYBACK_COMPLETE` is rejected as stale). The frontend captures the
+partial transcript at pause time and sets `pendingResumeText`; the same
+Pause button then becomes Resume in IDLE and clicking it fires a resume
+turn (`startTTS` consumes `pendingResumeText` and the model picks up from
+the slice boundary). Manual Next or Prev clears the pending resume.
+
+**Prev**: there is no new state-machine event for Prev. Prev decrements
+`currentIndex` and then fires the existing `CLICK_NEXT` — the state
+machine doesn't care which paragraph the app is on, only that a
+half-duplex turn is starting.
 
 ### Button enablement rules
 
-| State                | Next | Raise hand | Done speaking |
-|----------------------|------|------------|---------------|
-| `IDLE`               | yes  | no         | no            |
-| `SPEAKING`           | no   | yes        | no            |
-| `LISTENING_QUESTION` | no   | no         | yes           |
-| `ANSWERING_QUESTION` | no   | no         | no            |
+| State                              | Prev | Next | Pause/Resume | Raise hand | Done speaking |
+|------------------------------------|:----:|:----:|:------------:|:----------:|:-------------:|
+| `IDLE` (fresh, no pending resume)  | ✓\*  | ✓\*\*|      ✗       |     ✓      |       ✗       |
+| `IDLE` (paused, pendingResume≠null)| ✓\*  | ✓\*\*|    Resume    |     ✓      |       ✗       |
+| `SPEAKING`                         |  ✗   |  ✗   |    Pause     |     ✓      |       ✗       |
+| `LISTENING_QUESTION`               |  ✗   |  ✗   |      ✗       |     ✗      |       ✓       |
+| `ANSWERING_QUESTION`               |  ✗   |  ✗   |      ✗       |     ✗      |       ✗       |
+
+\* Prev is additionally disabled when `currentIndex ≤ 0`.
+\*\* Next is additionally disabled on the last paragraph.
+
+`canClickNext` is strictly IDLE-only. The half-duplex invariant — Next is
+*never* enabled while the mic is active — continues to hold and is
+asserted by the test suite.
 
 ### Half-duplex enforcement
 
 Two layers:
 
-1. **State-machine effects** (in `frontend/state-machine.js`): every
+1. **State-machine effects** (`frontend/state-machine.js`): every
    transition that crosses the speak/listen boundary calls `stopTTS()` /
-   `stopMic()` BEFORE calling `startMic()` / `startAnswerPlayback()`. The test
-   suite asserts this strict ordering.
-2. **Audio layer** (in `frontend/app.js`):
+   `stopMic()` BEFORE calling `startMic()` / `startAnswerPlayback()`. The
+   tests assert this strict ordering for every transition pair.
+2. **Audio layer** (`frontend/app.js`):
    - Entering `LISTENING_QUESTION` calls `resetPlayback()` (which
      `stop()`s every `AudioBufferSourceNode` for the active turn) before
      `getUserMedia` is invoked.
@@ -91,74 +203,163 @@ Two layers:
 
 Plus a **generation token**: each new turn bumps a counter, and any
 late-arriving "TTS playback complete" event tagged with the previous
-generation is rejected by the state machine, so a slow audio drain cannot
-flip a now-`LISTENING_QUESTION` state back to `IDLE`.
+generation is rejected by the state machine, so a slow audio drain
+cannot flip a now-`LISTENING_QUESTION` state back to `IDLE`.
 
 ## Architecture
 
 ```
 live-test/
-  backend/server.js      Express + ws relay; keeps GEMINI_API_KEY server-side
-  frontend/
-    index.html
-    app.js               State machine + Web Audio playback + mic capture
-    state-machine.js     Pure ES module, no DOM (so node:test can import it)
-    styles.css
-  paragraphs.json
+  start.mjs                Python launcher (spawn py / python3)
+  package.json             npm scripts: start, test, test:legacy, test:all
+
+  python_backend/          Backend (FastAPI + httpx + google-genai)
+    server.py              HTTP routes + WS Live relay
+    agent.py               LessonAgent — every Gemini call lives here
+    research.py            Wikipedia + arXiv + OpenAlex (parallel httpx)
+    lesson.py              Synthesis prompt + slide extractor + quiz
+    image_search.py        Wikimedia Commons via MediaWiki API
+    visual_generator.py    JS-module prompt + cleaner + retry
+    visual_router.py       Tool decl + image-to-JS-module wrapper
+    lesson_store.py        Pluggable durable-storage abstraction
+    live_tools.py          Function declarations + system instruction for live mode
+    requirements.txt       fastapi, uvicorn, httpx, google-genai
+    README.md              Backend-specific notes
+
+  saved-lessons/           Durable storage (created on first Save; gitignored)
+    <id>/manifest.json
+    <id>/visuals/paragraph-<N>.js
+
+  frontend/                Single-page app
+    index.html             Topic + level + sources controls; chalkboard card; quiz panel
+    app.js                 SM wiring + Web Audio + mic + WS + live mode + quiz
+    state-machine.js       Pure ES module, no DOM
+    live-mode.js           Pure helpers for the live-mode tool dispatcher
+    resume-slice.js        Sentence-boundary slicer for resume-from-interrupt
+    visual-url.js          Path helpers (shared with tests)
+    visuals/               Static fallback visuals (paragraphs.json lessons)
+    styles.css             Chalkboard theme + live + quiz styles
+
+  paragraphs.json          Static fallback lesson (used when no /api/lesson built)
+
+  docs/
+    GEMINI_LIVE_PROTOCOL.md   Deep dive on Live API protocol + Python SDK nuances
+
   tests/
-    state-machine.test.js
-    timing.test.js
+    state-machine.test.js, timing.test.js, resume.test.js,
+    visuals.test.js, live-mode.test.js          ← npm test (default)
+    legacy/                                     ← npm run test:legacy (opt-in)
+      research.test.js, visual-router.test.js,
+      lesson-store.test.js, quiz.test.js
+
+  legacy/                  Archived JS backend (see legacy/README.md)
+    backend/               server.js, research.js, lesson.js, …
 ```
 
-The browser opens a single WebSocket to `/ws`. The server's `connection`
-handler opens a fresh `ai.live.connect({ model: ..., responseModalities:
-['AUDIO'], realtimeInputConfig: { automaticActivityDetection: { disabled:
-true } } })` session and relays JSON-framed messages in both directions:
+## HTTP endpoints (both backends)
 
-| Browser → server         | Server forwards as                        |
-|--------------------------|-------------------------------------------|
-| `tts_request`            | `liveSession.sendClientContent({ turns })`|
-| `activity_start`         | `sendRealtimeInput({ activityStart: {} })`|
-| `activity_end`           | `sendRealtimeInput({ activityEnd: {} })`  |
-| `audio_chunk` (PCM16/16k)| `sendRealtimeInput({ audio: ... })`       |
+| Method | Path                                            | Purpose                                                                       |
+|--------|-------------------------------------------------|-------------------------------------------------------------------------------|
+| GET    | `/healthz`                                      | Health probe                                                                  |
+| GET    | `/paragraphs.json`                              | Static fallback paragraph fixture                                             |
+| GET    | `/api/sources`                                  | Source registry (rendered by the UI)                                          |
+| GET    | `/api/research?q=…&sources=…`                   | Aggregate Wikipedia / arXiv / OpenAlex results                                |
+| POST   | `/api/lesson`                                   | Build a lesson: research → synthesize → visuals                               |
+| GET    | `/lessons/:id/visuals/paragraph-:idx.js`        | Per-paragraph compiled visual JS module                                       |
+| GET    | `/api/saved-lessons`                            | List durable saved lessons (metadata only)                                    |
+| POST   | `/api/saved-lessons/:id`                        | Persist the lesson currently in the in-memory cache                           |
+| GET    | `/api/saved-lessons/:id`                        | Load a saved lesson (also restores it into the in-memory cache)               |
+| DELETE | `/api/saved-lessons/:id`                        | Delete a saved lesson                                                         |
+| WS     | `/ws`                                           | Half-duplex paragraph reader                                                  |
+| WS     | `/ws?mode=live`                                 | Full-live conversational mode (tools + automatic VAD, requires `live_init`)   |
 
-The model is configurable via `GEMINI_LIVE_MODEL`; default is
-`gemini-2.5-flash-preview-native-audio-dialog`.
+## Wire protocol (both backends)
 
-## Protocol reference
+The browser opens a WebSocket to `/ws` for half-duplex mode or to
+`/ws?mode=live` for full-live conversational mode. The server opens a
+fresh Gemini Live session per connection and relays JSON-framed messages
+in both directions.
 
-See [docs/GEMINI_LIVE_PROTOCOL.md](docs/GEMINI_LIVE_PROTOCOL.md) for a deep
-dive on Gemini Live's signals and handshakes — the lifecycle, the
-`sendClientContent` vs `sendRealtimeInput` distinction (load-bearing on
-3.1+), the `serverContent.turnComplete` latch you need for correct UI
-sync, manual vs automatic activity detection, and the model-specific
-gotchas this project hit while being built.
+| Browser → server                            | Server → Gemini                                    | Mode  |
+|---------------------------------------------|----------------------------------------------------|-------|
+| `tts_request` `{text}`                      | `sendRealtimeInput({text})`                        | half  |
+| `activity_start`                            | `sendRealtimeInput({activityStart: {}})`           | half  |
+| `activity_end`                              | `sendRealtimeInput({activityEnd: {}})`             | half  |
+| `audio_chunk` `{data}`                      | `sendRealtimeInput({audio: …})` — 16kHz PCM16LE    | both  |
+| `live_init` `{lessonId, startIndex}`        | (used to build the live session config)            | live  |
+| `tool_response` `{id, name, response}`      | `sendToolResponse({functionResponses: [...]})`     | live  |
+
+| Server → browser                  | Source                                                                       |
+|-----------------------------------|------------------------------------------------------------------------------|
+| `live_open` `{mode}`              | session opened successfully (mode == 'halfduplex' \| 'live')                 |
+| `gemini` `{payload}`              | verbatim Gemini frame — audio chunks, transcripts, AND `toolCall` in live mode |
+| `error` `{message}`               | transport / auth / relay errors                                              |
+| `live_close` `{reason}`           | Gemini session ended                                                         |
+| `lesson_progress` `{phase, msg, …}` | broadcast during `/api/lesson` build                                       |
+
+In **live mode** the browser must send `live_init` as the first message
+(carrying the `lessonId` the live session should pre-load into its
+system instruction). The server uses the in-memory lesson cache to
+build the system instruction, then opens the Gemini Live session with
+function tools attached and automatic VAD enabled. Function calls flow
+out via the verbatim `gemini` envelope (`payload.toolCall.functionCalls`)
+and the browser sends back `tool_response`.
+
+The live model defaults to `gemini-2.5-flash-preview-native-audio-dialog`;
+override with `GEMINI_LIVE_MODEL`. Lesson and visual models default to
+`gemini-flash-latest`; override with `GEMINI_LESSON_MODEL` /
+`GEMINI_VISUAL_MODEL`.
+
+## Protocol reference and Python SDK nuances
+
+[**`docs/GEMINI_LIVE_PROTOCOL.md`**](docs/GEMINI_LIVE_PROTOCOL.md) is the
+deep dive. Highlights:
+
+- **§1–§5** — Connection lifecycle, setup config, `sendClientContent` vs
+  `sendRealtimeInput`, the `serverContent` envelope, the "two-clock"
+  drain problem, manual VAD signaling, barge-in
+- **§6** — Model-specific gotchas (3.1's `sendClientContent` restriction,
+  the streaming-drain false positive, OAuth-vs-API-key auth, asymmetric
+  audio rates 16k↔24k)
+- **§7–§8** — State-machine contract + UI sync mechanics (button
+  enablement, generation counter, visual sync, `audioCtx.resume` dance)
+- **§9 — Python SDK nuances** — the per-turn `session.receive()` iterator
+  trap, snake_case vs camelCase Pydantic alias requirement
+  (`by_alias=True`), URL-safe-vs-standard base64 in the `bytes`
+  serialization, JS↔Python equivalence cheat sheet
+- **`python_backend/README.md`** — Python-specific layout, the
+  LessonAgent abstraction, Wikimedia User-Agent enforcement
 
 ## Known limitations
 
-These are things this build did not verify end-to-end:
-
-- **Live audio I/O was not exercised in the build environment.** The author
-  cannot run a browser microphone or speakers from the build sandbox, so
-  TTS playback, mic capture, the silence detector, and the actual
-  Gemini Live audio round-trip have not been observed. The state machine
-  contract that governs them is exhaustively unit-tested, however.
+- **Live audio I/O was not exercised in the build environment.** The
+  author cannot run a browser microphone or speakers from the build
+  sandbox, so TTS playback, mic capture, the silence detector, and the
+  full audio round-trip have not been observed end-to-end. The state
+  machine and timing contracts that govern them are exhaustively
+  unit-tested.
 - The mic uses a `ScriptProcessorNode` rather than an `AudioWorklet` for
-  portability (no separate worklet file). On modern browsers the worklet is
-  preferable; this is a deliberate simplification.
+  portability (no separate worklet file). On modern browsers the worklet
+  is preferable; this is a deliberate simplification.
 - Mic audio is downsampled with naive nearest-neighbor from the
   `AudioContext` rate to 16 kHz. Adequate for speech but not pristine.
-- The exact shape of `serverContent` chunks emitted by the Gemini Live SDK
-  may evolve; the dispatcher in `app.js` looks for
+- The exact shape of `serverContent` chunks emitted by the Gemini Live
+  SDK may evolve; the dispatcher in `frontend/app.js` looks for
   `payload.serverContent.modelTurn.parts[*].inlineData.data` and
-  `payload.serverContent.turnComplete`. If a future SDK version restructures
-  these, the audio playback glue may need updating.
+  `payload.serverContent.turnComplete`. If a future SDK version
+  restructures these, the audio playback glue may need updating.
 - The Gemini Flash Live model name is a moving target. We default to
-  `gemini-2.5-flash-preview-native-audio-dialog`; override via the
-  `GEMINI_LIVE_MODEL` env var if a newer Flash Live revision ships.
-- A "fake" `GEMINI_API_KEY` lets the server boot and serve the static page
-  but every WebSocket connection attempt to `/ws` will fail at the
-  Gemini handshake — this is expected and only a real API key unlocks audio.
+  `gemini-2.5-flash-preview-native-audio-dialog`; override via
+  `GEMINI_LIVE_MODEL`.
+- A "fake" `GEMINI_API_KEY` lets either server boot and serve the static
+  page but every WebSocket connection attempt to `/ws` will fail at the
+  Gemini handshake — only a real API key unlocks audio.
+- Wikimedia Commons + Wikipedia search require a User-Agent with a
+  contact URL since late 2025 ([phabricator T400119](https://phabricator.wikimedia.org/T400119)).
+  The Python backend's pooled HTTP client sets a compliant default;
+  override via `WIKIMEDIA_USER_AGENT`. The JS backend works on Node's
+  default UA so far but you may want to set one explicitly for
+  longevity.
 
 ## License
 
