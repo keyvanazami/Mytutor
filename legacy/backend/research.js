@@ -12,6 +12,7 @@
 const WIKI_OPENSEARCH = "https://en.wikipedia.org/w/api.php";
 const WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/";
 const ARXIV_QUERY = "https://export.arxiv.org/api/query";
+const OPENALEX_QUERY = "https://api.openalex.org/works";
 
 const DEFAULT_TIMEOUT_MS = 8000;
 // arXiv's public API is chronically slow (often 10-30s). We give it a tight
@@ -21,6 +22,46 @@ const DEFAULT_TIMEOUT_MS = 8000;
 // and the user isn't punished with a 25-second pre-synthesis stall.
 // Override with ARXIV_TIMEOUT_MS env var if you want to wait longer.
 const ARXIV_TIMEOUT_MS = Number(process.env.ARXIV_TIMEOUT_MS) || 5000;
+const OPENALEX_TIMEOUT_MS = Number(process.env.OPENALEX_TIMEOUT_MS) || 6000;
+
+// ---------- Source registry ----------
+//
+// Adding a new source = (a) write a `searchX(query)` function that returns
+// `[{title, summary|extract, url, authors?}]`, (b) add it to PROVIDERS below,
+// (c) add its id to SOURCE_IDS. The lesson prompt builder
+// (backend/lesson.js) renders any registered source kind that has results.
+//
+// Britannica is a frequent ask, but it has no public API at this time —
+// scraping their pages would be brittle and against their TOS. If they ever
+// open an API, slot it in here.
+export const SOURCE_IDS = Object.freeze(["wikipedia", "arxiv", "openalex"]);
+export const DEFAULT_SOURCES = Object.freeze([...SOURCE_IDS]);
+
+export const SOURCE_LABELS = Object.freeze({
+  wikipedia: "Wikipedia",
+  arxiv: "arXiv",
+  openalex: "OpenAlex",
+});
+
+/**
+ * Validate + normalize an array of source ids. Drops unknown values, dedupes,
+ * lowercases, trims. Falls back to DEFAULT_SOURCES if input is missing or
+ * normalizes to empty.
+ */
+export function normalizeSourceIds(input) {
+  if (!Array.isArray(input)) return [...DEFAULT_SOURCES];
+  const seen = new Set();
+  const out = [];
+  for (const raw of input) {
+    if (typeof raw !== "string") continue;
+    const id = raw.toLowerCase().trim();
+    if (SOURCE_IDS.includes(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out.length ? out : [...DEFAULT_SOURCES];
+}
 
 /** Time-bounded fetch — Wikipedia or arXiv hanging shouldn't stall a request. */
 async function fetchWithTimeout(url, opts = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
@@ -207,13 +248,129 @@ function collapseWhitespace(s) {
 }
 
 /**
- * Fetch Wikipedia + arXiv in parallel. Each leg degrades to [] on error so
- * a partial result is still returned.
+ * Search OpenAlex for `query` and return up to `perPage` works normalized to
+ * `{title, summary, url, authors}`. OpenAlex stores abstracts as inverted
+ * indexes — we reconstruct plain text. Returns [] on error.
+ *
+ * No API key required; OpenAlex requests a polite-pool `mailto=` query
+ * param if you want preferential rate limits — set OPENALEX_MAILTO env to
+ * opt in.
  */
-export async function gatherSources(query) {
-  const [wikipedia, arxiv] = await Promise.all([
-    searchWikipedia(query),
-    searchArxiv(query),
-  ]);
-  return { wikipedia, arxiv };
+export async function searchOpenAlex(query, perPage = 3) {
+  if (typeof query !== "string" || !query.trim()) return [];
+  try {
+    const params = new URLSearchParams({
+      search: query,
+      "per-page": String(perPage),
+    });
+    if (process.env.OPENALEX_MAILTO) {
+      params.set("mailto", process.env.OPENALEX_MAILTO);
+    }
+    const resp = await fetchWithTimeout(
+      `${OPENALEX_QUERY}?${params}`,
+      {},
+      OPENALEX_TIMEOUT_MS,
+    );
+    if (!resp.ok) return [];
+    const json = await resp.json();
+    return parseOpenAlex(json);
+  } catch (err) {
+    const message =
+      err?.name === "AbortError"
+        ? `timed out after ${OPENALEX_TIMEOUT_MS}ms`
+        : String(err?.message ?? err);
+    console.info("[research] openalex:", message);
+    return [];
+  }
+}
+
+/** Normalize an OpenAlex /works response to our `{title, summary, url, authors}` shape. */
+export function parseOpenAlex(json) {
+  if (!json || typeof json !== "object") return [];
+  const results = Array.isArray(json.results) ? json.results : [];
+  const out = [];
+  for (const w of results) {
+    if (!w || typeof w !== "object") continue;
+    const title =
+      typeof w.display_name === "string" ? w.display_name.trim() : "";
+    if (!title) continue;
+    const summary = reconstructAbstract(w.abstract_inverted_index);
+    // Prefer a DOI URL if available; otherwise fall back to the OpenAlex id
+    // (which is itself a URL in the OpenAlex API).
+    let url = "";
+    if (typeof w.doi === "string" && w.doi) {
+      url = w.doi.startsWith("http") ? w.doi : `https://doi.org/${w.doi}`;
+    } else if (typeof w.id === "string") {
+      url = w.id;
+    }
+    const authors = Array.isArray(w.authorships)
+      ? w.authorships
+          .map((a) => a?.author?.display_name)
+          .filter((n) => typeof n === "string" && n.trim())
+      : [];
+    out.push({ title, summary, url, authors });
+  }
+  return out;
+}
+
+/**
+ * Reconstruct a plain-text abstract from OpenAlex's inverted index format
+ * (`{ word: [pos1, pos2, ...] }`). Returns "" if the input is missing or
+ * malformed.
+ */
+export function reconstructAbstract(invertedIndex) {
+  if (!invertedIndex || typeof invertedIndex !== "object") return "";
+  const positions = [];
+  for (const [word, posArr] of Object.entries(invertedIndex)) {
+    if (!Array.isArray(posArr)) continue;
+    for (const pos of posArr) {
+      if (Number.isFinite(pos)) positions.push([pos, word]);
+    }
+  }
+  positions.sort((a, b) => a[0] - b[0]);
+  return positions.map(([, w]) => w).join(" ");
+}
+
+// Default provider table — tests can pass a custom one via gatherSources's
+// `providers` opt to mock the network without touching globals.
+const DEFAULT_PROVIDERS = Object.freeze({
+  wikipedia: searchWikipedia,
+  arxiv: searchArxiv,
+  openalex: searchOpenAlex,
+});
+
+/**
+ * Fetch the requested sources in parallel. Each leg degrades to [] on error
+ * so a partial result is still returned.
+ *
+ * `opts.sources` — array of source ids (any subset of SOURCE_IDS); defaults
+ *   to all of them.
+ * `opts.providers` — internal/test-only injection point that maps an id to
+ *   its search function. Defaults to the registry above.
+ *
+ * The return value always contains every key in SOURCE_IDS (with `[]` for
+ * sources that were not requested or returned nothing) so downstream
+ * consumers don't have to special-case missing keys.
+ */
+export async function gatherSources(query, opts = {}) {
+  const ids = normalizeSourceIds(opts.sources);
+  const providers = opts.providers || DEFAULT_PROVIDERS;
+
+  const settled = await Promise.allSettled(
+    ids.map(async (id) => {
+      const fn = providers[id];
+      if (typeof fn !== "function") return [id, []];
+      return [id, await fn(query)];
+    }),
+  );
+
+  const out = {};
+  for (const id of SOURCE_IDS) out[id] = [];
+  for (const r of settled) {
+    if (r.status === "fulfilled" && Array.isArray(r.value)) {
+      const [id, list] = r.value;
+      if (SOURCE_IDS.includes(id) && Array.isArray(list)) out[id] = list;
+    }
+  }
+  return out;
 }

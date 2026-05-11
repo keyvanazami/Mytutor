@@ -17,15 +17,24 @@ import {
   extractParagraphs,
   normalizeSources,
   synthesizeLesson,
-} from "../backend/lesson.js";
+  normalizeLevel,
+  LESSON_LEVELS,
+  DEFAULT_LESSON_LEVEL,
+} from "../../legacy/backend/lesson.js";
 import {
   parseOpenSearchTitles,
   parseWikipediaSummary,
   parseArxivAtom,
-} from "../backend/research.js";
+  parseOpenAlex,
+  reconstructAbstract,
+  normalizeSourceIds,
+  gatherSources,
+  SOURCE_IDS,
+  DEFAULT_SOURCES,
+} from "../../legacy/backend/research.js";
 import {
   visualUrlForLessonIndex,
-} from "../frontend/visual-url.js";
+} from "../../frontend/visual-url.js";
 
 // ---------- research.js parsing helpers ----------
 
@@ -100,6 +109,159 @@ test("parseArxivAtom returns [] for empty/garbage input", () => {
   assert.deepEqual(parseArxivAtom(null), []);
 });
 
+// ---------- source registry ----------
+
+test("SOURCE_IDS contains the three known providers; default = all", () => {
+  assert.deepEqual([...SOURCE_IDS], ["wikipedia", "arxiv", "openalex"]);
+  assert.deepEqual([...DEFAULT_SOURCES], ["wikipedia", "arxiv", "openalex"]);
+});
+
+test("normalizeSourceIds passes through valid ids and lowercases / trims", () => {
+  assert.deepEqual(normalizeSourceIds(["wikipedia", "arxiv"]), [
+    "wikipedia",
+    "arxiv",
+  ]);
+  assert.deepEqual(normalizeSourceIds([" Wikipedia ", "ARXIV"]), [
+    "wikipedia",
+    "arxiv",
+  ]);
+});
+
+test("normalizeSourceIds dedupes and drops unknown values", () => {
+  assert.deepEqual(
+    normalizeSourceIds(["wikipedia", "wikipedia", "britannica", "openalex"]),
+    ["wikipedia", "openalex"],
+  );
+});
+
+test("normalizeSourceIds falls back to default on missing / empty / non-array input", () => {
+  assert.deepEqual(normalizeSourceIds(undefined), [...DEFAULT_SOURCES]);
+  assert.deepEqual(normalizeSourceIds(null), [...DEFAULT_SOURCES]);
+  assert.deepEqual(normalizeSourceIds("wikipedia"), [...DEFAULT_SOURCES]);
+  assert.deepEqual(normalizeSourceIds([]), [...DEFAULT_SOURCES]);
+  // All-junk input also falls back, so the user always gets *some* grounding.
+  assert.deepEqual(normalizeSourceIds(["britannica", 42]), [...DEFAULT_SOURCES]);
+});
+
+test("gatherSources only calls the requested providers, returns full key set", async () => {
+  const calls = [];
+  const providers = {
+    wikipedia: async (q) => {
+      calls.push(["wikipedia", q]);
+      return [{ title: "W1", extract: "x", url: "u" }];
+    },
+    arxiv: async (q) => {
+      calls.push(["arxiv", q]);
+      return [{ title: "A1", summary: "y", url: "u", authors: [] }];
+    },
+    openalex: async (q) => {
+      calls.push(["openalex", q]);
+      return [{ title: "O1", summary: "z", url: "u", authors: [] }];
+    },
+  };
+  const out = await gatherSources("topic", { sources: ["wikipedia"], providers });
+  assert.deepEqual(calls, [["wikipedia", "topic"]]);
+  // All keys present so downstream code doesn't need to special-case absence.
+  assert.equal(out.wikipedia.length, 1);
+  assert.equal(out.arxiv.length, 0);
+  assert.equal(out.openalex.length, 0);
+});
+
+test("gatherSources tolerates one provider throwing without losing the others", async () => {
+  const providers = {
+    wikipedia: async () => [{ title: "W1", extract: "x", url: "u" }],
+    arxiv: async () => {
+      throw new Error("arxiv exploded");
+    },
+    openalex: async () => [{ title: "O1", summary: "z", url: "u", authors: [] }],
+  };
+  const out = await gatherSources("topic", {
+    sources: ["wikipedia", "arxiv", "openalex"],
+    providers,
+  });
+  assert.equal(out.wikipedia.length, 1);
+  assert.equal(out.arxiv.length, 0); // failed leg degrades to []
+  assert.equal(out.openalex.length, 1);
+});
+
+// ---------- OpenAlex parsing ----------
+
+test("reconstructAbstract rebuilds plain text from inverted index", () => {
+  // "the quick brown fox" stored as inverted index.
+  const inv = { the: [0], quick: [1], brown: [2], fox: [3] };
+  assert.equal(reconstructAbstract(inv), "the quick brown fox");
+});
+
+test("reconstructAbstract handles repeated words and out-of-order positions", () => {
+  // "to be or not to be" — "to" and "be" appear twice.
+  const inv = { to: [0, 4], be: [1, 5], or: [2], not: [3] };
+  assert.equal(reconstructAbstract(inv), "to be or not to be");
+});
+
+test("reconstructAbstract returns empty string for missing / malformed input", () => {
+  assert.equal(reconstructAbstract(null), "");
+  assert.equal(reconstructAbstract(undefined), "");
+  assert.equal(reconstructAbstract("not an object"), "");
+  assert.equal(reconstructAbstract({}), "");
+});
+
+test("parseOpenAlex pulls title, authors, abstract, and prefers DOI for url", () => {
+  const json = {
+    results: [
+      {
+        id: "https://openalex.org/W123",
+        doi: "https://doi.org/10.1234/foo",
+        display_name: "A Paper About Things",
+        abstract_inverted_index: { hello: [0], world: [1] },
+        authorships: [
+          { author: { display_name: "Alice" } },
+          { author: { display_name: "Bob" } },
+        ],
+      },
+    ],
+  };
+  const out = parseOpenAlex(json);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].title, "A Paper About Things");
+  assert.equal(out[0].summary, "hello world");
+  assert.equal(out[0].url, "https://doi.org/10.1234/foo");
+  assert.deepEqual(out[0].authors, ["Alice", "Bob"]);
+});
+
+test("parseOpenAlex falls back to OpenAlex id when there is no DOI", () => {
+  const json = {
+    results: [
+      {
+        id: "https://openalex.org/W42",
+        display_name: "No DOI Paper",
+        abstract_inverted_index: null,
+      },
+    ],
+  };
+  const out = parseOpenAlex(json);
+  assert.equal(out[0].url, "https://openalex.org/W42");
+  assert.equal(out[0].summary, "");
+  assert.deepEqual(out[0].authors, []);
+});
+
+test("parseOpenAlex skips entries that have no title", () => {
+  const json = {
+    results: [
+      { id: "x", display_name: "" },
+      { id: "y", display_name: "Real Title" },
+    ],
+  };
+  const out = parseOpenAlex(json);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].title, "Real Title");
+});
+
+test("parseOpenAlex returns [] on missing or malformed payloads", () => {
+  assert.deepEqual(parseOpenAlex(null), []);
+  assert.deepEqual(parseOpenAlex({}), []);
+  assert.deepEqual(parseOpenAlex({ results: "not an array" }), []);
+});
+
 // ---------- lesson.js prompt building ----------
 
 test("buildSourcesBlock formats wiki + arxiv blocks with truncation", () => {
@@ -124,6 +286,34 @@ test("buildSourcesBlock formats wiki + arxiv blocks with truncation", () => {
   assert.ok(arxivLine.length < 1000, "arxiv summary should be truncated");
 });
 
+test("buildSourcesBlock renders an OPENALEX block when openalex results are present", () => {
+  const block = buildSourcesBlock({
+    wikipedia: [],
+    arxiv: [],
+    openalex: [
+      { title: "X", summary: "abstract here", url: "u", authors: ["Alice"] },
+    ],
+  });
+  assert.match(block, /OPENALEX \(peer-reviewed\) ABSTRACTS:/);
+  assert.match(block, /\[O1\] X \(Alice\) — abstract here/);
+});
+
+test("buildSourcesBlock renders blocks only for sources that have results", () => {
+  const block = buildSourcesBlock({
+    wikipedia: [{ title: "W", extract: "e", url: "u" }],
+    arxiv: [],
+    openalex: [],
+  });
+  assert.match(block, /WIKIPEDIA EXTRACTS:/);
+  assert.ok(!/ARXIV/.test(block));
+  assert.ok(!/OPENALEX/.test(block));
+});
+
+test("buildSourcesBlock falls back to a 'no sources' note when all are empty", () => {
+  const block = buildSourcesBlock({ wikipedia: [], arxiv: [], openalex: [] });
+  assert.match(block, /no external sources available/);
+});
+
 test("buildLessonPrompt asks for exactly 5 paragraphs in JSON shape", () => {
   const prompt = buildLessonPrompt("photosynthesis", { wikipedia: [], arxiv: [] });
   assert.match(prompt, /exactly 5 paragraphs/);
@@ -133,6 +323,49 @@ test("buildLessonPrompt asks for exactly 5 paragraphs in JSON shape", () => {
 test("buildLessonPrompt strict mode prepends 'JSON only' instruction", () => {
   const strict = buildLessonPrompt("topic", { wikipedia: [], arxiv: [] }, { strict: true });
   assert.match(strict, /Output ONLY a single JSON object/);
+});
+
+// ---------- level parameter ----------
+
+test("LESSON_LEVELS exposes the three known levels and default is enthusiast", () => {
+  assert.deepEqual([...LESSON_LEVELS], ["beginner", "enthusiast", "advanced"]);
+  assert.equal(DEFAULT_LESSON_LEVEL, "enthusiast");
+});
+
+test("normalizeLevel passes through the three valid levels (case-insensitive)", () => {
+  assert.equal(normalizeLevel("beginner"), "beginner");
+  assert.equal(normalizeLevel("ENTHUSIAST"), "enthusiast");
+  assert.equal(normalizeLevel(" Advanced "), "advanced");
+});
+
+test("normalizeLevel falls back to default on missing / unknown / non-string input", () => {
+  assert.equal(normalizeLevel(undefined), "enthusiast");
+  assert.equal(normalizeLevel(null), "enthusiast");
+  assert.equal(normalizeLevel(""), "enthusiast");
+  assert.equal(normalizeLevel("expert"), "enthusiast");
+  assert.equal(normalizeLevel(42), "enthusiast");
+});
+
+test("buildLessonPrompt injects level-specific audience guidance", () => {
+  const beginner = buildLessonPrompt("x", { wikipedia: [], arxiv: [] }, { level: "beginner" });
+  const enthusiast = buildLessonPrompt("x", { wikipedia: [], arxiv: [] }, { level: "enthusiast" });
+  const advanced = buildLessonPrompt("x", { wikipedia: [], arxiv: [] }, { level: "advanced" });
+  assert.match(beginner, /Audience: BEGINNER/);
+  assert.match(enthusiast, /Audience: ENTHUSIAST/);
+  assert.match(advanced, /Audience: ADVANCED/);
+  // Level guidance should not bleed across levels.
+  assert.ok(!beginner.includes("Audience: ADVANCED"));
+  assert.ok(!advanced.includes("Audience: BEGINNER"));
+});
+
+test("buildLessonPrompt defaults to enthusiast guidance when no level is passed", () => {
+  const def = buildLessonPrompt("x", { wikipedia: [], arxiv: [] });
+  assert.match(def, /Audience: ENTHUSIAST/);
+});
+
+test("buildLessonPrompt normalizes a junk level to the default", () => {
+  const p = buildLessonPrompt("x", { wikipedia: [], arxiv: [] }, { level: "guru" });
+  assert.match(p, /Audience: ENTHUSIAST/);
 });
 
 // ---------- lesson.js parsing ----------
@@ -241,6 +474,27 @@ function makeMockGenai(responses) {
   };
 }
 
+// Mock that records every prompt sent to generateContent so a test can
+// assert what the synthesizer asked the model. Returns canned text in turn.
+function makeCapturingGenai(responses) {
+  const calls = [];
+  let i = 0;
+  return {
+    calls,
+    genai: {
+      models: {
+        generateContent: async ({ contents }) => {
+          calls.push(contents);
+          const r = responses[i++];
+          if (r === undefined) throw new Error("mock genai: ran out of responses");
+          if (r instanceof Error) throw r;
+          return { text: r };
+        },
+      },
+    },
+  };
+}
+
 test("synthesizeLesson parses 5 paragraphs from a clean first response", async () => {
   const genai = makeMockGenai([
     JSON.stringify({
@@ -304,6 +558,44 @@ test("synthesizeLesson handles markdown-fenced JSON output (Gemini's common quir
   assert.deepEqual(lesson.paragraphs[0], { text: "p1", bullets: [] });
 });
 
+test("synthesizeLesson threads `level` into the prompt and returned lesson", async () => {
+  const { genai, calls } = makeCapturingGenai([
+    JSON.stringify({ paragraphs: ["a", "b", "c", "d", "e"] }),
+  ]);
+  const lesson = await synthesizeLesson(
+    genai,
+    "topic",
+    { wikipedia: [], arxiv: [] },
+    { level: "advanced" },
+  );
+  assert.equal(lesson.level, "advanced");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /Audience: ADVANCED/);
+});
+
+test("synthesizeLesson defaults level to enthusiast and tags the result", async () => {
+  const { genai, calls } = makeCapturingGenai([
+    JSON.stringify({ paragraphs: ["a", "b", "c", "d", "e"] }),
+  ]);
+  const lesson = await synthesizeLesson(genai, "topic", { wikipedia: [], arxiv: [] });
+  assert.equal(lesson.level, "enthusiast");
+  assert.match(calls[0], /Audience: ENTHUSIAST/);
+});
+
+test("synthesizeLesson normalizes junk level values silently to the default", async () => {
+  const { genai, calls } = makeCapturingGenai([
+    JSON.stringify({ paragraphs: ["a", "b", "c", "d", "e"] }),
+  ]);
+  const lesson = await synthesizeLesson(
+    genai,
+    "topic",
+    { wikipedia: [], arxiv: [] },
+    { level: "wizard" },
+  );
+  assert.equal(lesson.level, "enthusiast");
+  assert.match(calls[0], /Audience: ENTHUSIAST/);
+});
+
 // ---------- normalizeSources contract ----------
 
 test("normalizeSources strips extracts, keeps title+url+authors", () => {
@@ -317,9 +609,25 @@ test("normalizeSources strips extracts, keeps title+url+authors", () => {
         authors: ["A", "B"],
       },
     ],
+    openalex: [
+      {
+        title: "Q",
+        summary: "abs2",
+        url: "u3",
+        authors: ["C"],
+      },
+    ],
   });
   assert.deepEqual(out.wikipedia, [{ title: "T", url: "u" }]);
   assert.deepEqual(out.arxiv, [{ title: "P", url: "u2", authors: ["A", "B"] }]);
+  assert.deepEqual(out.openalex, [{ title: "Q", url: "u3", authors: ["C"] }]);
+});
+
+test("normalizeSources defaults missing source keys to []", () => {
+  const out = normalizeSources({});
+  assert.deepEqual(out.wikipedia, []);
+  assert.deepEqual(out.arxiv, []);
+  assert.deepEqual(out.openalex, []);
 });
 
 // ---------- in-memory cache key behavior ----------
