@@ -182,6 +182,21 @@ function getAudioCtx() {
   return audioCtx;
 }
 
+// Tees model playback into an analyser so the mic loop can compute a
+// running playback RMS and gate self-echo in live mode (Meet round-trip
+// loop is invisible to the browser's getUserMedia echoCancellation).
+let playbackAnalyser = null;
+function getPlaybackAnalyser() {
+  if (!playbackAnalyser) {
+    const ctx = getAudioCtx();
+    playbackAnalyser = ctx.createAnalyser();
+    playbackAnalyser.fftSize = 512;
+    playbackAnalyser.smoothingTimeConstant = 0.6;
+    playbackAnalyser.connect(ctx.destination);
+  }
+  return playbackAnalyser;
+}
+
 // Active scheduled BufferSourceNodes for the current TTS turn. We keep
 // references so we can stop() them all on raise-hand.
 let activeSources = [];
@@ -280,7 +295,7 @@ function schedulePcmChunk(b64, generation, onLastChunkEnded) {
   buf.copyToChannel(f32, 0);
   const src = ctx.createBufferSource();
   src.buffer = buf;
-  src.connect(ctx.destination);
+  src.connect(getPlaybackAnalyser());
 
   const startAt = Math.max(ctx.currentTime, nextStartTime);
   src.start(startAt);
@@ -344,6 +359,26 @@ async function openMic() {
     }
     const rms = Math.sqrt(energy / outLen);
     if (rms > 0.01) lastVoiceAt = performance.now();
+
+    // Echo gate (live mode only — half-duplex mode tears down the mic
+    // during playback, so this path can't be reached there). Browser AEC
+    // can't see Meet's round-trip echo loop, so drop frames where the
+    // mic is quieter than current playback by less than ECHO_GATE_FACTOR.
+    if (isLiveModeActive && playbackAnalyser) {
+      const pbBuf = new Uint8Array(playbackAnalyser.fftSize);
+      playbackAnalyser.getByteTimeDomainData(pbBuf);
+      let pbSumSq = 0;
+      for (let i = 0; i < pbBuf.length; i++) {
+        const x = (pbBuf[i] - 128) / 128;
+        pbSumSq += x * x;
+      }
+      const playbackRms = Math.sqrt(pbSumSq / pbBuf.length);
+      const ECHO_THRESHOLD = 0.005;
+      const ECHO_GATE_FACTOR = 1.5;
+      if (playbackRms > ECHO_THRESHOLD && rms < playbackRms * ECHO_GATE_FACTOR) {
+        return;
+      }
+    }
 
     const u8 = new Uint8Array(i16.buffer);
     wsSend({ type: "audio_chunk", data: uint8ToBase64(u8) });
