@@ -1483,6 +1483,10 @@ if (quizCloseBtn) {
 
 let isLiveModeActive = false;
 let liveAudioGeneration = 0;
+// One-shot: when the tutor produces its first audio in a live session and
+// the user is on slide 1 (a title page in our lessons), auto-advance to
+// slide 2 so the title gives way to the first content slide.
+let liveFirstAudioReceived = false;
 
 function paragraphTexts() {
   return paragraphs.map((p) => paragraphTextOf(p));
@@ -1619,6 +1623,16 @@ function handleLiveServerMessage(msg) {
       const parts = payload?.serverContent?.modelTurn?.parts || [];
       for (const p of parts) {
         if (p.inlineData?.data) {
+          if (!liveFirstAudioReceived) {
+            liveFirstAudioReceived = true;
+            if (currentIndex === 0 && paragraphs.length > 1) {
+              currentIndex = 1;
+              renderParagraphCard(paragraphs[currentIndex]);
+              updateVisualForIndex(currentIndex);
+              render();
+              pushTranscriptLine("tool", "auto-advance → slide 2");
+            }
+          }
           // In live mode the generation bookkeeping isn't used for state-
           // machine transitions — it's just used by stopLivePlayback to
           // invalidate any half-played chunks on user interruption.
@@ -1654,6 +1668,7 @@ async function enterLiveMode() {
     return;
   }
   isLiveModeActive = true;
+  liveFirstAudioReceived = false;
   // Cancel any pending half-duplex auto-advance right away — if one was
   // armed from a prior IDLE moment it must not fire during live mode.
   clearAutoAdvance();
