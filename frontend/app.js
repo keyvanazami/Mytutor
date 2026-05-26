@@ -90,6 +90,12 @@ function logEvent(line) {
 // ---------- Paragraph data ----------
 let paragraphs = [];
 let currentIndex = -1;
+// In live/debate mode the model drives navigation by tool call. `currentIndex`
+// is what the slide deck currently SHOWS; `liveNavIndex` is the slide the model
+// believes it is on. They diverge briefly: a nav tool call updates liveNavIndex
+// immediately (so back-to-back calls resolve against the right base) but the
+// on-screen swap is deferred until the queued audio drains — see runAtPlayhead.
+let liveNavIndex = -1;
 // When non-null, visuals come from /lessons/<id>/visuals/... rather than the
 // static /visuals/ tree. Set by the lesson builder; cleared on a re-load of
 // the default static lesson (currently never happens at runtime — a page
@@ -394,6 +400,31 @@ function schedulePcmChunk(b64, generation, onLastChunkEnded) {
     if (idx !== -1) activeSources.splice(idx, 1);
     maybeFireTurnDone(generation);
   };
+}
+
+// Run a visual side-effect (slide swap, bullet highlight) in sync with the
+// spoken audio rather than the instant the tool-call frame arrives. Gemini
+// streams audio into a playback buffer (nextStartTime tracks the end of the
+// queue) but tool calls are delivered synchronously, so executing them
+// immediately makes the screen jump ahead of the voice. We instead wait until
+// the audio queued *now* has finished playing — that boundary is exactly where
+// the model stops narrating the old slide and starts the new one.
+//
+// Tagged with the current live generation: stopLivePlayback (user interruption,
+// session restart) bumps liveAudioGeneration, which cancels any pending swap so
+// we don't flip to a slide the model abandoned.
+function runAtPlayhead(fn) {
+  const ctx = getAudioCtx();
+  const gen = liveAudioGeneration;
+  const delayMs = (nextStartTime - ctx.currentTime) * 1000;
+  if (delayMs <= 16) {
+    fn();
+    return;
+  }
+  setTimeout(() => {
+    if (gen !== liveAudioGeneration) return; // interrupted or superseded
+    fn();
+  }, delayMs);
 }
 
 // ---------- Mic capture (lazy, only opened in LISTENING_QUESTION) ----------
@@ -1627,17 +1658,23 @@ async function dispatchLiveToolCall(call) {
   if (call.name === "highlightBullet") {
     const raw = Number(call.args?.index);
     const idx0 = Number.isFinite(raw) ? Math.floor(raw) - 1 : -1;
-    if (activeBulletIdx >= 0 && bulletLis[activeBulletIdx]) {
-      bulletLis[activeBulletIdx].removeAttribute("data-active");
-    }
-    if (idx0 >= 0 && idx0 < bulletLis.length) {
-      bulletLis[idx0].setAttribute("data-active", "true");
-      activeBulletIdx = idx0;
-      pushTranscriptLine("tool", `highlightBullet → ${idx0 + 1}`);
-    } else {
-      activeBulletIdx = -1;
-      pushTranscriptLine("tool", "highlightBullet → cleared");
-    }
+    // Defer the highlight to the playhead so the glow lands on the bullet as
+    // the model speaks it, not when the (buffered-ahead) tool frame arrives.
+    runAtPlayhead(() => {
+      if (activeBulletIdx >= 0 && bulletLis[activeBulletIdx]) {
+        bulletLis[activeBulletIdx].removeAttribute("data-active");
+      }
+      if (idx0 >= 0 && idx0 < bulletLis.length) {
+        bulletLis[idx0].setAttribute("data-active", "true");
+        activeBulletIdx = idx0;
+      } else {
+        activeBulletIdx = -1;
+      }
+    });
+    pushTranscriptLine(
+      "tool",
+      idx0 >= 0 ? `highlightBullet → ${idx0 + 1}` : "highlightBullet → cleared",
+    );
     return { id: call.id, name: call.name, response: { ok: true } };
   }
 
@@ -1668,17 +1705,24 @@ async function dispatchLiveToolCall(call) {
     }
   }
 
-  // Navigation tools — pure resolution + UI side-effect.
-  const result = resolveNavigationCall(call, currentIndex, paragraphTexts());
+  // Navigation tools — pure resolution + UI side-effect. Resolve against
+  // liveNavIndex (the model's logical position), not the displayed
+  // currentIndex, since the on-screen swap is deferred and a follow-up call
+  // could otherwise resolve from a stale base. The visual swap waits for the
+  // queued audio to drain so the deck stays in sync with the narration.
+  const result = resolveNavigationCall(call, liveNavIndex, paragraphTexts());
   if (result.ok) {
-    currentIndex = result.newIndex;
-    renderParagraphCard(paragraphs[currentIndex]);
-    updateVisualForIndex(currentIndex);
+    liveNavIndex = result.newIndex;
     pushTranscriptLine(
       "tool",
       `${call.name} → slide ${result.indexOneBased}/${result.total}`,
     );
-    render();
+    runAtPlayhead(() => {
+      currentIndex = result.newIndex;
+      renderParagraphCard(paragraphs[currentIndex]);
+      updateVisualForIndex(currentIndex);
+      render();
+    });
   } else {
     pushTranscriptLine("tool", `${call.name} → ${result.error}`);
   }
@@ -1765,6 +1809,9 @@ async function enterLiveMode() {
     return;
   }
   isLiveModeActive = true;
+  // Seed the model's logical slide position from what's on screen. startIndex
+  // sent in live_init is clamped the same way, so the two stay aligned.
+  liveNavIndex = currentIndex;
   // Cancel any pending half-duplex auto-advance right away — if one was
   // armed from a prior IDLE moment it must not fire during live mode.
   clearAutoAdvance();
