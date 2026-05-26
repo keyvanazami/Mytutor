@@ -35,6 +35,7 @@ import {
   searchToolResponse,
   flattenResearchPayload,
 } from "/live-mode.js";
+import { DEBATE_WIDGETS } from "/debate-widgets.js";
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -60,6 +61,15 @@ const stopLiveBtn = $("stop-live-btn");
 const livePanel = $("live-panel");
 const liveStatus = $("live-status");
 const liveTranscript = $("live-transcript");
+const debateBtn = $("debate-btn");
+const stopDebateBtn = $("stop-debate-btn");
+const debatePanel = $("debate-panel");
+const debateStatus = $("debate-status");
+const debateQuestionEl = $("debate-question");
+const debateWidgetEl = $("debate-widget");
+const debateTranscript = $("debate-transcript");
+const paragraphLayoutEl = document.getElementById("paragraph-layout");
+const controlsEl = document.querySelector("section.controls");
 const quizLauncher = $("quiz-launcher");
 const quizPanel = $("quiz-panel");
 const quizQuestionEl = $("quiz-question");
@@ -123,20 +133,92 @@ function paragraphBulletsOf(p) {
   return null;
 }
 
+// Strip a string to a Set of content words: lowercased, alphanumeric,
+// length >= 4. Good enough to filter stop words without a dictionary.
+function bulletTokens(text) {
+  const out = new Set();
+  if (typeof text !== "string") return out;
+  for (const m of text.toLowerCase().matchAll(/[a-z][a-z0-9]{3,}/g)) {
+    out.add(m[0]);
+  }
+  return out;
+}
+
+// Per-slide bullet metadata, repopulated each time renderParagraphCard runs.
+// activeBulletIdx tracks which <li> is currently highlighted so we don't
+// thrash the DOM on every transcript chunk.
+let bulletLis = [];
+let bulletTokenSets = [];
+let activeBulletIdx = -1;
+
+// Rolling transcript buffer for the current TTS / live-mode turn. Reset on
+// startTTS and on entering live mode.
+let currentTurnTranscript = "";
+const BULLET_MATCH_WINDOW = 240; // chars — ~one sentence's worth of recent speech
+
+function resetBulletHighlight() {
+  currentTurnTranscript = "";
+  for (const li of bulletLis) li.removeAttribute("data-active");
+  activeBulletIdx = -1;
+}
+
+function updateActiveBullet(deltaText) {
+  if (!bulletLis.length) return;
+  if (typeof deltaText === "string" && deltaText.length > 0) {
+    currentTurnTranscript += deltaText;
+  }
+  const window = currentTurnTranscript.slice(-BULLET_MATCH_WINDOW).toLowerCase();
+  if (window.length < 8) return;
+  let bestIdx = -1;
+  let bestScore = 0;
+  for (let i = 0; i < bulletTokenSets.length; i++) {
+    const tokens = bulletTokenSets[i];
+    if (tokens.size === 0) continue;
+    let hits = 0;
+    for (const tok of tokens) {
+      if (window.includes(tok)) hits++;
+    }
+    // Normalize so short bullets aren't unfairly preferred; require at least
+    // two distinct word matches before promoting.
+    if (hits >= 2 && hits / tokens.size > bestScore) {
+      bestScore = hits / tokens.size;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx !== activeBulletIdx) {
+    if (activeBulletIdx >= 0 && bulletLis[activeBulletIdx]) {
+      bulletLis[activeBulletIdx].removeAttribute("data-active");
+    }
+    if (bestIdx >= 0 && bulletLis[bestIdx]) {
+      bulletLis[bestIdx].setAttribute("data-active", "true");
+    }
+    activeBulletIdx = bestIdx;
+  }
+}
+
 // Render the paragraph card. If bullets are available, show a tight <ul>;
 // otherwise fall back to the raw paragraph text in a <p>. Either way, the
 // SPEAKER reads the full text (TTS uses paragraphTextOf in startTTS).
 function renderParagraphCard(p) {
   const bullets = paragraphBulletsOf(p);
   paragraphText.innerHTML = "";
+  bulletLis = [];
+  bulletTokenSets = [];
+  activeBulletIdx = -1;
+  // Drop stale transcript text — bullets just changed, so old speech text
+  // shouldn't influence which bullet on the new slide gets highlighted.
+  currentTurnTranscript = "";
   if (bullets && bullets.length > 0) {
     const ul = document.createElement("ul");
     ul.className = "paragraph-bullets";
-    for (const b of bullets) {
+    bullets.forEach((b, i) => {
       const li = document.createElement("li");
       li.textContent = b;
+      li.dataset.bulletIndex = String(i);
       ul.appendChild(li);
-    }
+      bulletLis.push(li);
+      bulletTokenSets.push(bulletTokens(b));
+    });
     paragraphText.appendChild(ul);
   } else {
     const para = document.createElement("p");
@@ -426,6 +508,7 @@ const sm = new StateMachine({
       // Reset completion latch — we're starting a fresh turn, so any
       // previous turn's turnComplete signal must not leak through.
       turnCompleteReceived = false;
+      resetBulletHighlight();
       // Reset the transcript accumulator and time stamp for THIS turn so
       // a future raise-hand has fresh signal to slice from.
       pausedTranscript = "";
@@ -594,6 +677,7 @@ function handleServerMessage(msg) {
       const transcriptText = payload?.serverContent?.outputTranscription?.text;
       if (typeof transcriptText === "string" && sm.state === STATES.SPEAKING) {
         pausedTranscript += transcriptText;
+        updateActiveBullet(transcriptText);
       }
       // Server says the model turn is fully generated. Latch the flag and
       // re-check completion (in case audio already drained while we were
@@ -671,6 +755,7 @@ function render() {
     doneSpeakingBtn.disabled = true;
     if (saveLessonBtn) saveLessonBtn.disabled = true;
     if (goLiveBtn) goLiveBtn.disabled = true;
+    if (debateBtn) debateBtn.disabled = true;
     paragraphCounter.textContent = `slide ${currentIndex + 1} / ${paragraphs.length}`;
     return;
   }
@@ -723,6 +808,15 @@ function render() {
     goLiveBtn.disabled =
       currentLessonId === null ||
       isLiveModeActive ||
+      isDebateModeActive ||
+      sm.state !== STATES.IDLE ||
+      isBuildingLesson;
+  }
+  if (debateBtn) {
+    debateBtn.disabled =
+      currentLessonId === null ||
+      isLiveModeActive ||
+      isDebateModeActive ||
       sm.state !== STATES.IDLE ||
       isBuildingLesson;
   }
@@ -1483,10 +1577,6 @@ if (quizCloseBtn) {
 
 let isLiveModeActive = false;
 let liveAudioGeneration = 0;
-// One-shot: when the tutor produces its first audio in a live session and
-// the user is on slide 1 (a title page in our lessons), auto-advance to
-// slide 2 so the title gives way to the first content slide.
-let liveFirstAudioReceived = false;
 
 function paragraphTexts() {
   return paragraphs.map((p) => paragraphTextOf(p));
@@ -1534,6 +1624,23 @@ async function dispatchLiveToolCall(call) {
       response: { ok: false, error: `unknown tool: ${call.name}` },
     };
   }
+  if (call.name === "highlightBullet") {
+    const raw = Number(call.args?.index);
+    const idx0 = Number.isFinite(raw) ? Math.floor(raw) - 1 : -1;
+    if (activeBulletIdx >= 0 && bulletLis[activeBulletIdx]) {
+      bulletLis[activeBulletIdx].removeAttribute("data-active");
+    }
+    if (idx0 >= 0 && idx0 < bulletLis.length) {
+      bulletLis[idx0].setAttribute("data-active", "true");
+      activeBulletIdx = idx0;
+      pushTranscriptLine("tool", `highlightBullet → ${idx0 + 1}`);
+    } else {
+      activeBulletIdx = -1;
+      pushTranscriptLine("tool", "highlightBullet → cleared");
+    }
+    return { id: call.id, name: call.name, response: { ok: true } };
+  }
+
   if (call.name === "searchSources") {
     const query = String(call.args?.query || "").trim();
     if (!query) {
@@ -1623,16 +1730,6 @@ function handleLiveServerMessage(msg) {
       const parts = payload?.serverContent?.modelTurn?.parts || [];
       for (const p of parts) {
         if (p.inlineData?.data) {
-          if (!liveFirstAudioReceived) {
-            liveFirstAudioReceived = true;
-            if (currentIndex === 0 && paragraphs.length > 1) {
-              currentIndex = 1;
-              renderParagraphCard(paragraphs[currentIndex]);
-              updateVisualForIndex(currentIndex);
-              render();
-              pushTranscriptLine("tool", "auto-advance → slide 2");
-            }
-          }
           // In live mode the generation bookkeeping isn't used for state-
           // machine transitions — it's just used by stopLivePlayback to
           // invalidate any half-played chunks on user interruption.
@@ -1668,7 +1765,6 @@ async function enterLiveMode() {
     return;
   }
   isLiveModeActive = true;
-  liveFirstAudioReceived = false;
   // Cancel any pending half-duplex auto-advance right away — if one was
   // armed from a prior IDLE moment it must not fire during live mode.
   clearAutoAdvance();
@@ -1760,6 +1856,266 @@ if (goLiveBtn) {
 if (stopLiveBtn) {
   stopLiveBtn.addEventListener("click", () => {
     exitLiveMode();
+  });
+}
+
+// ---------- Debate mode (interactive widgets generated per-question) ----------
+//
+// Same audio plumbing as live mode (openMic / schedulePcmChunk / echo-gate),
+// but the lesson card is hidden and the model drives the UI by calling
+// presentInteractiveQuestion. The server intercepts that tool call,
+// codegens an SVG widget JS module, and ships it to us in a `debate_widget`
+// message. We instantiate it, wire its `opts.onAnswer` callback, and on
+// submission send a `debate_response` upstream so the model can react.
+
+let isDebateModeActive = false;
+let debateAudioGeneration = 0;
+let debateWidgetCleanup = null;
+let debateCurrentCallId = null;
+let debateCurrentQuestion = "";
+
+function setDebateStatus(msg) {
+  if (debateStatus) debateStatus.textContent = msg;
+}
+
+function pushDebateTranscript(who, text) {
+  if (!debateTranscript || !text) return;
+  const last = debateTranscript.lastElementChild;
+  if (last && last.dataset.who === who) {
+    const what = last.querySelector(".what");
+    if (what) {
+      what.textContent = (what.textContent || "") + text;
+      debateTranscript.scrollTop = debateTranscript.scrollHeight;
+      return;
+    }
+  }
+  const li = document.createElement("li");
+  li.dataset.who = who;
+  const whoSpan = document.createElement("span");
+  whoSpan.className = `who-${who}`;
+  whoSpan.textContent = who === "model" ? "Tutor" : who === "user" ? "You" : "System";
+  const whatSpan = document.createElement("span");
+  whatSpan.className = "what";
+  whatSpan.textContent = ` ${text}`;
+  li.appendChild(whoSpan);
+  li.appendChild(whatSpan);
+  debateTranscript.appendChild(li);
+  debateTranscript.scrollTop = debateTranscript.scrollHeight;
+}
+
+function clearDebateWidget() {
+  if (typeof debateWidgetCleanup === "function") {
+    try { debateWidgetCleanup(); } catch { /* swallow — widget may have torn itself down */ }
+  }
+  debateWidgetCleanup = null;
+  if (debateWidgetEl) debateWidgetEl.innerHTML = "";
+  if (debateQuestionEl) debateQuestionEl.textContent = "";
+  debateCurrentCallId = null;
+  debateCurrentQuestion = "";
+}
+
+function renderDebateWidget(widgetKind, questionText, params, callId) {
+  clearDebateWidget();
+  debateCurrentCallId = callId || null;
+  debateCurrentQuestion = questionText || "";
+  if (debateQuestionEl) debateQuestionEl.textContent = "";
+
+  const widgetFn = DEBATE_WIDGETS[widgetKind];
+  if (typeof widgetFn !== "function") {
+    pushDebateTranscript("tool", `unknown widget kind: ${widgetKind}`);
+    return { ok: false, error: `unknown widget_kind: ${widgetKind}` };
+  }
+
+  let submitted = false;
+  try {
+    const cleanup = widgetFn(debateWidgetEl, {
+      params: params || {},
+      questionText: questionText || "",
+      onAnswer: (payload) => {
+        if (submitted) return;
+        submitted = true;
+        pushDebateTranscript("user", `submitted: ${JSON.stringify(payload)}`);
+        wsSend({
+          type: "debate_response",
+          payload,
+          question_text: debateCurrentQuestion,
+          call_id: debateCurrentCallId,
+        });
+      },
+    });
+    debateWidgetCleanup = typeof cleanup === "function" ? cleanup : null;
+    return { ok: true };
+  } catch (err) {
+    pushDebateTranscript("tool", `widget error: ${err?.message ?? err}`);
+    logEvent(`debate widget error: ${err?.message ?? err}`);
+    return { ok: false, error: String(err?.message ?? err) };
+  }
+}
+
+function dispatchDebateToolCall(call) {
+  if (call.name === "presentInteractiveQuestion") {
+    const args = call.args || {};
+    const result = renderDebateWidget(
+      args.widget_kind,
+      args.question_text,
+      args.params,
+      call.id,
+    );
+    return Promise.resolve({
+      id: call.id,
+      name: call.name,
+      response: result.ok
+        ? { ok: true, status: "Widget rendered. Waiting for the learner to submit." }
+        : { ok: false, error: result.error },
+    });
+  }
+  return dispatchLiveToolCall(call);
+}
+
+function handleDebateServerMessage(msg) {
+  switch (msg.type) {
+    case "live_open":
+      setDebateStatus("Live. The tutor will pose interactive questions; answer through each widget.");
+      logEvent("debate mode: session open");
+      debateAudioGeneration += 1;
+      activeTurnGeneration = debateAudioGeneration;
+      wsReady = true;
+      while (wsQueue.length) ws.send(JSON.stringify(wsQueue.shift()));
+      openMic().catch((err) => {
+        setDebateStatus(`Mic error: ${err?.message ?? err}`);
+      });
+      break;
+    case "live_close":
+      logEvent(`debate mode: session closed (${msg.reason ?? "?"})`);
+      setDebateStatus(`Disconnected${msg.reason ? ` — ${msg.reason}` : ""}.`);
+      break;
+    case "error":
+      logEvent(`debate mode error: ${msg.message}`);
+      setDebateStatus(`Error: ${msg.message}`);
+      pushDebateTranscript("tool", `error: ${msg.message}`);
+      break;
+    case "gemini": {
+      const payload = msg.payload;
+      if (payload?.serverContent?.interrupted) {
+        stopLivePlayback();
+      }
+      const parts = payload?.serverContent?.modelTurn?.parts || [];
+      for (const p of parts) {
+        if (p.inlineData?.data) {
+          schedulePcmChunk(p.inlineData.data, debateAudioGeneration, () => {});
+        }
+      }
+      const modelTranscript = payload?.serverContent?.outputTranscription?.text;
+      if (typeof modelTranscript === "string") {
+        pushDebateTranscript("model", modelTranscript);
+      }
+      const userTranscript = payload?.serverContent?.inputTranscription?.text;
+      if (typeof userTranscript === "string") {
+        pushDebateTranscript("user", userTranscript);
+      }
+      // presentInteractiveQuestion → render pre-baked widget; everything
+      // else (e.g. searchSources) → the live-mode dispatcher.
+      const calls = extractToolCalls(payload);
+      for (const call of calls) {
+        dispatchDebateToolCall(call).then((response) => {
+          wsSend({ type: "tool_response", ...response });
+        });
+      }
+      break;
+    }
+  }
+}
+
+async function enterDebateMode() {
+  if (isDebateModeActive || isLiveModeActive) return;
+  if (!currentLessonId) {
+    setBuildStatus("Build or load a lesson before starting debate mode.", "error");
+    return;
+  }
+  isDebateModeActive = true;
+  clearAutoAdvance();
+  if (debatePanel) debatePanel.hidden = false;
+  if (paragraphLayoutEl) paragraphLayoutEl.classList.add("debate-hidden");
+  if (controlsEl) controlsEl.classList.add("debate-hidden");
+  if (debateTranscript) debateTranscript.innerHTML = "";
+  clearDebateWidget();
+  setDebateStatus("Connecting…");
+  logEvent("debate mode: entering");
+
+  try {
+    if (ws) {
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      ws.close();
+    }
+  } catch {}
+  wsReady = false;
+  wsQueue.length = 0;
+
+  await getAudioCtx().resume();
+
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${proto}//${location.host}/ws?mode=debate`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    logEvent("debate ws open");
+    ws.send(
+      JSON.stringify({
+        type: "live_init",
+        lessonId: currentLessonId,
+        startIndex: 0,
+      }),
+    );
+  };
+  ws.onmessage = (ev) => handleDebateServerMessage(JSON.parse(ev.data));
+  ws.onerror = () => logEvent("debate ws error");
+  ws.onclose = () => {
+    wsReady = false;
+    logEvent("debate ws closed");
+    if (isDebateModeActive) setDebateStatus("Disconnected.");
+  };
+
+  render();
+}
+
+async function exitDebateMode() {
+  if (!isDebateModeActive) return;
+  isDebateModeActive = false;
+  logEvent("debate mode: exiting");
+  setDebateStatus("Stopping…");
+
+  closeMic();
+  stopLivePlayback();
+  clearDebateWidget();
+
+  try {
+    if (ws) {
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      ws.close();
+    }
+  } catch {}
+  wsReady = false;
+  wsQueue.length = 0;
+
+  if (debatePanel) debatePanel.hidden = true;
+  if (paragraphLayoutEl) paragraphLayoutEl.classList.remove("debate-hidden");
+  if (controlsEl) controlsEl.classList.remove("debate-hidden");
+
+  openWebSocket();
+  render();
+}
+
+if (debateBtn) {
+  debateBtn.addEventListener("click", () => {
+    enterDebateMode();
+  });
+}
+if (stopDebateBtn) {
+  stopDebateBtn.addEventListener("click", () => {
+    exitDebateMode();
   });
 }
 

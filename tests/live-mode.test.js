@@ -14,9 +14,9 @@ import {
   flattenResearchPayload,
 } from "../frontend/live-mode.js";
 
-test("LIVE_TOOL_NAMES contains the four live-mode tools", () => {
-  assert.equal(LIVE_TOOL_NAMES.size, 4);
-  for (const n of ["nextSlide", "prevSlide", "gotoSlide", "searchSources"]) {
+test("LIVE_TOOL_NAMES contains the live-mode tools", () => {
+  assert.equal(LIVE_TOOL_NAMES.size, 5);
+  for (const n of ["nextSlide", "prevSlide", "gotoSlide", "highlightBullet", "searchSources"]) {
     assert.ok(LIVE_TOOL_NAMES.has(n), `missing tool: ${n}`);
   }
 });

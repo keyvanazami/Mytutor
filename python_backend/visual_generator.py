@@ -98,3 +98,5 @@ async def generate_visual_module(
             )
 
     return code
+
+

@@ -8,7 +8,7 @@
 // The names of the four tools the model can call in live mode. Must stay
 // in sync with backend/live-tools.js LIVE_TOOL_DECLARATIONS.
 export const LIVE_TOOL_NAMES = Object.freeze(
-  new Set(["nextSlide", "prevSlide", "gotoSlide", "searchSources"]),
+  new Set(["nextSlide", "prevSlide", "gotoSlide", "highlightBullet", "searchSources"]),
 );
 
 // Pull every function call out of a single Gemini server frame. The SDK

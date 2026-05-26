@@ -370,6 +370,13 @@ header h1 {
 #paragraph-card .paragraph-bullets li {
   position: relative;
   padding-left: 6px;
+  opacity: 0.5;
+  transition: opacity 200ms ease, color 200ms ease, text-shadow 200ms ease;
+}
+#paragraph-card .paragraph-bullets li[data-active="true"] {
+  opacity: 1;
+  color: #fff8c8;
+  text-shadow: 0 0 8px rgba(240, 216, 120, 0.55);
 }
 /* Hand-drawn-looking bullet glyph in chalk cream. */
 #paragraph-card .paragraph-bullets li::before {
@@ -380,6 +387,11 @@ header h1 {
   color: #f0d878; /* yellow chalk */
   font-size: 0.85em;
   text-shadow: 0 0 2px rgba(240, 216, 120, 0.4);
+  transition: transform 200ms ease, color 200ms ease;
+}
+#paragraph-card .paragraph-bullets li[data-active="true"]::before {
+  transform: scale(1.25);
+  color: #ffd84a;
 }
 
 /* Plain-text fallback (legacy bare-string paragraphs, or first-load
@@ -701,4 +713,68 @@ button:disabled {
 #event-log li {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   margin-bottom: 2px;
+}
+
+/* ---------- Debate mode ---------- */
+
+#debate-panel {
+  border: 1px solid var(--border, #ccc);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-top: 12px;
+  background: #fff;
+}
+
+.debate-pill {
+  background: #6d28d9;
+  color: #fff;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  font-size: 12px;
+}
+
+.debate-question {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 12px 0 8px 0;
+}
+
+.debate-widget {
+  width: 100%;
+  max-width: 520px;
+  min-height: 320px;
+  margin: 8px auto 12px auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #fafafa;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.debate-widget > * {
+  width: 100%;
+  height: 100%;
+}
+
+#debate-transcript {
+  max-height: 240px;
+  overflow-y: auto;
+  list-style: none;
+  padding-left: 0;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+#debate-transcript li {
+  padding: 4px 0;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.debate-hidden {
+  display: none !important;
 }

@@ -68,6 +68,7 @@
       <button id="raise-hand-btn" disabled>Raise hand</button>
       <button id="done-speaking-btn" disabled>Done speaking</button>
       <button id="go-live-btn" disabled title="Open a fully interactive conversation with the model">Go live</button>
+      <button id="debate-btn" disabled title="Debate the topic with the tutor through interactive questions">Debate mode</button>
     </section>
 
     <section id="live-panel" hidden>
@@ -78,6 +79,17 @@
       </div>
       <p class="live-hint">Mic is open. Say "next", "back", "go to slide 3", or ask anything &mdash; the model can also research new questions using your selected sources, and offer a quiz at the end.</p>
       <ol id="live-transcript" aria-live="polite"></ol>
+    </section>
+
+    <section id="debate-panel" hidden>
+      <div class="live-row">
+        <span class="live-pill debate-pill">DEBATE</span>
+        <span id="debate-status">Connecting&hellip;</span>
+        <button id="stop-debate-btn">Stop debate</button>
+      </div>
+      <p id="debate-question" class="debate-question"></p>
+      <div id="debate-widget" class="debate-widget"></div>
+      <ol id="debate-transcript" class="live-transcript" aria-live="polite"></ol>
     </section>
 
     <section id="quiz-panel" hidden>

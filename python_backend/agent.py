@@ -14,6 +14,7 @@ exactly to the inline calls in ``backend/server.js``.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -31,6 +32,8 @@ from .lesson import (
     synthesize_quiz,
 )
 from .live_tools import (
+    build_debate_system_instruction,
+    build_debate_tool_declarations,
     build_live_system_instruction,
     build_live_tool_declarations,
 )
@@ -217,8 +220,6 @@ class LessonAgent:
             )
             return idx, result
 
-        import asyncio
-
         visual_pairs = await asyncio.gather(
             *(one(i, p) for i, p in enumerate(lesson["paragraphs"]))
         )
@@ -330,6 +331,42 @@ class LessonAgent:
             output_audio_transcription=types.AudioTranscriptionConfig(),
             input_audio_transcription=types.AudioTranscriptionConfig(),
             tools=build_live_tool_declarations(),
+            system_instruction=types.Content(parts=[types.Part(text=instruction)]),
+        )
+        async with self.client.aio.live.connect(
+            model=self.live_model, config=config
+        ) as session:
+            yield session
+
+    @asynccontextmanager
+    async def debate_session(
+        self,
+        *,
+        topic: str | None,
+        paragraphs: list,
+        source_ids: list[str] | None,
+        level: str | None,
+    ) -> AsyncIterator[Any]:
+        """Open a Gemini Live session configured for interactive debate.
+
+        Auto-VAD on, audio modality, both transcriptions on. Tools: the
+        codegen-backed presentInteractiveQuestion + searchSources. Slide
+        navigation tools are intentionally omitted (slides are hidden).
+        """
+        instruction = build_debate_system_instruction(
+            topic=topic,
+            paragraphs=paragraphs,
+            source_ids=source_ids,
+            level=level,
+        )
+        config = types.LiveConnectConfig(
+            response_modalities=["AUDIO"],
+            realtime_input_config=types.RealtimeInputConfig(
+                automatic_activity_detection=types.AutomaticActivityDetection(),
+            ),
+            output_audio_transcription=types.AudioTranscriptionConfig(),
+            input_audio_transcription=types.AudioTranscriptionConfig(),
+            tools=build_debate_tool_declarations(),
             system_instruction=types.Content(parts=[types.Part(text=instruction)]),
         )
         async with self.client.aio.live.connect(

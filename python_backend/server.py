@@ -374,6 +374,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     qp = client_ws.query_params.get("mode") if hasattr(client_ws, "query_params") else None
     if qp == "live":
         mode = "live"
+    elif qp == "debate":
+        mode = "debate"
 
     async def safe_send(obj: dict) -> None:
         try:
@@ -385,7 +387,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     # Gemini session so we can build the system instruction from the
     # lesson the user is currently viewing.
     init_payload: dict | None = None
-    if mode == "live":
+    if mode in ("live", "debate"):
         try:
             raw = await client_ws.receive_text()
             parsed_init = json.loads(raw)
@@ -442,11 +444,50 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 start_index=init_payload["start_index"],
                 quiz=lesson.get("quiz") or None,
             )
+        if mode == "debate" and init_payload is not None:
+            lesson = init_payload["lesson"]
+            return agent.debate_session(
+                topic=lesson.get("topic"),
+                paragraphs=lesson.get("paragraphs") or [],
+                source_ids=lesson.get("sourceIds") or [],
+                level=lesson.get("level"),
+            )
         return agent.live_session()
 
     try:
         async with open_session_ctx() as session:
             await safe_send({"type": "live_open", "mode": mode})
+
+            # Kick the model so it starts talking immediately on Go Live /
+            # Debate instead of waiting for user audio. Auto-VAD won't fire
+            # a response on its own — we need to commit a turn ourselves.
+            kickoff_text = None
+            if mode == "live":
+                kickoff_text = (
+                    "(The learner just opened the lesson on the title slide. "
+                    "Greet them in one short sentence, then immediately call the "
+                    "nextSlide tool to advance to the first content slide and begin "
+                    "teaching it. Do not wait for them to speak. Do not narrate "
+                    "the title slide itself.)"
+                )
+            elif mode == "debate":
+                kickoff_text = (
+                    "(The learner just entered debate mode. Greet them briefly, state the "
+                    "topic in one sentence, then put up the first interactive question via "
+                    "presentInteractiveQuestion. Do not wait for them to speak first.)"
+                )
+            if kickoff_text is not None:
+                try:
+                    await session.send_client_content(
+                        turns={"role": "user", "parts": [{"text": kickoff_text}]},
+                        turn_complete=True,
+                    )
+                except Exception as err:  # noqa: BLE001
+                    logging.exception("live kick-off send_client_content failed")
+                    await safe_send(
+                        {"type": "error", "message": f"live kick-off failed: {err}"}
+                    )
+
 
             # Background task: pump Gemini messages → client.
             #
@@ -536,6 +577,27 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                         "response": parsed.get("response") or {},
                                     }
                                 ]
+                            )
+                        elif msg_type == "debate_response":
+                            # Debate mode: learner submitted a widget answer.
+                            # Forward as a user turn so the model can react.
+                            answer_payload = parsed.get("payload")
+                            question_text = parsed.get("question_text") or ""
+                            await session.send_client_content(
+                                turns={
+                                    "role": "user",
+                                    "parts": [
+                                        {
+                                            "text": (
+                                                "(I answered the interactive question "
+                                                f'"{question_text}" by submitting: '
+                                                f"{json.dumps(answer_payload)}. React to "
+                                                "my answer and continue the debate.)"
+                                            )
+                                        }
+                                    ],
+                                },
+                                turn_complete=True,
                             )
                         else:
                             await safe_send(

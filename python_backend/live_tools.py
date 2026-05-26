@@ -52,6 +52,31 @@ def build_live_tool_declarations() -> list[types.Tool]:
                     ),
                 ),
                 types.FunctionDeclaration(
+                    name="highlightBullet",
+                    description=(
+                        "Highlight one of the bullets on the current slide so the "
+                        "learner can visually track which point you are addressing. "
+                        "Call this BEFORE you start talking about that bullet, and "
+                        "call it again each time you move to a new bullet on the "
+                        "same slide. After navigating to a new slide (nextSlide / "
+                        "prevSlide / gotoSlide), call highlightBullet to set the "
+                        "first bullet you will discuss there."
+                    ),
+                    parameters=types.Schema(
+                        type="OBJECT",
+                        properties={
+                            "index": types.Schema(
+                                type="INTEGER",
+                                description=(
+                                    "1-based index of the bullet on the current "
+                                    "slide. Pass 0 to clear the highlight."
+                                ),
+                            ),
+                        },
+                        required=["index"],
+                    ),
+                ),
+                types.FunctionDeclaration(
                     name="searchSources",
                     description=(
                         "Run an additional research query against the same source "
@@ -119,6 +144,13 @@ def build_live_system_instruction(
         "- When the learner asks to move on / go back / jump to a specific slide, "
         "CALL THE NAVIGATION TOOL FIRST and then read the new slide aloud "
         "(verbatim, with natural pacing) or summarize it as the learner prefers.",
+        "- Each slide has a few bullet points visible to the learner. Use the "
+        "highlightBullet tool to visually track which bullet you're discussing: "
+        "call it BEFORE you start speaking about that bullet, and call it again "
+        "each time you transition to the next bullet on the same slide. After "
+        "every slide navigation, your first highlightBullet call sets the bullet "
+        "you'll cover first there. Use highlightBullet(0) to clear when you're "
+        "speaking generally and not pointing to any specific bullet.",
         f"- If the learner asks something the slides don't cover, call searchSources "
         f"to pull excerpts from {source_label}, then answer using those excerpts. "
         f"Cite the source titles you used.",
@@ -163,4 +195,158 @@ def build_live_system_instruction(
                 f"Correct answer: {correct_letter}\n   "
                 f"Explanation: {explanation}"
             )
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Debate mode — same lesson context but the model argues both sides and quizzes
+# the learner via dynamically generated interactive SVG widgets.
+# ---------------------------------------------------------------------------
+
+
+DEBATE_WIDGET_KINDS = (
+    "confidenceSlider",
+    "agreeDisagree",
+    "singleChoice",
+    "multiSelect",
+    "rankList",
+    "twoAxisScatter",
+)
+
+
+def build_debate_tool_declarations() -> list[types.Tool]:
+    """Tool set for debate mode: a single presentInteractiveQuestion call
+    backed by a pre-baked widget catalog (no codegen, no latency), plus
+    searchSources. Slide navigation tools are intentionally omitted."""
+    return [
+        types.Tool(
+            function_declarations=[
+                types.FunctionDeclaration(
+                    name="presentInteractiveQuestion",
+                    description=(
+                        "Display one of the pre-baked interactive widgets to the "
+                        "learner and pause for their submitted answer. Pick the "
+                        "widget_kind that best matches what you want to elicit, "
+                        "fill in its params, and you will receive the learner's "
+                        "interaction payload as their next user turn. Use this "
+                        "every 2-4 turns to keep the debate kinetic."
+                    ),
+                    parameters=types.Schema(
+                        type="OBJECT",
+                        properties={
+                            "question_text": types.Schema(
+                                type="STRING",
+                                description=(
+                                    "The question to display above the widget "
+                                    "(also say it aloud)."
+                                ),
+                            ),
+                            "widget_kind": types.Schema(
+                                type="STRING",
+                                enum=list(DEBATE_WIDGET_KINDS),
+                                description=(
+                                    "Which pre-baked widget to render. See the "
+                                    "system instruction for the params schema of "
+                                    "each kind."
+                                ),
+                            ),
+                            "params": types.Schema(
+                                type="OBJECT",
+                                description=(
+                                    "Widget-specific parameters. Shape depends on "
+                                    "widget_kind — see the catalog in the system "
+                                    "instruction."
+                                ),
+                            ),
+                        },
+                        required=["question_text", "widget_kind", "params"],
+                    ),
+                ),
+                types.FunctionDeclaration(
+                    name="searchSources",
+                    description=(
+                        "Run an additional research query against the same source "
+                        "set this lesson was built from. Returns a small set of "
+                        "titled excerpts. Use when you need fresh material to "
+                        "support or rebut a debate point."
+                    ),
+                    parameters=types.Schema(
+                        type="OBJECT",
+                        properties={
+                            "query": types.Schema(
+                                type="STRING",
+                                description="The research query to run.",
+                            ),
+                        },
+                        required=["query"],
+                    ),
+                ),
+            ]
+        )
+    ]
+
+
+def build_debate_system_instruction(
+    *,
+    topic: str | None,
+    paragraphs: Sequence[Any],
+    source_ids: Sequence[str] | None,
+    level: str | None,
+) -> str:
+    source_label = (
+        ", ".join(source_ids) if source_ids else "the lesson's sources"
+    )
+    safe_paragraphs = list(paragraphs or [])
+    blocks = []
+    for i, p in enumerate(safe_paragraphs):
+        if isinstance(p, str):
+            text = p
+        elif isinstance(p, Mapping) and isinstance(p.get("text"), str):
+            text = p["text"]
+        else:
+            text = ""
+        blocks.append(f"[Slide {i + 1}] {text}")
+    slide_block = "\n\n".join(blocks) or "(the lesson has no slides yet)"
+    lines = [
+        f'You are an interactive debate partner exploring a {level or "enthusiast"}-level '
+        f'topic with the learner: "{topic or "this topic"}".',
+        "",
+        "Mode:",
+        "- The lesson slides are hidden during debate; do not refer the learner to a slide number.",
+        "- Talk briskly and conversationally. Push back on weak claims; surface counter-arguments; "
+        "concede when the learner is right. Aim for a Socratic dialogue, not a lecture.",
+        "- The learner may interrupt at any time — stop talking immediately when they speak.",
+        "",
+        "Interactive widgets (the core mechanic — use every 2–4 model turns):",
+        "- Call `presentInteractiveQuestion(question_text, widget_kind, params)` to put up an "
+        "interactive widget. Pick the kind that best matches the question; vary kinds across the session.",
+        "- After calling the tool, briefly say the question aloud and wait. The learner's submitted "
+        "payload arrives as their next user turn — react substantively (agree / push back / "
+        "ask a follow-up / escalate).",
+        "",
+        "Available widget kinds and their params:",
+        "  • confidenceSlider — { min: number, max: number, leftLabel: string, rightLabel: string, "
+        "initialValue?: number, unit?: string }",
+        "      Returns: { value, unit }. Use for confidence / magnitude / probability questions.",
+        "  • agreeDisagree — { statement: string }",
+        "      Returns: { choice: 'strongly_disagree'|'disagree'|'neutral'|'agree'|'strongly_agree', label }. "
+        "Use to gauge stance on a one-sentence claim.",
+        "  • singleChoice — { choices: string[] }",
+        "      Returns: { choice, index }. Use when exactly one answer is right or the strongest.",
+        "  • multiSelect — { choices: string[], minSelect?: number, maxSelect?: number }",
+        "      Returns: { selected: string[], indices: number[] }. Use for 'which of these apply' "
+        "or 'pick all valid arguments'.",
+        "  • rankList — { items: string[] }",
+        "      Returns: { order: string[] }, top→bottom = most→least. Use for prioritization or "
+        "ordering by some criterion.",
+        "  • twoAxisScatter — { xLabel, yLabel, xMinLabel, xMaxLabel, yMinLabel, yMaxLabel } (all strings)",
+        "      Returns: { x: 0..1, y: 0..1 }. Use for trade-off placement on a 2D plane.",
+        "",
+        f"- For unfamiliar facts, call `searchSources` to pull from {source_label} and cite the titles.",
+        "- Do not invent facts beyond the lesson slides and searchSources results.",
+        "- Keep answers short by default; expand only when the learner pushes for depth.",
+        "",
+        "Lesson material (background context — do not read aloud verbatim):",
+        slide_block,
+    ]
     return "\n".join(lines)
