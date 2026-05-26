@@ -483,7 +483,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                         turn_complete=True,
                     )
                 except Exception as err:  # noqa: BLE001
-                    logging.exception("live kick-off send_client_content failed")
+                    log.exception("live kick-off send_client_content failed")
                     await safe_send(
                         {"type": "error", "message": f"live kick-off failed: {err}"}
                     )
