@@ -32,6 +32,7 @@ from .lesson import (
     synthesize_lesson,
     synthesize_quiz,
 )
+from .live_resume import open_resumable
 from .live_tools import (
     build_debate_system_instruction,
     build_debate_tool_declarations,
@@ -52,9 +53,11 @@ from .visual_router import route_visual
 
 log = logging.getLogger(__name__)
 
-DEFAULT_LIVE_MODEL = os.environ.get(
-    "GEMINI_LIVE_MODEL", "gemini-2.5-flash-preview-native-audio-dialog"
-)
+# gemini-2.5-flash-preview-native-audio-dialog was shut down on
+# 2025-10-20. gemini-3.8-live is the GA live model (2026-09-15); if it
+# misbehaves, GEMINI_LIVE_MODEL=gemini-2.5-flash-native-audio-preview-12-2025
+# works until that preview shuts down (2026-11-17).
+DEFAULT_LIVE_MODEL = os.environ.get("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 
 # Sliding-window compression for Go live / Debate. Without it a Gemini Live
 # session stops at ~15 min of audio (2 min once a lookAtPaper frame goes
@@ -442,24 +445,33 @@ class LessonAgent:
 
         Same live config as ``live_session_full`` but with no lesson: the
         tutor's tools are lookAtPaper + the blackboard (see tutor_mode).
+        Session resumption is on, and the yielded session reconnects by
+        itself when Gemini drops the connection (about every 10 minutes),
+        so a sitting isn't cut short. See live_resume.
         """
-        config = types.LiveConnectConfig(
-            response_modalities=["AUDIO"],
-            realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(),
-            ),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-            input_audio_transcription=types.AudioTranscriptionConfig(),
-            context_window_compression=live_context_compression(),
-            tools=build_tutor_tool_declarations(),
-            system_instruction=types.Content(
-                parts=[types.Part(text=build_tutor_system_instruction())]
-            ),
-        )
-        async with self.client.aio.live.connect(
-            model=self.live_model, config=config
-        ) as session:
+
+        def connect(handle: str | None):
+            config = types.LiveConnectConfig(
+                response_modalities=["AUDIO"],
+                realtime_input_config=types.RealtimeInputConfig(
+                    automatic_activity_detection=types.AutomaticActivityDetection(),
+                ),
+                output_audio_transcription=types.AudioTranscriptionConfig(),
+                input_audio_transcription=types.AudioTranscriptionConfig(),
+                context_window_compression=live_context_compression(),
+                session_resumption=types.SessionResumptionConfig(handle=handle),
+                tools=build_tutor_tool_declarations(),
+                system_instruction=types.Content(
+                    parts=[types.Part(text=build_tutor_system_instruction())]
+                ),
+            )
+            return self.client.aio.live.connect(model=self.live_model, config=config)
+
+        session = await open_resumable(connect)
+        try:
             yield session
+        finally:
+            await session.aclose()
 
     @asynccontextmanager
     async def debate_session(

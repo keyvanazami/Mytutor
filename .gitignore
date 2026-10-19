@@ -13,3 +13,5 @@ __pycache__/
 progress-reports/
 # Debug-mode prompt captures (session_capture.py). Override via SESSION_CAPTURE_DIR.
 data/captures/
+# Local HTTPS certificates (scripts/make-cert.sh).
+certs/
