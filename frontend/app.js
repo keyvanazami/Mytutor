@@ -37,6 +37,7 @@ import {
 } from "/live-mode.js";
 import { DEBATE_WIDGETS } from "/debate-widgets.js";
 import { createSilenceGate } from "/silence-gate.js";
+import { createLatencyPanel } from "/latency-panel.js";
 import {
   PAPER_TOOL_NAME,
   PaperCamera,
@@ -532,7 +533,9 @@ async function openMic() {
     if (isLiveModeActive || isDebateModeActive) {
       // Live/Debate: don't stream silence. It is billed like speech and
       // piles up in the session context over a long homework session.
-      const { send, streamEnd } = micSilenceGate.push(u8, rms, performance.now());
+      const now = performance.now();
+      const { send, streamEnd } = micSilenceGate.push(u8, rms, now);
+      if (rms > 0.01 && send.length) latency.voice(now);
       for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
       if (streamEnd) {
         wsSend({ type: "audio_stream_end" });
@@ -1646,6 +1649,10 @@ if (quizCloseBtn) {
   quizCloseBtn.addEventListener("click", () => closeQuiz());
 }
 
+// ---------- Latency stopwatch (Go live / Debate) ----------
+
+const latency = createLatencyPanel({ logEvent, getProvider: () => liveProvider });
+
 // ---------- Live mode (full-interactive conversational tutoring) ----------
 //
 // Live mode bypasses the half-duplex state machine entirely. The mic
@@ -1864,6 +1871,7 @@ async function dispatchLiveToolCall(call) {
   }
 
   if (call.name === PAPER_TOOL_NAME) {
+    latency.photo();
     // Photo goes up as a realtime video frame first so it is in context
     // by the time the model reads the tool response.
     const snap = paperCamera.snap();
@@ -1944,6 +1952,7 @@ function handleLiveServerMessage(msg) {
       // Bump generation + tag it so subsequent audio chunks are accepted.
       liveAudioGeneration += 1;
       activeTurnGeneration = liveAudioGeneration;
+      latency.reset();
       // Drain any queued wsSends from before the session opened.
       wsReady = true;
       while (wsQueue.length) ws.send(JSON.stringify(wsQueue.shift()));
@@ -1968,6 +1977,7 @@ function handleLiveServerMessage(msg) {
       // bleed over the user's voice.
       if (payload?.serverContent?.interrupted) {
         stopLivePlayback();
+        latency.turnEnd();
       }
       if (payload?.serverContent?.interrupted || payload?.serverContent?.turnComplete) {
         thinking.turnEnded();
@@ -1979,9 +1989,11 @@ function handleLiveServerMessage(msg) {
           // In live mode the generation bookkeeping isn't used for state-
           // machine transitions — it's just used by stopLivePlayback to
           // invalidate any half-played chunks on user interruption.
+          latency.modelAudio("live");
           schedulePcmChunk(p.inlineData.data, liveAudioGeneration, () => {});
         }
       }
+      if (payload?.serverContent?.turnComplete) latency.turnEnd();
       // Output transcript (what the model is saying).
       const modelTranscript = payload?.serverContent?.outputTranscription?.text;
       if (typeof modelTranscript === "string") {
@@ -2237,6 +2249,7 @@ function handleDebateServerMessage(msg) {
       );
       logEvent(`debate mode: session open (${providerLabel(msg.provider)})`);
       debateAudioGeneration += 1;
+      latency.reset();
       activeTurnGeneration = debateAudioGeneration;
       wsReady = true;
       while (wsQueue.length) ws.send(JSON.stringify(wsQueue.shift()));
@@ -2257,6 +2270,7 @@ function handleDebateServerMessage(msg) {
       const payload = msg.payload;
       if (payload?.serverContent?.interrupted) {
         stopLivePlayback();
+        latency.turnEnd();
       }
       if (payload?.serverContent?.interrupted || payload?.serverContent?.turnComplete) {
         thinking.turnEnded();
@@ -2264,9 +2278,11 @@ function handleDebateServerMessage(msg) {
       const parts = payload?.serverContent?.modelTurn?.parts || [];
       for (const p of parts) {
         if (p.inlineData?.data) {
+          latency.modelAudio("debate");
           schedulePcmChunk(p.inlineData.data, debateAudioGeneration, () => {});
         }
       }
+      if (payload?.serverContent?.turnComplete) latency.turnEnd();
       const modelTranscript = payload?.serverContent?.outputTranscription?.text;
       if (typeof modelTranscript === "string") {
         pushDebateTranscript("model", modelTranscript);

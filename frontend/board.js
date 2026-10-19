@@ -9,6 +9,7 @@
 
 import { createSilenceGate } from "/silence-gate.js";
 import { createThinkingTracker } from "/thinking.js";
+import { createLatencyPanel } from "/latency-panel.js";
 import { PAPER_TOOL_NAME, PaperCamera, geminiPaperToolResponse } from "/paper-capture.js";
 import { extractToolCalls } from "/live-mode.js";
 import { normalizeBoardArgs, renderBoard } from "/board-render.js";
@@ -53,6 +54,8 @@ function logEvent(msg) {
   eventLogEl.prepend(li);
   while (eventLogEl.children.length > 200) eventLogEl.lastChild.remove();
 }
+
+const latency = createLatencyPanel({ logEvent, getProvider: () => provider });
 
 // Streaming transcripts arrive a few words at a time; grow the current
 // line until the speaker changes.
@@ -234,7 +237,9 @@ async function openMic() {
     // Echo gate: drop frames that are mostly the tutor's own voice.
     const pb = playbackRms();
     if (pb > 0.005 && rms < pb * 1.5) return;
-    const { send, streamEnd } = gate.push(new Uint8Array(i16.buffer), rms, performance.now());
+    const now = performance.now();
+    const { send, streamEnd } = gate.push(new Uint8Array(i16.buffer), rms, now);
+    if (rms > 0.01 && send.length) latency.voice(now);
     for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
     if (streamEnd) {
       wsSend({ type: "audio_stream_end" });
@@ -285,6 +290,7 @@ function openPaperCamera() {
 
 function dispatchTool(call) {
   if (call.name === PAPER_TOOL_NAME) {
+    latency.photo();
     const snap = paperCamera.snap();
     if (snap) wsSend({ type: "paper_frame", data: snap.base64, mimeType: "image/jpeg" });
     pushTranscript("tool", snap ? `lookAtPaper → ${snap.width}×${snap.height}` : "lookAtPaper → no camera");
@@ -323,6 +329,7 @@ function handleServerMessage(msg) {
     case "live_open":
       setStatus(`Live on ${PROVIDER_LABELS[msg.provider] ?? msg.provider}`, "live");
       logEvent(`session open (${msg.provider})`);
+      latency.reset();
       openMic().catch((err) => {
         setStatus(`Mic error: ${err?.message ?? err}`, "error");
         idleBoard("I can't hear you. Allow the microphone and tap Start again.");
@@ -340,9 +347,14 @@ function handleServerMessage(msg) {
       const sc = msg.payload?.serverContent;
       if (sc?.interrupted) stopPlayback();
       if (sc?.interrupted || sc?.turnComplete) thinking.turnEnded();
+      if (sc?.interrupted) latency.turnEnd();
       for (const p of sc?.modelTurn?.parts || []) {
-        if (p.inlineData?.data) playPcm(p.inlineData.data);
+        if (p.inlineData?.data) {
+          latency.modelAudio("tutor");
+          playPcm(p.inlineData.data);
+        }
       }
+      if (sc?.turnComplete) latency.turnEnd();
       if (typeof sc?.outputTranscription?.text === "string") pushTranscript("tutor", sc.outputTranscription.text);
       if (typeof sc?.inputTranscription?.text === "string") pushTranscript("user", sc.inputTranscription.text);
       for (const call of extractToolCalls(msg.payload)) {

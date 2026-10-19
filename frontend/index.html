@@ -66,6 +66,14 @@
           <h3>Transcript</h3>
           <ol id="transcript" class="transcript"></ol>
         </div>
+        <div class="debug-section">
+          <label class="debug-row"><input type="checkbox" id="latency-toggle" checked /> Latency stopwatch</label>
+          <div class="debug-row">Latency: <span id="latency-summary">no samples yet</span></div>
+          <div class="debug-row">
+            <button type="button" id="latency-download">Download</button>
+            <button type="button" id="latency-clear">Clear</button>
+          </div>
+        </div>
         <details class="debug-section">
           <summary>Event log</summary>
           <ol id="event-log" class="event-log"></ol>
