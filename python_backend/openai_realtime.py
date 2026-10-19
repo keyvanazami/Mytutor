@@ -228,6 +228,7 @@ class OpenAIRealtimeSession:
         text: str | None = None,
         activity_start: Any = None,
         activity_end: Any = None,
+        audio_stream_end: Any = None,
         video: Any = None,
     ) -> None:
         if video is not None:
@@ -251,7 +252,8 @@ class OpenAIRealtimeSession:
             await self.send_client_content(
                 turns={"role": "user", "parts": [{"text": text}]}, turn_complete=True
             )
-        # activity_start / activity_end: server VAD owns turn-taking here.
+        # activity_start / activity_end / audio_stream_end: server VAD owns
+        # turn-taking here, and it already heard the gate's trailing silence.
 
     async def send_tool_response(self, *, function_responses: list[dict]) -> None:
         for fr in function_responses or []:

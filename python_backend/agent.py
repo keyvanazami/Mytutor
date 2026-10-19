@@ -55,6 +55,22 @@ DEFAULT_LIVE_MODEL = os.environ.get(
     "GEMINI_LIVE_MODEL", "gemini-2.5-flash-preview-native-audio-dialog"
 )
 
+# Sliding-window compression for Go live / Debate. Without it a Gemini Live
+# session stops at ~15 min of audio (2 min once a lookAtPaper frame goes
+# in), and every model turn is billed against the whole accumulated
+# context. When the context passes the trigger, the oldest turns are
+# dropped down to the target; the system instruction (lesson text) is kept.
+LIVE_COMPRESSION_TRIGGER_TOKENS = 25_600
+LIVE_COMPRESSION_TARGET_TOKENS = 12_800
+
+
+def live_context_compression() -> types.ContextWindowCompressionConfig:
+    return types.ContextWindowCompressionConfig(
+        trigger_tokens=LIVE_COMPRESSION_TRIGGER_TOKENS,
+        sliding_window=types.SlidingWindow(target_tokens=LIVE_COMPRESSION_TARGET_TOKENS),
+    )
+
+
 ProgressCb = Callable[[str, str, dict[str, Any]], None] | Callable[[str, str, dict[str, Any]], Awaitable[None]]
 
 
@@ -410,6 +426,7 @@ class LessonAgent:
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             input_audio_transcription=types.AudioTranscriptionConfig(),
+            context_window_compression=live_context_compression(),
             tools=build_live_tool_declarations(),
             system_instruction=types.Content(parts=[types.Part(text=instruction)]),
         )
@@ -446,6 +463,7 @@ class LessonAgent:
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             input_audio_transcription=types.AudioTranscriptionConfig(),
+            context_window_compression=live_context_compression(),
             tools=build_debate_tool_declarations(),
             system_instruction=types.Content(parts=[types.Part(text=instruction)]),
         )
