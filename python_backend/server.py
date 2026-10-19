@@ -250,6 +250,8 @@ async def api_lesson(request: Request) -> JSONResponse:
             "model": result["model"],
             "level": result["level"],
             "quiz": result.get("quiz") or None,
+            "critique": result.get("critique"),
+            "runId": (result.get("run_log") or {}).get("run_id"),
         }
     )
 
