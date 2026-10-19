@@ -11,22 +11,29 @@
 // Render one printable part with e.g.
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" | "riser" | "arm" | "diffuser"
+// camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
+//        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
 part = "assembly";
+camera = "b0205";
+is_b0205 = camera == "b0205";
 
 /* [Page and camera] */
 page_w = 216;          // Letter 216, A4 210 (left-right as the student sees it)
 page_h = 279;          // Letter 279, A4 297 (toward the student)
 frame_margin = 15;     // desk visible around the page, each side
-cam_hfov = 105;        // horizontal field of view (Arducam UB0234 OV2710 board)
+cam_hfov = is_b0205 ? 100 : 105;  // horizontal field of view of the lens
 cam_aspect = 16 / 9;   // sensor aspect (1080p modules are 16:9)
 lens_drop = 8;         // how far the lens front sits below the head plate
 
 /* [Camera board] */
-board_hole_min = 26;   // square hole pattern range the slots accept
-board_hole_max = 36;   // (32x32 boards use 28, 38x38 boards use 34)
+// Square hole pattern range the slots accept: 38 mm boards use 34,
+// 32 mm boards use 28.
+board_hole_min = is_b0205 ? 30 : 26;
+board_hole_max = 36;
 board_screw_d = 2.3;   // M2 clearance
-lens_hole = 21;        // square opening for the M12 lens holder
+// Square opening for the lens holder (and the B0205's IR LEDs beside it).
+lens_hole = is_b0205 ? 27 : 21;
 boss_h = 3;            // clearance under the board for solder joints
 
 /* [LED strips] */
@@ -224,7 +231,8 @@ module rounded_box(w, d, h, r) {
 // ---------- stand-in hardware for the preview ----------
 
 module camera_dummy() {
-  color("darkgreen") translate([-16, -16, boss_h]) cube([32, 32, 1.6]);
+  bw = is_b0205 ? 38 : 32;
+  color("darkgreen") translate([-bw / 2, -bw / 2, boss_h]) cube([bw, bw, 1.6]);
   color("black") {
     translate([-8.5, -8.5, boss_h - 17]) cube([17, 17, 17]);
     translate([0, 0, -head_t - lens_drop]) cylinder(d = 14, h = head_t + lens_drop + boss_h);
