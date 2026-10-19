@@ -8,6 +8,7 @@ Routes:
   POST /api/lesson                              — full pipeline
   GET  /lessons/:lessonId/visuals/paragraph-:idx.js
   WS   /ws                                      — Live API relay
+                                                  (?provider=openai → GPT Realtime)
   GET  /                                        — static frontend
 
 Anything that touches Gemini goes through ``LessonAgent`` so the
@@ -35,6 +36,13 @@ from fastapi.staticfiles import StaticFiles
 from .agent import DEFAULT_LIVE_MODEL, LessonAgent
 from .lesson import DEFAULT_LESSON_MODEL, normalize_level
 from .lesson_store import create_lesson_store
+from .live_tools import (
+    build_debate_system_instruction,
+    build_debate_tool_declarations,
+    build_live_system_instruction,
+    build_live_tool_declarations,
+)
+from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
 from .research import SOURCE_IDS, SOURCE_LABELS, normalize_source_ids
 from .visual_generator import DEFAULT_VISUAL_MODEL
 
@@ -82,8 +90,10 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 API_KEY = os.environ.get("GEMINI_API_KEY")
 if not API_KEY:
     log.warning(
-        "[server] GEMINI_API_KEY is not set. /ws will be rejected and /api/lesson will fail."
+        "[server] GEMINI_API_KEY is not set. Gemini sessions and /api/lesson will fail."
     )
+
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 MAX_LESSONS = 8
 TOPIC_CAP = 200
@@ -130,6 +140,11 @@ async def _lifespan(_app: FastAPI):
         agent = LessonAgent(API_KEY)
     log.info("[server] http://localhost:%s", os.environ.get("PORT", "3000"))
     log.info("[server] live model: %s", DEFAULT_LIVE_MODEL)
+    log.info(
+        "[server] openai realtime model: %s%s",
+        DEFAULT_OPENAI_REALTIME_MODEL,
+        "" if OPENAI_API_KEY else " (OPENAI_API_KEY not set)",
+    )
     log.info("[server] lesson model: %s", DEFAULT_LESSON_MODEL)
     log.info("[server] visual model: %s", DEFAULT_VISUAL_MODEL)
     try:
@@ -146,7 +161,14 @@ app = FastAPI(lifespan=_lifespan)
 
 @app.get("/healthz")
 async def healthz() -> dict:
-    return {"ok": True, "model": DEFAULT_LIVE_MODEL, "hasKey": bool(API_KEY), "backend": "python"}
+    return {
+        "ok": True,
+        "model": DEFAULT_LIVE_MODEL,
+        "hasKey": bool(API_KEY),
+        "openaiModel": DEFAULT_OPENAI_REALTIME_MODEL,
+        "hasOpenAIKey": bool(OPENAI_API_KEY),
+        "backend": "python",
+    }
 
 
 @app.get("/paragraphs.json")
@@ -362,14 +384,6 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     await client_ws.accept()
     live_clients.add(client_ws)
 
-    if agent is None:
-        await client_ws.send_text(
-            json.dumps({"type": "error", "message": "Server has no GEMINI_API_KEY configured."})
-        )
-        await client_ws.close(code=1011)
-        live_clients.discard(client_ws)
-        return
-
     # ``?mode=live`` opts in to full-live conversational mode (automatic
     # VAD, function tools, system instruction with lesson context).
     # Anything else (or no param) is the half-duplex paragraph reader.
@@ -379,6 +393,26 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         mode = "live"
     elif qp == "debate":
         mode = "debate"
+
+    # ``?provider=openai`` runs live/debate on OpenAI Realtime instead of
+    # Gemini Live. The half-duplex reader needs Gemini's manual VAD, so it
+    # always stays on Gemini.
+    provider = "gemini"
+    if mode in ("live", "debate") and client_ws.query_params.get("provider") == "openai":
+        provider = "openai"
+
+    missing_key = None
+    if provider == "openai" and not OPENAI_API_KEY:
+        missing_key = "OPENAI_API_KEY"
+    elif provider == "gemini" and agent is None:
+        missing_key = "GEMINI_API_KEY"
+    if missing_key:
+        await client_ws.send_text(
+            json.dumps({"type": "error", "message": f"Server has no {missing_key} configured."})
+        )
+        await client_ws.close(code=1011)
+        live_clients.discard(client_ws)
+        return
 
     async def safe_send(obj: dict) -> None:
         try:
@@ -437,6 +471,29 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         }
 
     def open_session_ctx():
+        if provider == "openai" and init_payload is not None:
+            lesson = init_payload["lesson"]
+            if mode == "live":
+                instructions = build_live_system_instruction(
+                    topic=lesson.get("topic"),
+                    paragraphs=lesson.get("paragraphs") or [],
+                    source_ids=lesson.get("sourceIds") or [],
+                    level=lesson.get("level"),
+                    start_index=init_payload["start_index"],
+                    quiz=lesson.get("quiz") or None,
+                )
+                tools = build_live_tool_declarations()
+            else:
+                instructions = build_debate_system_instruction(
+                    topic=lesson.get("topic"),
+                    paragraphs=lesson.get("paragraphs") or [],
+                    source_ids=lesson.get("sourceIds") or [],
+                    level=lesson.get("level"),
+                )
+                tools = build_debate_tool_declarations()
+            return openai_realtime_session(
+                api_key=OPENAI_API_KEY, instructions=instructions, tools=tools
+            )
         if mode == "live" and init_payload is not None:
             lesson = init_payload["lesson"]
             return agent.live_session_full(
@@ -459,7 +516,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
 
     try:
         async with open_session_ctx() as session:
-            await safe_send({"type": "live_open", "mode": mode})
+            await safe_send({"type": "live_open", "mode": mode, "provider": provider})
 
             # Kick the model so it starts talking immediately on Go Live /
             # Debate instead of waiting for user audio. Auto-VAD won't fire
@@ -518,6 +575,11 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             # outputTranscription). by_alias=True is
                             # essential — without it audio data arrives but
                             # the frontend can't find it.
+                            if isinstance(msg, dict):
+                                # OpenAI adapter already yields Gemini-shaped
+                                # dicts with standard base64 audio.
+                                await safe_send({"type": "gemini", "payload": msg})
+                                continue
                             try:
                                 payload = msg.model_dump(  # type: ignore[attr-defined]
                                     mode="json", by_alias=True, exclude_none=True
@@ -630,7 +692,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     pass
     except Exception as err:  # noqa: BLE001
         await safe_send(
-            {"type": "error", "message": f"Failed to open Gemini Live session: {err}"}
+            {
+                "type": "error",
+                "message": f"Failed to open {'OpenAI Realtime' if provider == 'openai' else 'Gemini Live'} session: {err}",
+            }
         )
         try:
             await client_ws.close(code=1011)
