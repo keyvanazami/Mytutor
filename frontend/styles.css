@@ -798,3 +798,23 @@ button:disabled {
 .debate-hidden {
   display: none !important;
 }
+
+.paper-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+#paper-preview {
+  max-width: 120px;
+  max-height: 90px;
+  border-radius: 4px;
+  border: 1px solid var(--listening);
+}
+
+#paper-preview:not([src]) {
+  display: none;
+}

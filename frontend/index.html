@@ -84,7 +84,11 @@
         <span id="live-status">Connecting&hellip;</span>
         <button id="stop-live-btn">Stop live</button>
       </div>
-      <p class="live-hint">Mic is open. Say "next", "back", "go to slide 3", or ask anything &mdash; the model can also research new questions using your selected sources, and offer a quiz at the end.</p>
+      <p class="live-hint">Mic is open. Say "next", "back", "go to slide 3", or ask anything &mdash; the model can also research new questions using your selected sources, and offer a quiz at the end. Say "look at my paper" and it will take a photo with the overhead camera.</p>
+      <div class="paper-row">
+        <img id="paper-preview" alt="Last photo of your paper the tutor looked at" />
+        <span id="paper-status">Paper camera: off</span>
+      </div>
       <ol id="live-transcript" aria-live="polite"></ol>
     </section>
 

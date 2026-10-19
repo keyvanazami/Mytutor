@@ -97,6 +97,30 @@ def build_live_tool_declarations() -> list[types.Tool]:
                         required=["query"],
                     ),
                 ),
+                # Mirrors PAPER_TOOL in frontend/paper-capture.js.
+                types.FunctionDeclaration(
+                    name="lookAtPaper",
+                    description=(
+                        "Take a photo of the student's paper with the overhead "
+                        "camera and look at it. Use whenever you need to see "
+                        "their handwritten work: when they say 'look at this', "
+                        "'is this right?', 'I'm stuck here', or when they "
+                        "finish a step. The photo arrives right after this "
+                        "call returns; read it carefully before responding."
+                    ),
+                    parameters=types.Schema(
+                        type="OBJECT",
+                        properties={
+                            "reason": types.Schema(
+                                type="STRING",
+                                description=(
+                                    "Short note on what you are checking, e.g. "
+                                    "'step 2 of problem 4'."
+                                ),
+                            ),
+                        },
+                    ),
+                ),
             ]
         )
     ]
@@ -157,6 +181,12 @@ def build_live_system_instruction(
         "- Don't invent facts beyond the slides and what searchSources returns. "
         "If you're unsure, say so and offer to search.",
         "- Keep answers short by default; expand only when asked.",
+        "- The learner may be working on paper under an overhead camera. When "
+        "they ask you to check their work, say they're stuck, or refer to "
+        "something they wrote, call lookAtPaper and base your answer on the "
+        "photo. Point to specific lines or steps you see. If the photo is "
+        "blurry or the page is cut off, ask them to adjust it. If lookAtPaper "
+        "says no camera is connected, ask them to read their work aloud.",
     ]
     if has_quiz:
         lines.append(

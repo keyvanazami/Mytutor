@@ -20,6 +20,13 @@ Required env (`.env` at the project root):
 `GEMINI_API_KEY` (required), `GEMINI_LIVE_MODEL`, `GEMINI_LESSON_MODEL`,
 `GEMINI_VISUAL_MODEL`, `WIKIMEDIA_USER_AGENT`, `LESSON_STORE_DIR`.
 
+Quality loop (optional): `LESSON_CRITIC_ROUNDS` (default 2, 0 disables),
+`LESSON_CRITIC_PASS_SCORE` (default 8 of 10, applied to the weakest
+rubric criterion), `GEMINI_RETRY_ATTEMPTS` (default 4), and
+`LESSON_RUN_LOG_DIR` (write each build's run log as `<run_id>.json`).
+
+Tests for the quality loop: `python -m pytest tests/test_quality_loop.py`.
+
 ## Run
 
 ```bash
@@ -40,6 +47,9 @@ python_backend/
   server.py          FastAPI app — HTTP routes + WebSocket Live relay
   research.py        Wikipedia + arXiv + OpenAlex (parallel httpx)
   lesson.py          Synthesis prompt + slide extractor + quiz
+  critic.py          Critic → revise loop that grades and improves the lesson
+  retry.py           Backoff retry for transient Gemini / HTTP failures
+  run_log.py         Per-build run log (stage timings, retries, critic scores)
   image_search.py    Wikimedia Commons via MediaWiki API
   visual_generator.py JS-module prompt + cleaner + retry
   visual_router.py   Tool decl + image-to-JS-module wrapper + routing
@@ -58,7 +68,7 @@ one `LessonAgent` class so `server.py` stays a dumb routing layer.
 | `agent.generate_with_tool(model, prompt, tool)` | Function-calling generation (visual router decide-image-or-JS) |
 | `agent.search_images(query, num)`       | Wikimedia Commons image search (the tool's implementation) |
 | `agent.gather_sources(query, source_ids=)` | Research aggregation                              |
-| `agent.build_lesson(topic, …, on_progress=)` | Full pipeline: research → synthesize → visuals ×N |
+| `agent.build_lesson(topic, …, on_progress=)` | Full pipeline: research → synthesize → critique/revise → visuals ×N |
 | `agent.live_session()` (async ctx mgr)  | Open a Live session (half-duplex: manual VAD, no tools) |
 | `agent.live_session_full(lesson...)` (async ctx mgr) | Open a Live session for full-live mode: automatic VAD + tools + system instruction with the lesson's paragraphs |
 

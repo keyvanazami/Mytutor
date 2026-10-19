@@ -24,6 +24,7 @@ import httpx
 from google import genai
 from google.genai import types
 
+from .critic import DEFAULT_CRITIC_ROUNDS, improve_lesson
 from .image_search import search_wikimedia_images
 from .lesson import (
     DEFAULT_LESSON_MODEL,
@@ -43,6 +44,8 @@ from .research import (
     gather_sources,
     normalize_source_ids,
 )
+from .retry import retry_async
+from .run_log import RunLog, current_run_log
 from .visual_generator import DEFAULT_VISUAL_MODEL
 from .visual_router import route_visual
 
@@ -69,12 +72,14 @@ class LessonAgent:
         lesson_model: str = DEFAULT_LESSON_MODEL,
         visual_model: str = DEFAULT_VISUAL_MODEL,
         live_model: str = DEFAULT_LIVE_MODEL,
+        critic_rounds: int = DEFAULT_CRITIC_ROUNDS,
     ) -> None:
         self.api_key = api_key
         self.client = genai.Client(api_key=api_key)
         self.lesson_model = lesson_model
         self.visual_model = visual_model
         self.live_model = live_model
+        self.critic_rounds = critic_rounds
         # Reusable HTTP client for Wikimedia + research providers — pooling
         # connections is one of the wins we want to expose in the perf
         # comparison.
@@ -106,10 +111,19 @@ class LessonAgent:
 
     # ---------- Model interactions (the "agent" surface) ----------
 
+    @staticmethod
+    def _on_retry(stage: str):
+        run_log = current_run_log.get()
+        return run_log.retry_hook(stage) if run_log is not None else None
+
     async def generate(self, model: str, prompt: str) -> str:
-        """Plain-text Gemini call. Returns response.text."""
-        response = await self.client.aio.models.generate_content(
-            model=model, contents=prompt
+        """Plain-text Gemini call. Returns response.text.
+
+        Transient failures (429 / 5xx / timeouts) are retried with backoff.
+        """
+        response = await retry_async(
+            lambda: self.client.aio.models.generate_content(model=model, contents=prompt),
+            on_retry=self._on_retry("generate"),
         )
         return response.text or ""
 
@@ -129,8 +143,11 @@ class LessonAgent:
         config = types.GenerateContentConfig(
             tools=[types.Tool(function_declarations=[fn_decl])]
         )
-        response = await self.client.aio.models.generate_content(
-            model=model, contents=prompt, config=config
+        response = await retry_async(
+            lambda: self.client.aio.models.generate_content(
+                model=model, contents=prompt, config=config
+            ),
+            on_retry=self._on_retry("generate_with_tool"),
         )
         return {
             "text": response.text or "",
@@ -166,8 +183,37 @@ class LessonAgent:
 
         Returns the lesson record (with extra ``visuals`` and ``visual_kinds``
         fields keyed by paragraph index — the server caches and serves these
-        as JS modules).
+        as JS modules), plus ``critique`` and a ``run_log`` summary.
         """
+        run_log = RunLog(topic)
+        token = current_run_log.set(run_log)
+        try:
+            result = await self._build_lesson(
+                topic, level=level, source_ids=source_ids, on_progress=on_progress, run_log=run_log
+            )
+        except BaseException as err:
+            run_log.finish(error=err)
+            raise
+        else:
+            run_log.finish()
+            result["run_log"] = run_log.to_dict()
+            return result
+        finally:
+            current_run_log.reset(token)
+            try:
+                await run_log.write()
+            except OSError as err:
+                log.warning("[agent] could not write run log %s: %s", run_log.run_id, err)
+
+    async def _build_lesson(
+        self,
+        topic: str,
+        *,
+        level: str,
+        source_ids: list[str] | None,
+        on_progress: ProgressCb | None,
+        run_log: RunLog,
+    ) -> dict:
         norm_level = normalize_level(level)
         ids = normalize_source_ids(source_ids if source_ids is not None else list(DEFAULT_SOURCES))
 
@@ -181,15 +227,47 @@ class LessonAgent:
         labels = " + ".join(SOURCE_LABELS.get(i, i) for i in ids)
         await emit("research", f'Searching {labels} for "{topic}"…', level=norm_level, sources=ids)
 
-        sources = await self.gather_sources(topic, source_ids=ids)
+        async with run_log.stage("research"):
+            sources = await self.gather_sources(topic, source_ids=ids)
         counts = ", ".join(f"{len(sources.get(i, []))} {SOURCE_LABELS.get(i, i)}" for i in ids)
         await emit("research_done", f"Found {counts or 'no'} source(s).", sources=ids)
 
         await emit("synthesize", f"Synthesizing 5 paragraphs at {norm_level} level…", level=norm_level)
-        lesson = await synthesize_lesson(
-            self.generate, topic, sources, model=self.lesson_model, level=norm_level
-        )
+        async with run_log.stage("synthesize"):
+            lesson = await synthesize_lesson(
+                self.generate, topic, sources, model=self.lesson_model, level=norm_level
+            )
         await emit("synthesize_done", "Paragraphs ready.")
+
+        critique: dict | None = None
+        if self.critic_rounds > 0:
+            await emit("critique", "Reviewing the lesson for accuracy and clarity…")
+            async with run_log.stage("critique"):
+                improved = await improve_lesson(
+                    self.generate,
+                    lesson["topic"],
+                    lesson["paragraphs"],
+                    sources,
+                    model=self.lesson_model,
+                    level=norm_level,
+                    max_rounds=self.critic_rounds,
+                    run_log=run_log,
+                )
+            lesson["paragraphs"] = improved["paragraphs"]
+            critique = improved["critique"]
+            if critique is None:
+                msg = "Review unavailable; using the first draft."
+            elif improved["revised"]:
+                msg = f"Revised after review (score {critique['score']}/10)."
+            else:
+                msg = f"Review passed (score {critique['score']}/10)."
+            await emit(
+                "critique_done",
+                msg,
+                score=critique["score"] if critique else None,
+                rounds=improved["rounds"],
+                revised=improved["revised"],
+            )
 
         await emit(
             "visuals",
@@ -220,9 +298,10 @@ class LessonAgent:
             )
             return idx, result
 
-        visual_pairs = await asyncio.gather(
-            *(one(i, p) for i, p in enumerate(lesson["paragraphs"]))
-        )
+        async with run_log.stage("visuals"):
+            visual_pairs = await asyncio.gather(
+                *(one(i, p) for i, p in enumerate(lesson["paragraphs"]))
+            )
         # Emit per-paragraph "done" events in completion order (already done; we
         # just emit after the gather to keep the wire format identical to JS).
         completed = 0
@@ -268,6 +347,7 @@ class LessonAgent:
             "visuals": visuals,
             "visual_kinds": visual_kinds,
             "quiz": quiz,
+            "critique": critique,
         }
 
     # ---------- Live session ----------

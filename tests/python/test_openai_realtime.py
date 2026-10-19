@@ -163,6 +163,27 @@ class SessionTests(unittest.TestCase):
         run(go())
         self.assertEqual([e["type"] for e in ws.sent][-1], "response.create")
 
+    def test_paper_frame_sent_as_image_after_tool_output(self):
+        ws = FakeWs()
+        s = OpenAIRealtimeSession(ws)
+        run(s.send_realtime_input(video={"data": b"\xff\xd8jpeg", "mime_type": "image/jpeg"}))
+        self.assertEqual(ws.sent, [])
+        run(s.send_tool_response(function_responses=[{"id": "p1", "response": {"ok": True}}]))
+        self.assertEqual(
+            [e["type"] for e in ws.sent],
+            ["conversation.item.create", "conversation.item.create", "response.create"],
+        )
+        self.assertEqual(ws.sent[0]["item"]["type"], "function_call_output")
+        image = ws.sent[1]["item"]["content"][0]
+        self.assertEqual(image["type"], "input_image")
+        self.assertEqual(image["image_url"], "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8jpeg").decode())
+        run(s.send_tool_response(function_responses=[{"id": "x", "response": {}}]))
+        self.assertNotIn("input_image", json.dumps(ws.sent[3:]))
+
+    def test_live_tools_include_look_at_paper(self):
+        names = [t["name"] for t in gemini_tools_to_openai(build_live_tool_declarations())]
+        self.assertIn("lookAtPaper", names)
+
     def test_error_event_raises_except_active_response_race(self):
         ws = FakeWs(
             [

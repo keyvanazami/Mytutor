@@ -36,6 +36,11 @@ import {
   flattenResearchPayload,
 } from "/live-mode.js";
 import { DEBATE_WIDGETS } from "/debate-widgets.js";
+import {
+  PAPER_TOOL_NAME,
+  PaperCamera,
+  geminiPaperToolResponse,
+} from "/paper-capture.js";
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -61,6 +66,8 @@ const stopLiveBtn = $("stop-live-btn");
 const livePanel = $("live-panel");
 const liveStatus = $("live-status");
 const liveTranscript = $("live-transcript");
+const paperPreview = $("paper-preview");
+const paperStatus = $("paper-status");
 const debateBtn = $("debate-btn");
 const stopDebateBtn = $("stop-debate-btn");
 const debatePanel = $("debate-panel");
@@ -1662,6 +1669,40 @@ fetch("/healthz")
   })
   .catch(() => {});
 
+
+// Overhead camera for the lookAtPaper tool. `?paperCam=<label text>` in
+// the URL picks a specific camera; `?paperCrop=x,y,w,h` (fractions)
+// crops the desk out around the page.
+const paperCamera = new PaperCamera({
+  labelMatch: new URLSearchParams(location.search).get("paperCam") || undefined,
+  crop: parsePaperCrop(new URLSearchParams(location.search).get("paperCrop")),
+  preview: paperPreview,
+});
+
+function parsePaperCrop(raw) {
+  const n = String(raw || "").split(",").map(Number);
+  if (n.length !== 4 || n.some((v) => !Number.isFinite(v))) return null;
+  return { x: n[0], y: n[1], w: n[2], h: n[3] };
+}
+
+function setPaperStatus(msg) {
+  if (paperStatus) paperStatus.textContent = msg;
+}
+
+// Opened off the Go-live click so the permission prompt has a gesture.
+// A missing camera never blocks live mode; lookAtPaper just reports it.
+function openPaperCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setPaperStatus("Paper camera: not supported in this browser.");
+    return;
+  }
+  setPaperStatus("Paper camera: connecting…");
+  paperCamera
+    .open()
+    .then((label) => setPaperStatus(`Paper camera: ${label}`))
+    .catch((err) => setPaperStatus(`Paper camera: off (${err?.message ?? err})`));
+}
+
 function paragraphTexts() {
   return paragraphs.map((p) => paragraphTextOf(p));
 }
@@ -1729,6 +1770,18 @@ async function dispatchLiveToolCall(call) {
       idx0 >= 0 ? `highlightBullet → ${idx0 + 1}` : "highlightBullet → cleared",
     );
     return { id: call.id, name: call.name, response: { ok: true } };
+  }
+
+  if (call.name === PAPER_TOOL_NAME) {
+    // Photo goes up as a realtime video frame first so it is in context
+    // by the time the model reads the tool response.
+    const snap = paperCamera.snap();
+    if (snap) wsSend({ type: "paper_frame", data: snap.base64, mimeType: "image/jpeg" });
+    pushTranscriptLine(
+      "tool",
+      snap ? `lookAtPaper → ${snap.width}×${snap.height}` : "lookAtPaper → no camera",
+    );
+    return geminiPaperToolResponse(call, snap);
   }
 
   if (call.name === "searchSources") {
@@ -1891,6 +1944,7 @@ async function enterLiveMode() {
   // Resume audioCtx synchronously off the user gesture (this function is
   // invoked from the button click handler).
   await getAudioCtx().resume();
+  openPaperCamera();
 
   // Open the live-mode WS. handleServerMessage routes by isLiveModeActive.
   ws = new WebSocket(liveWsUrl("live"));
@@ -1928,8 +1982,9 @@ async function exitLiveMode() {
   logEvent("live mode: exiting");
   setLiveStatus("Stopping…");
 
-  // Close mic, cut any in-flight audio.
+  // Close mic and paper camera, cut any in-flight audio.
   closeMic();
+  paperCamera.close();
   stopLivePlayback();
 
   // Close the live WS. The onclose handler logs but doesn't re-enter.

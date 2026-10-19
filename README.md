@@ -114,7 +114,9 @@ same system instruction and tools, upsamples mic audio from 16 kHz to
 24 kHz, and translates OpenAI events (audio, transcripts, barge-in, tool
 calls) back to Gemini-shaped messages, so the frontend code path is
 identical for both. The half-duplex reader stays on Gemini, since it
-depends on Gemini's manual activity signals. Optional overrides:
+depends on Gemini's manual activity signals. On OpenAI, a `lookAtPaper`
+photo is added to the conversation as an `input_image` right after the
+tool's output. Optional overrides:
 `OPENAI_REALTIME_MODEL`, `OPENAI_REALTIME_VOICE`.
 
 ### Saving lessons

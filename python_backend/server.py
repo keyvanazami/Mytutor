@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+from google.genai import types
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -272,6 +273,8 @@ async def api_lesson(request: Request) -> JSONResponse:
             "model": result["model"],
             "level": result["level"],
             "quiz": result.get("quiz") or None,
+            "critique": result.get("critique"),
+            "runId": (result.get("run_log") or {}).get("run_id"),
         }
     )
 
@@ -627,6 +630,18 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             await session.send_realtime_input(
                                 audio={"data": audio_bytes, "mime_type": "audio/pcm;rate=16000"}
                             )
+                        elif msg_type == "paper_frame":
+                            # lookAtPaper photo from the overhead camera. Sent
+                            # as a realtime video frame just before the
+                            # matching tool_response.
+                            data_b64 = parsed.get("data", "")
+                            if data_b64:
+                                await session.send_realtime_input(
+                                    video=types.Blob(
+                                        data=base64.b64decode(data_b64),
+                                        mime_type=parsed.get("mimeType") or "image/jpeg",
+                                    )
+                                )
                         elif msg_type == "tool_response":
                             # Live mode only. Browser executed a function call
                             # and is returning the result so the model can

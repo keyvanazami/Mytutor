@@ -187,6 +187,9 @@ class OpenAIRealtimeSession:
         self._pending_calls: set[str] = set()
         self._want_response = False
         self._lock = asyncio.Lock()
+        # lookAtPaper photo (data URL) waiting for its tool_response. The
+        # browser sends paper_frame first, then the function output.
+        self._pending_image: str | None = None
 
     async def _send(self, event: dict) -> None:
         await self._ws.send(json.dumps(event))
@@ -225,8 +228,17 @@ class OpenAIRealtimeSession:
         text: str | None = None,
         activity_start: Any = None,
         activity_end: Any = None,
+        video: Any = None,
     ) -> None:
-        if audio is not None:
+        if video is not None:
+            data = video.get("data") if isinstance(video, dict) else getattr(video, "data", None)
+            mime = (
+                video.get("mime_type") if isinstance(video, dict) else getattr(video, "mime_type", None)
+            ) or "image/jpeg"
+            if data:
+                b64 = base64.b64encode(data).decode("ascii")
+                self._pending_image = f"data:{mime};base64,{b64}"
+        elif audio is not None:
             pcm = resample_pcm16(audio.get("data") or b"")
             if pcm:
                 await self._send(
@@ -255,6 +267,20 @@ class OpenAIRealtimeSession:
                 }
             )
             self._pending_calls.discard(call_id)
+        if self._pending_image:
+            # Same order as openaiPaperResponseEvents() in paper-capture.js:
+            # function output, then the photo as a user image, then respond.
+            await self._send(
+                {
+                    "type": "conversation.item.create",
+                    "item": {
+                        "type": "message",
+                        "role": "user",
+                        "content": [{"type": "input_image", "image_url": self._pending_image}],
+                    },
+                }
+            )
+            self._pending_image = None
         await self._request_response()
 
     # --- Receive ---
