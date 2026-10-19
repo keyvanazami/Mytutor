@@ -46,6 +46,7 @@ from .research import (
 )
 from .retry import retry_async
 from .run_log import RunLog, current_run_log
+from .tutor_mode import build_tutor_system_instruction, build_tutor_tool_declarations
 from .visual_generator import DEFAULT_VISUAL_MODEL
 from .visual_router import route_visual
 
@@ -429,6 +430,31 @@ class LessonAgent:
             context_window_compression=live_context_compression(),
             tools=build_live_tool_declarations(),
             system_instruction=types.Content(parts=[types.Part(text=instruction)]),
+        )
+        async with self.client.aio.live.connect(
+            model=self.live_model, config=config
+        ) as session:
+            yield session
+
+    @asynccontextmanager
+    async def tutor_session(self) -> AsyncIterator[Any]:
+        """Gemini Live session for the blackboard homework tutor.
+
+        Same live config as ``live_session_full`` but with no lesson: the
+        tutor's tools are lookAtPaper + the blackboard (see tutor_mode).
+        """
+        config = types.LiveConnectConfig(
+            response_modalities=["AUDIO"],
+            realtime_input_config=types.RealtimeInputConfig(
+                automatic_activity_detection=types.AutomaticActivityDetection(),
+            ),
+            output_audio_transcription=types.AudioTranscriptionConfig(),
+            input_audio_transcription=types.AudioTranscriptionConfig(),
+            context_window_compression=live_context_compression(),
+            tools=build_tutor_tool_declarations(),
+            system_instruction=types.Content(
+                parts=[types.Part(text=build_tutor_system_instruction())]
+            ),
         )
         async with self.client.aio.live.connect(
             model=self.live_model, config=config

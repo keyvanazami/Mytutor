@@ -8,6 +8,15 @@ or the user can ask a follow-up. There's also a fully conversational
 **live mode** where the mic stays open and the model can navigate the
 slides via function tools.
 
+**Blackboard tutor (the default page, `/`).** One Start button opens a
+live voice session (`/ws?mode=tutor`, Gemini Live or OpenAI Realtime).
+The student works on paper; the tutor talks, calls `lookAtPaper` to see
+the overhead camera, and puts text, LaTeX or (animated) SVG on a full-
+screen blackboard with `showOnBoard` / `clearBoard`. A buzzing brain
+shows while it is thinking. **Debug** (or `?debug=1`) opens a side panel
+with the voice model picker, camera status and last photo, transcript
+and event log. The lesson reader below is still at `/classic.html`.
+
 The backend is **Python (FastAPI + google-genai)**. An earlier JS
 backend has been archived under [`legacy/`](./legacy/) for reference —
 new development happens in [`python_backend/`](./python_backend/).
@@ -251,7 +260,11 @@ live-test/
     <id>/visuals/paragraph-<N>.js
 
   frontend/                Single-page app
-    index.html             Topic + level + sources controls; chalkboard card; quiz panel
+    index.html             Blackboard tutor: Start button, board, debug side panel
+    board.js               Tutor session: audio, mic, paper camera, board tools
+    board-render.js        showOnBoard rendering (text / KaTeX / sandboxed SVG)
+    thinking.js            When the buzzing brain shows (tutor:thinking event)
+    classic.html           Old lesson UI: topic + level + sources; chalkboard card; quiz
     app.js                 SM wiring + Web Audio + mic + WS + live mode + quiz
     state-machine.js       Pure ES module, no DOM
     live-mode.js           Pure helpers for the live-mode tool dispatcher

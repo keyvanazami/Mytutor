@@ -43,6 +43,7 @@ from .live_tools import (
     build_live_tool_declarations,
 )
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
+from .tutor_mode import build_tutor_system_instruction, build_tutor_tool_declarations
 from .research import SOURCE_IDS, SOURCE_LABELS, normalize_source_ids
 from .visual_generator import DEFAULT_VISUAL_MODEL
 
@@ -393,12 +394,15 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         mode = "live"
     elif qp == "debate":
         mode = "debate"
+    elif qp == "tutor":
+        # Blackboard homework tutor: no lesson, live_init optional.
+        mode = "tutor"
 
     # ``?provider=openai`` runs live/debate on OpenAI Realtime instead of
     # Gemini Live. The half-duplex reader needs Gemini's manual VAD, so it
     # always stays on Gemini.
     provider = "gemini"
-    if mode in ("live", "debate") and client_ws.query_params.get("provider") == "openai":
+    if mode in ("live", "debate", "tutor") and client_ws.query_params.get("provider") == "openai":
         provider = "openai"
 
     missing_key = None
@@ -471,6 +475,14 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         }
 
     def open_session_ctx():
+        if mode == "tutor":
+            if provider == "openai":
+                return openai_realtime_session(
+                    api_key=OPENAI_API_KEY,
+                    instructions=build_tutor_system_instruction(),
+                    tools=build_tutor_tool_declarations(),
+                )
+            return agent.tutor_session()
         if provider == "openai" and init_payload is not None:
             lesson = init_payload["lesson"]
             if mode == "live":
@@ -529,6 +541,11 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     "nextSlide tool to advance to the first content slide and begin "
                     "teaching it. Do not wait for them to speak. Do not narrate "
                     "the title slide itself.)"
+                )
+            elif mode == "tutor":
+                kickoff_text = (
+                    "(The student just sat down. Greet them in one short sentence "
+                    "and ask what they are working on.)"
                 )
             elif mode == "debate":
                 kickoff_text = (

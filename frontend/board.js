@@ -1,0 +1,405 @@
+// frontend/board.js
+//
+// Blackboard homework tutor (index.html). One button starts a live voice
+// session (/ws?mode=tutor on Gemini Live or OpenAI Realtime); the tutor
+// talks, looks at the student's paper through the overhead camera
+// (lookAtPaper) and draws on the blackboard (showOnBoard / clearBoard).
+// Everything else (transcript, event log, camera, voice model) lives in
+// the debug panel. The old lesson UI is still at /classic.html.
+
+import { createSilenceGate } from "/silence-gate.js";
+import { createThinkingTracker } from "/thinking.js";
+import { PAPER_TOOL_NAME, PaperCamera, geminiPaperToolResponse } from "/paper-capture.js";
+import { extractToolCalls } from "/live-mode.js";
+import { normalizeBoardArgs, renderBoard } from "/board-render.js";
+
+const $ = (id) => document.getElementById(id);
+const startBtn = $("start-btn");
+const debugBtn = $("debug-btn");
+const debugPanel = $("debug-panel");
+const statusDot = $("status-dot");
+const statusText = $("status-text");
+const providerSelect = $("provider-select");
+const paperStatus = $("paper-status");
+const paperPreview = $("paper-preview");
+const transcriptEl = $("transcript");
+const eventLogEl = $("event-log");
+const thinkingBrain = $("thinking-brain");
+const thinkingText = $("thinking-text");
+let boardContent = $("board-content");
+
+const params = new URLSearchParams(location.search);
+
+// ---------- Debug panel ----------
+
+function setDebug(on) {
+  debugPanel.hidden = !on;
+  debugBtn.setAttribute("aria-pressed", String(on));
+  try {
+    localStorage.setItem("mytutor.debug", on ? "1" : "0");
+  } catch {}
+}
+
+let debugInitial = params.get("debug") === "1";
+try {
+  debugInitial ||= localStorage.getItem("mytutor.debug") === "1";
+} catch {}
+setDebug(debugInitial);
+debugBtn.addEventListener("click", () => setDebug(debugPanel.hidden));
+
+function logEvent(msg) {
+  const li = document.createElement("li");
+  li.textContent = `${new Date().toLocaleTimeString()} ${msg}`;
+  eventLogEl.prepend(li);
+  while (eventLogEl.children.length > 200) eventLogEl.lastChild.remove();
+}
+
+// Streaming transcripts arrive a few words at a time; grow the current
+// line until the speaker changes.
+function pushTranscript(who, text) {
+  if (!text) return;
+  const last = transcriptEl.lastElementChild;
+  if (who !== "tool" && last && last.dataset.who === who) {
+    last.textContent += text;
+  } else {
+    const li = document.createElement("li");
+    li.dataset.who = who;
+    li.textContent = text;
+    transcriptEl.appendChild(li);
+  }
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+}
+
+function setStatus(text, kind = "") {
+  statusText.textContent = text;
+  statusDot.title = text;
+  statusDot.classList.toggle("is-live", kind === "live");
+  statusDot.classList.toggle("is-error", kind === "error");
+}
+
+// ---------- Voice model ----------
+
+const PROVIDER_LABELS = { gemini: "Gemini Live", openai: "OpenAI Realtime" };
+let provider = params.get("provider") || "gemini";
+try {
+  provider = localStorage.getItem("mytutor.provider") || provider;
+} catch {}
+if (!PROVIDER_LABELS[provider]) provider = "gemini";
+providerSelect.value = provider;
+providerSelect.addEventListener("change", () => {
+  provider = providerSelect.value;
+  try {
+    localStorage.setItem("mytutor.provider", provider);
+  } catch {}
+});
+fetch("/healthz")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((h) => {
+    if (!h) return;
+    const missing = { gemini: !h.hasKey, openai: !h.hasOpenAIKey };
+    for (const opt of providerSelect.options) {
+      if (missing[opt.value]) opt.textContent = `${PROVIDER_LABELS[opt.value]} (no API key)`;
+    }
+  })
+  .catch(() => {});
+
+// ---------- Thinking brain ----------
+
+const THINKING_LABELS = { tool: "Working on it" };
+const thinking = createThinkingTracker({
+  onChange: (on, reason) => {
+    thinkingBrain.hidden = !on;
+    if (on) thinkingText.textContent = THINKING_LABELS[reason] ?? "Thinking";
+    document.dispatchEvent(
+      new CustomEvent("tutor:thinking", { detail: { thinking: on, reason } }),
+    );
+  },
+});
+
+// ---------- Blackboard ----------
+
+function showBoard(board) {
+  boardContent = renderBoard(boardContent, board, { katex: window.katex });
+}
+
+function idleBoard(text) {
+  showBoard({ kind: "text", content: text });
+  boardContent.firstElementChild?.classList.add("board-idle");
+}
+
+// ---------- Audio out (24 kHz PCM16 from both providers) ----------
+
+let audioCtx = null;
+let playbackAnalyser = null;
+let activeSources = [];
+let nextStartTime = 0;
+
+function getAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+    playbackAnalyser = audioCtx.createAnalyser();
+    playbackAnalyser.fftSize = 512;
+    playbackAnalyser.connect(audioCtx.destination);
+  }
+  return audioCtx;
+}
+
+function base64ToUint8(b64) {
+  const bin = atob(b64);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+
+function uint8ToBase64(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+  return btoa(s);
+}
+
+function playPcm(b64) {
+  const ctx = getAudioCtx();
+  const u8 = base64ToUint8(b64);
+  const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const f32 = new Float32Array(u8.byteLength / 2);
+  for (let i = 0; i < f32.length; i++) f32[i] = view.getInt16(i * 2, true) / 32768;
+  const buf = ctx.createBuffer(1, f32.length, 24000);
+  buf.copyToChannel(f32, 0);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(playbackAnalyser);
+  const startAt = Math.max(ctx.currentTime, nextStartTime);
+  src.start(startAt);
+  nextStartTime = startAt + buf.duration;
+  activeSources.push(src);
+  thinking.audioStarted();
+  src.onended = () => {
+    activeSources = activeSources.filter((s) => s !== src);
+    if (activeSources.length === 0) thinking.audioDrained();
+  };
+}
+
+function stopPlayback() {
+  for (const s of activeSources) {
+    try {
+      s.onended = null;
+      s.stop();
+    } catch {}
+  }
+  activeSources = [];
+  nextStartTime = 0;
+  thinking.audioDrained();
+}
+
+// ---------- Mic in (16 kHz PCM16, silence-gated) ----------
+
+let micStream = null;
+let micNode = null;
+let micSource = null;
+const gate = createSilenceGate();
+
+function playbackRms() {
+  const buf = new Uint8Array(playbackAnalyser.fftSize);
+  playbackAnalyser.getByteTimeDomainData(buf);
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) {
+    const x = (buf[i] - 128) / 128;
+    sum += x * x;
+  }
+  return Math.sqrt(sum / buf.length);
+}
+
+async function openMic() {
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+  });
+  const ctx = getAudioCtx();
+  micSource = ctx.createMediaStreamSource(micStream);
+  // ScriptProcessor: no separate worklet file to ship, fine at this rate.
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  micNode = proc;
+  gate.reset();
+  proc.onaudioprocess = (ev) => {
+    const input = ev.inputBuffer.getChannelData(0);
+    const ratio = ctx.sampleRate / 16000;
+    const outLen = Math.floor(input.length / ratio);
+    const i16 = new Int16Array(outLen);
+    let energy = 0;
+    for (let i = 0; i < outLen; i++) {
+      const s = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)]));
+      i16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      energy += s * s;
+    }
+    const rms = Math.sqrt(energy / outLen);
+    // Echo gate: drop frames that are mostly the tutor's own voice.
+    const pb = playbackRms();
+    if (pb > 0.005 && rms < pb * 1.5) return;
+    const { send, streamEnd } = gate.push(new Uint8Array(i16.buffer), rms, performance.now());
+    for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
+    if (streamEnd) {
+      wsSend({ type: "audio_stream_end" });
+      thinking.expectReply();
+    }
+  };
+  micSource.connect(proc);
+  proc.connect(ctx.destination); // ScriptProcessor needs a sink to fire
+  logEvent("mic open");
+}
+
+function closeMic() {
+  try {
+    micSource?.disconnect();
+    micNode?.disconnect();
+  } catch {}
+  micStream?.getTracks().forEach((t) => t.stop());
+  micStream = micNode = micSource = null;
+}
+
+// ---------- Paper camera ----------
+
+const paperCamera = new PaperCamera({
+  labelMatch: params.get("paperCam") || undefined,
+  crop: parseCrop(params.get("paperCrop")),
+  preview: paperPreview,
+});
+
+function parseCrop(raw) {
+  const n = String(raw || "").split(",").map(Number);
+  if (n.length !== 4 || n.some((v) => !Number.isFinite(v))) return null;
+  return { x: n[0], y: n[1], w: n[2], h: n[3] };
+}
+
+function openPaperCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    paperStatus.textContent = "not supported in this browser";
+    return;
+  }
+  paperStatus.textContent = "connecting…";
+  paperCamera
+    .open()
+    .then((label) => (paperStatus.textContent = label))
+    .catch((err) => (paperStatus.textContent = `off (${err?.message ?? err})`));
+}
+
+// ---------- Tools ----------
+
+function dispatchTool(call) {
+  if (call.name === PAPER_TOOL_NAME) {
+    const snap = paperCamera.snap();
+    if (snap) wsSend({ type: "paper_frame", data: snap.base64, mimeType: "image/jpeg" });
+    pushTranscript("tool", snap ? `lookAtPaper → ${snap.width}×${snap.height}` : "lookAtPaper → no camera");
+    return geminiPaperToolResponse(call, snap);
+  }
+  if (call.name === "showOnBoard") {
+    const board = normalizeBoardArgs(call.args);
+    if (!board.ok) {
+      pushTranscript("tool", `showOnBoard → ${board.error}`);
+      return { id: call.id, name: call.name, response: { ok: false, error: board.error } };
+    }
+    showBoard(board);
+    pushTranscript("tool", `showOnBoard(${board.kind})`);
+    return { id: call.id, name: call.name, response: { ok: true } };
+  }
+  if (call.name === "clearBoard") {
+    showBoard(null);
+    pushTranscript("tool", "clearBoard");
+    return { id: call.id, name: call.name, response: { ok: true } };
+  }
+  pushTranscript("tool", `unknown tool ${call.name}`);
+  return { id: call.id, name: call.name, response: { ok: false, error: `unknown tool: ${call.name}` } };
+}
+
+// ---------- Session ----------
+
+let ws = null;
+let live = false;
+
+function wsSend(obj) {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+}
+
+function handleServerMessage(msg) {
+  switch (msg.type) {
+    case "live_open":
+      setStatus(`Live on ${PROVIDER_LABELS[msg.provider] ?? msg.provider}`, "live");
+      logEvent(`session open (${msg.provider})`);
+      openMic().catch((err) => {
+        setStatus(`Mic error: ${err?.message ?? err}`, "error");
+        idleBoard("I can't hear you. Allow the microphone and tap Start again.");
+      });
+      break;
+    case "live_close":
+      logEvent(`session closed (${msg.reason ?? "?"})`);
+      if (live) stopSession("Disconnected. Tap Start to talk again.");
+      break;
+    case "error":
+      logEvent(`error: ${msg.message}`);
+      setStatus(`Error: ${msg.message}`, "error");
+      break;
+    case "gemini": {
+      const sc = msg.payload?.serverContent;
+      if (sc?.interrupted) stopPlayback();
+      if (sc?.interrupted || sc?.turnComplete) thinking.turnEnded();
+      for (const p of sc?.modelTurn?.parts || []) {
+        if (p.inlineData?.data) playPcm(p.inlineData.data);
+      }
+      if (typeof sc?.outputTranscription?.text === "string") pushTranscript("tutor", sc.outputTranscription.text);
+      if (typeof sc?.inputTranscription?.text === "string") pushTranscript("user", sc.inputTranscription.text);
+      for (const call of extractToolCalls(msg.payload)) {
+        thinking.toolStarted();
+        try {
+          wsSend({ type: "tool_response", ...dispatchTool(call) });
+        } finally {
+          thinking.toolFinished();
+        }
+      }
+      break;
+    }
+  }
+}
+
+async function startSession() {
+  if (live) return;
+  live = true;
+  startBtn.textContent = "Stop";
+  startBtn.classList.add("is-live");
+  setStatus(`Connecting to ${PROVIDER_LABELS[provider]}…`);
+  idleBoard("Connecting…");
+  // Resume audio inside the click handler (autoplay policy).
+  await getAudioCtx().resume();
+  openPaperCamera();
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}`);
+  ws.onopen = () => {
+    logEvent("ws open");
+    showBoard(null);
+  };
+  ws.onmessage = (ev) => handleServerMessage(JSON.parse(ev.data));
+  ws.onerror = () => logEvent("ws error");
+  ws.onclose = () => {
+    logEvent("ws closed");
+    if (live) stopSession("Disconnected. Tap Start to talk again.");
+  };
+}
+
+function stopSession(boardText = "Tap Start and say hi.") {
+  live = false;
+  startBtn.textContent = "Start";
+  startBtn.classList.remove("is-live");
+  closeMic();
+  stopPlayback();
+  thinking.reset();
+  paperCamera.close();
+  paperStatus.textContent = "off";
+  if (ws) {
+    ws.onclose = ws.onmessage = ws.onerror = null;
+    try {
+      ws.close();
+    } catch {}
+    ws = null;
+  }
+  if (!statusText.textContent.startsWith("Error")) setStatus("Not connected");
+  idleBoard(boardText);
+}
+
+startBtn.addEventListener("click", () => (live ? stopSession() : startSession()));

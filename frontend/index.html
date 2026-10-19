@@ -3,151 +3,78 @@
 
 <head>
   <meta charset="utf-8" />
-  <title>Personal AI Tutor</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <!-- Handwriting font for the chalkboard paragraph card. -->
+  <title>MyTutor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <link rel="stylesheet" href="/board.css" />
+  <link rel="stylesheet" href="/thinking.css" />
 </head>
 
 <body>
-  <main>
-    <header>
-      <h1>Personal AI Tutor</h1>
-      <div class="state-row">
-        <span class="state-label">State:</span>
-        <span id="state-indicator" class="state-pill state-idle">IDLE</span>
-        <span id="paragraph-counter" class="counter">slide 0 / 0</span>
-      </div>
+  <div id="app" class="app">
+    <header class="topbar">
+      <span class="brand">MyTutor</span>
+      <span id="status-dot" class="status-dot" title="Not connected"></span>
+      <span class="spacer"></span>
+      <button id="start-btn" class="start-btn">Start</button>
+      <button id="debug-btn" class="debug-btn" aria-pressed="false" title="Show debug panel">Debug</button>
     </header>
 
-    <section id="research-panel">
-      <h2 class="panel-title">Research a topic</h2>
-      <div class="research-row">
-        <input type="text" id="topic-input" maxlength="200"
-          placeholder="e.g. 'photosynthesis', 'attention is all you need', 'tardigrades'" autocomplete="off" />
-        <button id="build-lesson-btn">Build lesson</button>
-        <button id="save-lesson-btn" disabled>Save</button>
-      </div>
-      <fieldset id="level-fieldset" class="level-row">
-        <legend>Level</legend>
-        <label><input type="radio" name="level" value="beginner" /> Beginner</label>
-        <label><input type="radio" name="level" value="enthusiast" checked /> Enthusiast</label>
-        <label><input type="radio" name="level" value="advanced" /> Advanced</label>
-      </fieldset>
-      <fieldset id="sources-fieldset" class="level-row">
-        <legend>Sources</legend>
-        <label><input type="checkbox" name="source" value="wikipedia" checked /> Wikipedia</label>
-        <label><input type="checkbox" name="source" value="arxiv" /> arXiv</label>
-        <label><input type="checkbox" name="source" value="openalex" /> OpenAlex</label>
-      </fieldset>
-      <div id="build-status" hidden></div>
-      <details id="lesson-sources" hidden>
-        <summary>Sources used</summary>
-        <ul id="lesson-sources-list"></ul>
-      </details>
-      <details id="saved-lessons-panel">
-        <summary>Saved lessons</summary>
-        <ul id="saved-lessons-list"><li class="saved-empty">Loading&hellip;</li></ul>
-      </details>
-    </section>
-
-    <section id="paragraph-layout">
-      <div id="paragraph-visual" role="img" aria-label="Interactive diagram for the current paragraph" hidden></div>
-      <section id="paragraph-card">
-        <p id="paragraph-text">Loading slides&hellip;</p>
+    <main class="stage">
+      <section id="board" class="board" aria-live="polite">
+        <div id="board-content" class="board-content">
+          <p class="board-text board-idle">Tap Start and say hi.</p>
+        </div>
+        <div id="thinking-brain" class="thinking-brain" role="status" aria-live="polite" hidden>
+          <svg class="brain-svg" viewBox="0 0 120 100" aria-hidden="true">
+            <g class="brain-sparks">
+              <path class="spark s1" d="M14 22 l8 6 -6 2 8 7" />
+              <path class="spark s2" d="M106 20 l-8 7 6 2 -8 6" />
+              <path class="spark s3" d="M8 62 l9 -2 -4 5 9 -1" />
+              <path class="spark s4" d="M112 64 l-9 -3 4 5 -9 0" />
+              <path class="spark s5" d="M60 4 l-3 8 5 -1 -3 8" />
+            </g>
+            <g class="brain-body">
+              <path class="lobe" d="M58 22 C50 12 34 14 31 25 C21 25 15 35 19 44 C11 50 13 64 23 67 C24 78 36 84 45 79 C50 86 58 84 58 78 Z" />
+              <path class="lobe" d="M62 22 C70 12 86 14 89 25 C99 25 105 35 101 44 C109 50 107 64 97 67 C96 78 84 84 75 79 C70 86 62 84 62 78 Z" />
+              <path class="fold" d="M31 25 C36 30 42 30 45 26 M19 44 C27 42 32 47 30 54 M23 67 C30 63 37 66 38 72 M42 38 C48 40 50 48 46 54 M45 79 C44 72 48 66 54 66" />
+              <path class="fold" d="M89 25 C84 30 78 30 75 26 M101 44 C93 42 88 47 90 54 M97 67 C90 63 83 66 82 72 M78 38 C72 40 70 48 74 54 M75 79 C76 72 72 66 66 66" />
+            </g>
+          </svg>
+          <span class="thinking-label"><span id="thinking-text">Thinking</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></span>
+        </div>
       </section>
-    </section>
 
-    <section class="controls">
-      <button id="prev-btn" disabled title="Replay the previous paragraph">&larr; Prev</button>
-      <button id="next-btn" disabled>Next &rarr;</button>
-      <button id="pause-btn" disabled>Pause</button>
-      <button id="raise-hand-btn" disabled>Raise hand</button>
-      <button id="done-speaking-btn" disabled>Done speaking</button>
-      <button id="go-live-btn" disabled title="Open a fully interactive conversation with the model">Go live</button>
-      <button id="debate-btn" disabled title="Debate the topic with the tutor through interactive questions">Debate mode</button>
-      <label class="provider-picker" title="Which realtime model runs Go live and Debate mode">
-        Voice model
-        <select id="live-provider">
-          <option value="gemini">Gemini Live</option>
-          <option value="openai">OpenAI Realtime</option>
-        </select>
-      </label>
-    </section>
-
-    <section id="live-panel" hidden>
-      <div class="live-row">
-        <span class="live-pill">LIVE</span>
-        <span id="live-status">Connecting&hellip;</span>
-        <button id="stop-live-btn">Stop live</button>
-      </div>
-      <p class="live-hint">Mic is open. Say "next", "back", "go to slide 3", or ask anything &mdash; the model can also research new questions using your selected sources, and offer a quiz at the end. Say "look at my paper" and it will take a photo with the overhead camera.</p>
-      <div class="paper-row">
-        <img id="paper-preview" alt="Last photo of your paper the tutor looked at" />
-        <span id="paper-status">Paper camera: off</span>
-      </div>
-      <ol id="live-transcript" aria-live="polite"></ol>
-    </section>
-
-    <section id="debate-panel" hidden>
-      <div class="live-row">
-        <span class="live-pill debate-pill">DEBATE</span>
-        <span id="debate-status">Connecting&hellip;</span>
-        <button id="stop-debate-btn">Stop debate</button>
-      </div>
-      <p id="debate-question" class="debate-question"></p>
-      <div id="debate-widget" class="debate-widget"></div>
-      <ol id="debate-transcript" class="live-transcript" aria-live="polite"></ol>
-    </section>
-
-    <section id="quiz-panel" hidden>
-      <div class="quiz-header">
-        <h2>Quiz</h2>
-        <span id="quiz-progress" class="quiz-progress">0 / 0</span>
-      </div>
-      <p id="quiz-question" class="quiz-question"></p>
-      <div id="quiz-choices" class="quiz-choices"></div>
-      <p id="quiz-feedback" class="quiz-feedback" hidden></p>
-      <div class="quiz-actions">
-        <button id="quiz-next-btn" disabled>Next question</button>
-        <button id="quiz-close-btn">Close</button>
-      </div>
-    </section>
-
-    <section id="quiz-launcher" class="quiz-launcher" hidden>
-      <p>You've reached the last slide. Want to test what you've learned?</p>
-      <button id="quiz-start-btn">Take the quiz</button>
-    </section>
-
-    <section class="log-section">
-      <details>
-        <summary>Event log</summary>
-        <ol id="event-log"></ol>
-      </details>
-    </section>
-  </main>
-  <div id="thinking-brain" class="thinking-brain" role="status" aria-live="polite" hidden>
-    <svg class="brain-svg" viewBox="0 0 120 100" aria-hidden="true">
-      <g class="brain-sparks">
-        <path class="spark s1" d="M14 22 l8 6 -6 2 8 7" />
-        <path class="spark s2" d="M106 20 l-8 7 6 2 -8 6" />
-        <path class="spark s3" d="M8 62 l9 -2 -4 5 9 -1" />
-        <path class="spark s4" d="M112 64 l-9 -3 4 5 -9 0" />
-        <path class="spark s5" d="M60 4 l-3 8 5 -1 -3 8" />
-      </g>
-      <g class="brain-body">
-        <path class="lobe" d="M58 22 C50 12 34 14 31 25 C21 25 15 35 19 44 C11 50 13 64 23 67 C24 78 36 84 45 79 C50 86 58 84 58 78 Z" />
-        <path class="lobe" d="M62 22 C70 12 86 14 89 25 C99 25 105 35 101 44 C109 50 107 64 97 67 C96 78 84 84 75 79 C70 86 62 84 62 78 Z" />
-        <path class="fold" d="M31 25 C36 30 42 30 45 26 M19 44 C27 42 32 47 30 54 M23 67 C30 63 37 66 38 72 M42 38 C48 40 50 48 46 54 M45 79 C44 72 48 66 54 66" />
-        <path class="fold" d="M89 25 C84 30 78 30 75 26 M101 44 C93 42 88 47 90 54 M97 67 C90 63 83 66 82 72 M78 38 C72 40 70 48 74 54 M75 79 C76 72 72 66 66 66" />
-      </g>
-    </svg>
-    <span class="thinking-label"><span id="thinking-text">Thinking</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></span>
+      <aside id="debug-panel" class="debug-panel" hidden>
+        <div class="debug-section">
+          <label class="debug-row">Voice model
+            <select id="provider-select">
+              <option value="gemini">Gemini Live</option>
+              <option value="openai">OpenAI Realtime</option>
+            </select>
+          </label>
+          <div class="debug-row">Status: <span id="status-text">Not connected</span></div>
+          <div class="debug-row">Paper camera: <span id="paper-status">off</span></div>
+          <img id="paper-preview" class="paper-preview" alt="Last photo of the paper the tutor looked at" />
+        </div>
+        <div class="debug-section grow">
+          <h3>Transcript</h3>
+          <ol id="transcript" class="transcript"></ol>
+        </div>
+        <details class="debug-section">
+          <summary>Event log</summary>
+          <ol id="event-log" class="event-log"></ol>
+        </details>
+        <a class="debug-link" href="/classic.html">Old lesson UI</a>
+      </aside>
+    </main>
   </div>
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/board.js"></script>
 </body>
 
 </html>
