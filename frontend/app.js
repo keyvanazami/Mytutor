@@ -37,16 +37,15 @@ import {
 } from "/live-mode.js";
 import { DEBATE_WIDGETS } from "/debate-widgets.js";
 import { createSilenceGate } from "/silence-gate.js";
-import {
-  createLatencyMeter,
-  summarizeLatency,
-  formatLatencySummary,
-} from "/latency-meter.js";
+import { createLatencyPanel } from "/latency-panel.js";
 import {
   PAPER_TOOL_NAME,
   PaperCamera,
+  parseCorners,
+  formatCorners,
   geminiPaperToolResponse,
 } from "/paper-capture.js";
+import { createThinkingTracker } from "/thinking.js";
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -63,6 +62,25 @@ const paragraphVisual = $("paragraph-visual");
 const topicInput = $("topic-input");
 const buildLessonBtn = $("build-lesson-btn");
 const saveLessonBtn = $("save-lesson-btn");
+const thinkingBrain = $("thinking-brain");
+const thinkingText = $("thinking-text");
+const THINKING_LABELS = { building: "Building your lesson", tool: "Working on it" };
+
+// Buzzing brain while the tutor is working (student finished, tool or
+// photo round trip in flight, lesson building) and no audio is playing.
+// Also broadcast as a `tutor:thinking` event ({ thinking, reason }) so
+// other features can time the same moments.
+const thinking = createThinkingTracker({
+  onChange: (on, reason) => {
+    if (thinkingBrain) {
+      thinkingBrain.hidden = !on;
+      if (thinkingText && on) thinkingText.textContent = THINKING_LABELS[reason] ?? "Thinking";
+    }
+    document.dispatchEvent(
+      new CustomEvent("tutor:thinking", { detail: { thinking: on, reason } }),
+    );
+  },
+});
 const buildStatus = $("build-status");
 const lessonSources = $("lesson-sources");
 const lessonSourcesList = $("lesson-sources-list");
@@ -346,6 +364,7 @@ function resetPlayback() {
   activeSources = [];
   nextStartTime = 0;
   turnCompleteReceived = false;
+  thinking.audioDrained();
 }
 
 // Fire the appropriate state-machine completion event when (a) the server
@@ -403,6 +422,7 @@ function schedulePcmChunk(b64, generation, onLastChunkEnded) {
   src.start(startAt);
   nextStartTime = startAt + buf.duration;
   activeSources.push(src);
+  thinking.audioStarted();
 
   src.onended = () => {
     // Audio drain → MAYBE fire completion. We can't fire it here unconditionally
@@ -412,6 +432,7 @@ function schedulePcmChunk(b64, generation, onLastChunkEnded) {
     // kept only for backwards-compat with callers; real logic is centralized.
     const idx = activeSources.indexOf(src);
     if (idx !== -1) activeSources.splice(idx, 1);
+    if (activeSources.length === 0) thinking.audioDrained();
     maybeFireTurnDone(generation);
   };
 }
@@ -514,9 +535,12 @@ async function openMic() {
       // piles up in the session context over a long homework session.
       const now = performance.now();
       const { send, streamEnd } = micSilenceGate.push(u8, rms, now);
-      if (rms > 0.01 && send.length) latencyVoice(now);
+      if (rms > 0.01 && send.length) latency.voice(now);
       for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
-      if (streamEnd) wsSend({ type: "audio_stream_end" });
+      if (streamEnd) {
+        wsSend({ type: "audio_stream_end" });
+        thinking.expectReply();
+      }
     } else {
       wsSend({ type: "audio_chunk", data: uint8ToBase64(u8) });
     }
@@ -587,11 +611,13 @@ const sm = new StateMachine({
         prompt = `Read this slide aloud verbatim, with natural pacing: ${text}`;
       }
       wsSend({ type: "tts_request", text: prompt });
+      thinking.expectReply();
     },
     stopTTS: () => {
       // Hard-stop: cut all scheduled buffer sources immediately.
       resetPlayback();
       activeTurnGeneration = null;
+      thinking.turnEnded();
     },
     startMic: async () => {
       try {
@@ -604,7 +630,10 @@ const sm = new StateMachine({
       closeMic();
     },
     sendActivityStart: () => wsSend({ type: "activity_start" }),
-    sendActivityEnd: () => wsSend({ type: "activity_end" }),
+    sendActivityEnd: () => {
+      wsSend({ type: "activity_end" });
+      thinking.expectReply();
+    },
     startAnswerPlayback: ({ generation }) => {
       activeTurnGeneration = generation;
       // Reset completion latch for this new (answer) turn.
@@ -618,6 +647,7 @@ const sm = new StateMachine({
     stopAnswerPlayback: () => {
       resetPlayback();
       activeTurnGeneration = null;
+      thinking.turnEnded();
     },
   },
   onStateChange: ({ from, to, event }) => {
@@ -740,6 +770,7 @@ function handleServerMessage(msg) {
       // re-check completion (in case audio already drained while we were
       // waiting for this signal — common when chunks arrive in one burst).
       if (payload?.serverContent?.turnComplete) {
+        thinking.turnEnded();
         turnCompleteReceived = true;
         maybeFireTurnDone(activeTurnGeneration);
       }
@@ -1185,6 +1216,7 @@ function getSelectedSources() {
 async function buildLesson(topic, level, sourceIds) {
   if (isBuildingLesson) return;
   isBuildingLesson = true;
+  thinking.setBuilding(true);
   setBuildControlsDisabled(true);
   const sourcesLabel = sourceIds.length ? sourceIds.join(" + ") : "default sources";
   setBuildStatus(`Researching "${topic}" (${sourcesLabel}) at ${level} level…`);
@@ -1234,6 +1266,7 @@ async function buildLesson(topic, level, sourceIds) {
     logEvent(`lesson build failed: ${err?.message ?? err}`);
   } finally {
     isBuildingLesson = false;
+    thinking.setBuilding(false);
     setBuildControlsDisabled(false);
   }
 }
@@ -1617,89 +1650,8 @@ if (quizCloseBtn) {
 }
 
 // ---------- Latency stopwatch (Go live / Debate) ----------
-//
-// Times end of student speech -> first tutor audio, and lookAtPaper call ->
-// first audio after the photo, on the browser clock. Each sample goes to
-// the event log and is kept in localStorage (last 500) for the summary
-// and the download. On by default; the checkbox in the Event log panel
-// turns it off.
 
-const LATENCY_ENABLED_KEY = "mytutor.latencyMetrics";
-const LATENCY_SAMPLES_KEY = "mytutor.latencySamples";
-const latencyToggle = $("latency-toggle");
-const latencySummaryEl = $("latency-summary");
-const latencyDownloadBtn = $("latency-download");
-const latencyClearBtn = $("latency-clear");
-
-let latencyEnabled = true;
-let savedLatencySamples = [];
-try {
-  latencyEnabled = localStorage.getItem(LATENCY_ENABLED_KEY) !== "off";
-  savedLatencySamples = JSON.parse(localStorage.getItem(LATENCY_SAMPLES_KEY) || "[]");
-  if (!Array.isArray(savedLatencySamples)) savedLatencySamples = [];
-} catch { /* storage unavailable or corrupt — start empty */ }
-const latencyMeter = createLatencyMeter({ samples: savedLatencySamples });
-
-function renderLatencySummary() {
-  if (latencySummaryEl) {
-    latencySummaryEl.textContent = latencyEnabled
-      ? formatLatencySummary(summarizeLatency(latencyMeter.samples))
-      : "off";
-  }
-}
-
-function latencyVoice(t) {
-  if (latencyEnabled) latencyMeter.noteVoice(t);
-}
-
-function latencyPhotoRequest() {
-  if (latencyEnabled) latencyMeter.notePhotoRequest(performance.now());
-}
-
-function latencyTurnEnd() {
-  latencyMeter.noteTurnEnd();
-}
-
-function latencyModelAudio(mode) {
-  if (!latencyEnabled) return;
-  const got = latencyMeter.noteModelAudio(performance.now(), {
-    mode,
-    provider: liveProvider,
-    at: new Date().toISOString(),
-  });
-  if (!got.length) return;
-  for (const s of got) logEvent(`latency ${s.kind}: ${s.ms} ms (${s.provider} ${s.mode})`);
-  try { localStorage.setItem(LATENCY_SAMPLES_KEY, JSON.stringify(latencyMeter.samples)); } catch {}
-  renderLatencySummary();
-}
-
-if (latencyToggle) {
-  latencyToggle.checked = latencyEnabled;
-  latencyToggle.addEventListener("change", () => {
-    latencyEnabled = latencyToggle.checked;
-    latencyMeter.reset();
-    try { localStorage.setItem(LATENCY_ENABLED_KEY, latencyEnabled ? "on" : "off"); } catch {}
-    renderLatencySummary();
-  });
-}
-latencyDownloadBtn?.addEventListener("click", () => {
-  const body = JSON.stringify(
-    { summary: summarizeLatency(latencyMeter.samples), samples: latencyMeter.samples },
-    null,
-    2,
-  );
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
-  a.download = `mytutor-latency-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
-latencyClearBtn?.addEventListener("click", () => {
-  latencyMeter.clear();
-  try { localStorage.removeItem(LATENCY_SAMPLES_KEY); } catch {}
-  renderLatencySummary();
-});
-renderLatencySummary();
+const latency = createLatencyPanel({ logEvent, getProvider: () => liveProvider });
 
 // ---------- Live mode (full-interactive conversational tutoring) ----------
 //
@@ -1775,10 +1727,15 @@ fetch("/healthz")
 
 // Overhead camera for the lookAtPaper tool. `?paperCam=<label text>` in
 // the URL picks a specific camera; `?paperCrop=x,y,w,h` (fractions)
-// crops the desk out around the page.
+// crops the desk out around the page; `?paperFlip=1` mirrors it.
+// For the iPad mirror clip, `?paperCorners=...` flattens the slanted,
+// mirrored view, and `?paperCalibrate=1` lets you click the corners.
+const paperParams = new URLSearchParams(location.search);
 const paperCamera = new PaperCamera({
-  labelMatch: new URLSearchParams(location.search).get("paperCam") || undefined,
-  crop: parsePaperCrop(new URLSearchParams(location.search).get("paperCrop")),
+  labelMatch: paperParams.get("paperCam") || undefined,
+  crop: parsePaperCrop(paperParams.get("paperCrop")),
+  corners: parseCorners(paperParams.get("paperCorners")),
+  flip: paperParams.get("paperFlip") === "1",
   preview: paperPreview,
 });
 
@@ -1802,8 +1759,46 @@ function openPaperCamera() {
   setPaperStatus("Paper camera: connecting…");
   paperCamera
     .open()
-    .then((label) => setPaperStatus(`Paper camera: ${label}`))
+    .then((label) => {
+      setPaperStatus(`Paper camera: ${label}`);
+      if (paperParams.get("paperCalibrate") === "1") startPaperCalibration();
+    })
     .catch((err) => setPaperStatus(`Paper camera: off (${err?.message ?? err})`));
+}
+
+// Corner picking for the mirror clip: show the raw frame big, take four
+// clicks (the page's top-left, top-right, bottom-right, bottom-left as
+// the student reads it), then apply them and put them in the URL.
+const CORNER_NAMES = ["top-left", "top-right", "bottom-right", "bottom-left"];
+
+function startPaperCalibration() {
+  const raw = paperCamera.rawFrame();
+  if (!raw || !paperPreview) {
+    setPaperStatus("Paper camera: no frame yet to calibrate.");
+    return;
+  }
+  const picked = [];
+  paperPreview.src = raw;
+  paperPreview.classList.add("calibrating");
+  setPaperStatus(`Click the page's ${CORNER_NAMES[0]} corner.`);
+  const onClick = (e) => {
+    const r = paperPreview.getBoundingClientRect();
+    picked.push({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+    if (picked.length < 4) {
+      setPaperStatus(`Click the page's ${CORNER_NAMES[picked.length]} corner.`);
+      return;
+    }
+    paperPreview.removeEventListener("click", onClick);
+    paperPreview.classList.remove("calibrating");
+    paperCamera.corners = picked;
+    const url = new URL(location.href);
+    url.searchParams.set("paperCorners", formatCorners(picked));
+    url.searchParams.delete("paperCalibrate");
+    history.replaceState(null, "", url);
+    paperCamera.snap();
+    setPaperStatus("Paper camera: corners saved in the page URL. Bookmark it.");
+  };
+  paperPreview.addEventListener("click", onClick);
 }
 
 function paragraphTexts() {
@@ -1876,7 +1871,7 @@ async function dispatchLiveToolCall(call) {
   }
 
   if (call.name === PAPER_TOOL_NAME) {
-    latencyPhotoRequest();
+    latency.photo();
     // Photo goes up as a realtime video frame first so it is in context
     // by the time the model reads the tool response.
     const snap = paperCamera.snap();
@@ -1957,7 +1952,7 @@ function handleLiveServerMessage(msg) {
       // Bump generation + tag it so subsequent audio chunks are accepted.
       liveAudioGeneration += 1;
       activeTurnGeneration = liveAudioGeneration;
-      latencyMeter.reset();
+      latency.reset();
       // Drain any queued wsSends from before the session opened.
       wsReady = true;
       while (wsQueue.length) ws.send(JSON.stringify(wsQueue.shift()));
@@ -1982,7 +1977,10 @@ function handleLiveServerMessage(msg) {
       // bleed over the user's voice.
       if (payload?.serverContent?.interrupted) {
         stopLivePlayback();
-        latencyTurnEnd();
+        latency.turnEnd();
+      }
+      if (payload?.serverContent?.interrupted || payload?.serverContent?.turnComplete) {
+        thinking.turnEnded();
       }
       // Audio chunks → schedule for playback.
       const parts = payload?.serverContent?.modelTurn?.parts || [];
@@ -1991,11 +1989,11 @@ function handleLiveServerMessage(msg) {
           // In live mode the generation bookkeeping isn't used for state-
           // machine transitions — it's just used by stopLivePlayback to
           // invalidate any half-played chunks on user interruption.
-          latencyModelAudio("live");
+          latency.modelAudio("live");
           schedulePcmChunk(p.inlineData.data, liveAudioGeneration, () => {});
         }
       }
-      if (payload?.serverContent?.turnComplete) latencyTurnEnd();
+      if (payload?.serverContent?.turnComplete) latency.turnEnd();
       // Output transcript (what the model is saying).
       const modelTranscript = payload?.serverContent?.outputTranscription?.text;
       if (typeof modelTranscript === "string") {
@@ -2009,9 +2007,12 @@ function handleLiveServerMessage(msg) {
       // Tool calls — dispatch each, then send the response back.
       const calls = extractToolCalls(payload);
       for (const call of calls) {
-        dispatchLiveToolCall(call).then((response) => {
-          wsSend({ type: "tool_response", ...response });
-        });
+        thinking.toolStarted();
+        dispatchLiveToolCall(call)
+          .then((response) => {
+            wsSend({ type: "tool_response", ...response });
+          })
+          .finally(() => thinking.toolFinished());
       }
       break;
     }
@@ -2094,6 +2095,7 @@ async function exitLiveMode() {
   closeMic();
   paperCamera.close();
   stopLivePlayback();
+  thinking.reset();
 
   // Close the live WS. The onclose handler logs but doesn't re-enter.
   try {
@@ -2207,6 +2209,7 @@ function renderDebateWidget(widgetKind, questionText, params, callId) {
           question_text: debateCurrentQuestion,
           call_id: debateCurrentCallId,
         });
+        thinking.expectReply();
       },
     });
     debateWidgetCleanup = typeof cleanup === "function" ? cleanup : null;
@@ -2246,7 +2249,7 @@ function handleDebateServerMessage(msg) {
       );
       logEvent(`debate mode: session open (${providerLabel(msg.provider)})`);
       debateAudioGeneration += 1;
-      latencyMeter.reset();
+      latency.reset();
       activeTurnGeneration = debateAudioGeneration;
       wsReady = true;
       while (wsQueue.length) ws.send(JSON.stringify(wsQueue.shift()));
@@ -2267,16 +2270,19 @@ function handleDebateServerMessage(msg) {
       const payload = msg.payload;
       if (payload?.serverContent?.interrupted) {
         stopLivePlayback();
-        latencyTurnEnd();
+        latency.turnEnd();
+      }
+      if (payload?.serverContent?.interrupted || payload?.serverContent?.turnComplete) {
+        thinking.turnEnded();
       }
       const parts = payload?.serverContent?.modelTurn?.parts || [];
       for (const p of parts) {
         if (p.inlineData?.data) {
-          latencyModelAudio("debate");
+          latency.modelAudio("debate");
           schedulePcmChunk(p.inlineData.data, debateAudioGeneration, () => {});
         }
       }
-      if (payload?.serverContent?.turnComplete) latencyTurnEnd();
+      if (payload?.serverContent?.turnComplete) latency.turnEnd();
       const modelTranscript = payload?.serverContent?.outputTranscription?.text;
       if (typeof modelTranscript === "string") {
         pushDebateTranscript("model", modelTranscript);
@@ -2289,9 +2295,12 @@ function handleDebateServerMessage(msg) {
       // else (e.g. searchSources) → the live-mode dispatcher.
       const calls = extractToolCalls(payload);
       for (const call of calls) {
-        dispatchDebateToolCall(call).then((response) => {
-          wsSend({ type: "tool_response", ...response });
-        });
+        thinking.toolStarted();
+        dispatchDebateToolCall(call)
+          .then((response) => {
+            wsSend({ type: "tool_response", ...response });
+          })
+          .finally(() => thinking.toolFinished());
       }
       break;
     }
@@ -2360,6 +2369,7 @@ async function exitDebateMode() {
 
   closeMic();
   stopLivePlayback();
+  thinking.reset();
   clearDebateWidget();
 
   try {

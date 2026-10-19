@@ -831,3 +831,9 @@ button:disabled {
 #paper-preview:not([src]) {
   display: none;
 }
+
+#paper-preview.calibrating {
+  max-width: 100%;
+  max-height: 60vh;
+  cursor: crosshair;
+}
