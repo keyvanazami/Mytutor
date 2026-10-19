@@ -3,6 +3,7 @@ import unittest
 
 from python_backend.openai_realtime import gemini_tools_to_openai
 from python_backend.tutor_mode import (
+    SOCRATIC_RULES,
     build_tutor_system_instruction,
     build_tutor_tool_declarations,
 )
@@ -22,6 +23,25 @@ class TutorModeTest(unittest.TestCase):
         text = build_tutor_system_instruction()
         for name in ("lookAtPaper", "showOnBoard"):
             self.assertIn(name, text)
+
+    def test_instruction_has_socratic_rules(self):
+        text = build_tutor_system_instruction()
+        self.assertIn(SOCRATIC_RULES, text)
+        self.assertIn("Never give the final answer", text)
+        self.assertIn("You may check work", text)
+        # Hints are spoken and shown on the board.
+        self.assertIn("spoken AND shown", text)
+
+    def test_board_tool_forbids_answer(self):
+        board = build_tutor_tool_declarations()[0].function_declarations[1]
+        self.assertIn("Never show the final answer", board.description)
+
+    def test_openai_gets_same_instruction(self):
+        # server.py passes build_tutor_system_instruction() to both providers.
+        import inspect
+        from python_backend import server
+        src = inspect.getsource(server)
+        self.assertIn("instructions=build_tutor_system_instruction()", src)
 
 
 if __name__ == "__main__":
