@@ -42,6 +42,7 @@ import {
   PaperCamera,
   geminiPaperToolResponse,
 } from "/paper-capture.js";
+import { createThinkingTracker } from "/thinking.js";
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
@@ -58,6 +59,25 @@ const paragraphVisual = $("paragraph-visual");
 const topicInput = $("topic-input");
 const buildLessonBtn = $("build-lesson-btn");
 const saveLessonBtn = $("save-lesson-btn");
+const thinkingBrain = $("thinking-brain");
+const thinkingText = $("thinking-text");
+const THINKING_LABELS = { building: "Building your lesson", tool: "Working on it" };
+
+// Buzzing brain while the tutor is working (student finished, tool or
+// photo round trip in flight, lesson building) and no audio is playing.
+// Also broadcast as a `tutor:thinking` event ({ thinking, reason }) so
+// other features can time the same moments.
+const thinking = createThinkingTracker({
+  onChange: (on, reason) => {
+    if (thinkingBrain) {
+      thinkingBrain.hidden = !on;
+      if (thinkingText && on) thinkingText.textContent = THINKING_LABELS[reason] ?? "Thinking";
+    }
+    document.dispatchEvent(
+      new CustomEvent("tutor:thinking", { detail: { thinking: on, reason } }),
+    );
+  },
+});
 const buildStatus = $("build-status");
 const lessonSources = $("lesson-sources");
 const lessonSourcesList = $("lesson-sources-list");
@@ -341,6 +361,7 @@ function resetPlayback() {
   activeSources = [];
   nextStartTime = 0;
   turnCompleteReceived = false;
+  thinking.audioDrained();
 }
 
 // Fire the appropriate state-machine completion event when (a) the server
@@ -398,6 +419,7 @@ function schedulePcmChunk(b64, generation, onLastChunkEnded) {
   src.start(startAt);
   nextStartTime = startAt + buf.duration;
   activeSources.push(src);
+  thinking.audioStarted();
 
   src.onended = () => {
     // Audio drain → MAYBE fire completion. We can't fire it here unconditionally
@@ -407,6 +429,7 @@ function schedulePcmChunk(b64, generation, onLastChunkEnded) {
     // kept only for backwards-compat with callers; real logic is centralized.
     const idx = activeSources.indexOf(src);
     if (idx !== -1) activeSources.splice(idx, 1);
+    if (activeSources.length === 0) thinking.audioDrained();
     maybeFireTurnDone(generation);
   };
 }
@@ -509,7 +532,10 @@ async function openMic() {
       // piles up in the session context over a long homework session.
       const { send, streamEnd } = micSilenceGate.push(u8, rms, performance.now());
       for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
-      if (streamEnd) wsSend({ type: "audio_stream_end" });
+      if (streamEnd) {
+        wsSend({ type: "audio_stream_end" });
+        thinking.expectReply();
+      }
     } else {
       wsSend({ type: "audio_chunk", data: uint8ToBase64(u8) });
     }
@@ -580,11 +606,13 @@ const sm = new StateMachine({
         prompt = `Read this slide aloud verbatim, with natural pacing: ${text}`;
       }
       wsSend({ type: "tts_request", text: prompt });
+      thinking.expectReply();
     },
     stopTTS: () => {
       // Hard-stop: cut all scheduled buffer sources immediately.
       resetPlayback();
       activeTurnGeneration = null;
+      thinking.turnEnded();
     },
     startMic: async () => {
       try {
@@ -597,7 +625,10 @@ const sm = new StateMachine({
       closeMic();
     },
     sendActivityStart: () => wsSend({ type: "activity_start" }),
-    sendActivityEnd: () => wsSend({ type: "activity_end" }),
+    sendActivityEnd: () => {
+      wsSend({ type: "activity_end" });
+      thinking.expectReply();
+    },
     startAnswerPlayback: ({ generation }) => {
       activeTurnGeneration = generation;
       // Reset completion latch for this new (answer) turn.
@@ -611,6 +642,7 @@ const sm = new StateMachine({
     stopAnswerPlayback: () => {
       resetPlayback();
       activeTurnGeneration = null;
+      thinking.turnEnded();
     },
   },
   onStateChange: ({ from, to, event }) => {
@@ -733,6 +765,7 @@ function handleServerMessage(msg) {
       // re-check completion (in case audio already drained while we were
       // waiting for this signal — common when chunks arrive in one burst).
       if (payload?.serverContent?.turnComplete) {
+        thinking.turnEnded();
         turnCompleteReceived = true;
         maybeFireTurnDone(activeTurnGeneration);
       }
@@ -1178,6 +1211,7 @@ function getSelectedSources() {
 async function buildLesson(topic, level, sourceIds) {
   if (isBuildingLesson) return;
   isBuildingLesson = true;
+  thinking.setBuilding(true);
   setBuildControlsDisabled(true);
   const sourcesLabel = sourceIds.length ? sourceIds.join(" + ") : "default sources";
   setBuildStatus(`Researching "${topic}" (${sourcesLabel}) at ${level} level…`);
@@ -1227,6 +1261,7 @@ async function buildLesson(topic, level, sourceIds) {
     logEvent(`lesson build failed: ${err?.message ?? err}`);
   } finally {
     isBuildingLesson = false;
+    thinking.setBuilding(false);
     setBuildControlsDisabled(false);
   }
 }
@@ -1889,6 +1924,9 @@ function handleLiveServerMessage(msg) {
       if (payload?.serverContent?.interrupted) {
         stopLivePlayback();
       }
+      if (payload?.serverContent?.interrupted || payload?.serverContent?.turnComplete) {
+        thinking.turnEnded();
+      }
       // Audio chunks → schedule for playback.
       const parts = payload?.serverContent?.modelTurn?.parts || [];
       for (const p of parts) {
@@ -1912,9 +1950,12 @@ function handleLiveServerMessage(msg) {
       // Tool calls — dispatch each, then send the response back.
       const calls = extractToolCalls(payload);
       for (const call of calls) {
-        dispatchLiveToolCall(call).then((response) => {
-          wsSend({ type: "tool_response", ...response });
-        });
+        thinking.toolStarted();
+        dispatchLiveToolCall(call)
+          .then((response) => {
+            wsSend({ type: "tool_response", ...response });
+          })
+          .finally(() => thinking.toolFinished());
       }
       break;
     }
@@ -1997,6 +2038,7 @@ async function exitLiveMode() {
   closeMic();
   paperCamera.close();
   stopLivePlayback();
+  thinking.reset();
 
   // Close the live WS. The onclose handler logs but doesn't re-enter.
   try {
@@ -2110,6 +2152,7 @@ function renderDebateWidget(widgetKind, questionText, params, callId) {
           question_text: debateCurrentQuestion,
           call_id: debateCurrentCallId,
         });
+        thinking.expectReply();
       },
     });
     debateWidgetCleanup = typeof cleanup === "function" ? cleanup : null;
@@ -2170,6 +2213,9 @@ function handleDebateServerMessage(msg) {
       if (payload?.serverContent?.interrupted) {
         stopLivePlayback();
       }
+      if (payload?.serverContent?.interrupted || payload?.serverContent?.turnComplete) {
+        thinking.turnEnded();
+      }
       const parts = payload?.serverContent?.modelTurn?.parts || [];
       for (const p of parts) {
         if (p.inlineData?.data) {
@@ -2188,9 +2234,12 @@ function handleDebateServerMessage(msg) {
       // else (e.g. searchSources) → the live-mode dispatcher.
       const calls = extractToolCalls(payload);
       for (const call of calls) {
-        dispatchDebateToolCall(call).then((response) => {
-          wsSend({ type: "tool_response", ...response });
-        });
+        thinking.toolStarted();
+        dispatchDebateToolCall(call)
+          .then((response) => {
+            wsSend({ type: "tool_response", ...response });
+          })
+          .finally(() => thinking.toolFinished());
       }
       break;
     }
@@ -2259,6 +2308,7 @@ async function exitDebateMode() {
 
   closeMic();
   stopLivePlayback();
+  thinking.reset();
   clearDebateWidget();
 
   try {
