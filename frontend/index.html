@@ -69,6 +69,13 @@
       <button id="done-speaking-btn" disabled>Done speaking</button>
       <button id="go-live-btn" disabled title="Open a fully interactive conversation with the model">Go live</button>
       <button id="debate-btn" disabled title="Debate the topic with the tutor through interactive questions">Debate mode</button>
+      <label class="provider-picker" title="Which realtime model runs Go live and Debate mode">
+        Voice model
+        <select id="live-provider">
+          <option value="gemini">Gemini Live</option>
+          <option value="openai">OpenAI Realtime</option>
+        </select>
+      </label>
     </section>
 
     <section id="live-panel" hidden>

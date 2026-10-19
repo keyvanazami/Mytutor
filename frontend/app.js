@@ -68,6 +68,7 @@ const debateStatus = $("debate-status");
 const debateQuestionEl = $("debate-question");
 const debateWidgetEl = $("debate-widget");
 const debateTranscript = $("debate-transcript");
+const liveProviderSelect = $("live-provider");
 const paragraphLayoutEl = document.getElementById("paragraph-layout");
 const controlsEl = document.querySelector("section.controls");
 const quizLauncher = $("quiz-launcher");
@@ -787,6 +788,7 @@ function render() {
     if (saveLessonBtn) saveLessonBtn.disabled = true;
     if (goLiveBtn) goLiveBtn.disabled = true;
     if (debateBtn) debateBtn.disabled = true;
+    if (liveProviderSelect) liveProviderSelect.disabled = true;
     paragraphCounter.textContent = `slide ${currentIndex + 1} / ${paragraphs.length}`;
     return;
   }
@@ -850,6 +852,11 @@ function render() {
       isDebateModeActive ||
       sm.state !== STATES.IDLE ||
       isBuildingLesson;
+  }
+  // The provider is fixed for the lifetime of a live/debate session; pick
+  // a different one by stopping and starting again.
+  if (liveProviderSelect) {
+    liveProviderSelect.disabled = isLiveModeActive || isDebateModeActive;
   }
 
   paragraphCounter.textContent = `slide ${
@@ -1609,6 +1616,52 @@ if (quizCloseBtn) {
 let isLiveModeActive = false;
 let liveAudioGeneration = 0;
 
+// ---------- Realtime provider (Gemini Live vs OpenAI Realtime) ----------
+//
+// Go live and Debate mode can run on either provider. The server adapts
+// OpenAI Realtime events to the Gemini wire shape, so everything below
+// the WebSocket URL is provider-agnostic. The half-duplex reader always
+// uses Gemini.
+
+const PROVIDER_LABELS = { gemini: "Gemini Live", openai: "OpenAI Realtime" };
+const PROVIDER_STORAGE_KEY = "live-test.liveProvider";
+let liveProvider = "gemini";
+try {
+  const saved = localStorage.getItem(PROVIDER_STORAGE_KEY);
+  if (saved && PROVIDER_LABELS[saved]) liveProvider = saved;
+} catch { /* storage unavailable — keep default */ }
+if (liveProviderSelect) {
+  liveProviderSelect.value = liveProvider;
+  liveProviderSelect.addEventListener("change", () => {
+    if (!PROVIDER_LABELS[liveProviderSelect.value]) return;
+    liveProvider = liveProviderSelect.value;
+    try { localStorage.setItem(PROVIDER_STORAGE_KEY, liveProvider); } catch {}
+    logEvent(`realtime provider: ${PROVIDER_LABELS[liveProvider]}`);
+  });
+}
+
+function liveWsUrl(mode) {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${proto}//${location.host}/ws?mode=${mode}&provider=${encodeURIComponent(liveProvider)}`;
+}
+
+function providerLabel(id) {
+  return PROVIDER_LABELS[id] || PROVIDER_LABELS[liveProvider];
+}
+
+// Mark providers whose API key the server lacks so the failure is visible
+// before the user clicks Go live.
+fetch("/healthz")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((h) => {
+    if (!h || !liveProviderSelect) return;
+    const missing = { gemini: !h.hasKey, openai: !h.hasOpenAIKey };
+    for (const opt of liveProviderSelect.options) {
+      if (missing[opt.value]) opt.textContent = `${PROVIDER_LABELS[opt.value]} (no API key)`;
+    }
+  })
+  .catch(() => {});
+
 function paragraphTexts() {
   return paragraphs.map((p) => paragraphTextOf(p));
 }
@@ -1740,8 +1793,10 @@ function stopLivePlayback() {
 function handleLiveServerMessage(msg) {
   switch (msg.type) {
     case "live_open":
-      setLiveStatus("Live. Say hi, or ask the model anything about the lesson.");
-      logEvent("live mode: session open");
+      setLiveStatus(
+        `Live on ${providerLabel(msg.provider)}. Say hi, or ask the model anything about the lesson.`,
+      );
+      logEvent(`live mode: session open (${providerLabel(msg.provider)})`);
       // Bump generation + tag it so subsequent audio chunks are accepted.
       liveAudioGeneration += 1;
       activeTurnGeneration = liveAudioGeneration;
@@ -1803,7 +1858,7 @@ function handleLiveServerMessage(msg) {
 }
 
 async function enterLiveMode() {
-  if (isLiveModeActive) return;
+  if (isLiveModeActive || isDebateModeActive) return;
   if (!currentLessonId) {
     setBuildStatus("Build or load a lesson before going live.", "error");
     return;
@@ -1817,8 +1872,8 @@ async function enterLiveMode() {
   clearAutoAdvance();
   if (livePanel) livePanel.hidden = false;
   if (liveTranscript) liveTranscript.innerHTML = "";
-  setLiveStatus("Connecting…");
-  logEvent("live mode: entering");
+  setLiveStatus(`Connecting to ${providerLabel()}…`);
+  logEvent(`live mode: entering (${providerLabel()})`);
 
   // Tear down the half-duplex WS — we need a fresh session with the live
   // config.
@@ -1838,8 +1893,7 @@ async function enterLiveMode() {
   await getAudioCtx().resume();
 
   // Open the live-mode WS. handleServerMessage routes by isLiveModeActive.
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws?mode=live`);
+  ws = new WebSocket(liveWsUrl("live"));
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     logEvent("live ws open");
@@ -1858,7 +1912,9 @@ async function enterLiveMode() {
   ws.onclose = () => {
     wsReady = false;
     logEvent("live ws closed");
-    if (isLiveModeActive) {
+    // Keep a server error (e.g. missing API key) visible instead of
+    // replacing it with a bare "Disconnected."
+    if (isLiveModeActive && !liveStatus?.textContent?.startsWith("Error")) {
       setLiveStatus("Disconnected.");
     }
   };
@@ -2022,8 +2078,10 @@ function dispatchDebateToolCall(call) {
 function handleDebateServerMessage(msg) {
   switch (msg.type) {
     case "live_open":
-      setDebateStatus("Live. The tutor will pose interactive questions; answer through each widget.");
-      logEvent("debate mode: session open");
+      setDebateStatus(
+        `Live on ${providerLabel(msg.provider)}. The tutor will pose interactive questions; answer through each widget.`,
+      );
+      logEvent(`debate mode: session open (${providerLabel(msg.provider)})`);
       debateAudioGeneration += 1;
       activeTurnGeneration = debateAudioGeneration;
       wsReady = true;
@@ -2086,8 +2144,8 @@ async function enterDebateMode() {
   if (controlsEl) controlsEl.classList.add("debate-hidden");
   if (debateTranscript) debateTranscript.innerHTML = "";
   clearDebateWidget();
-  setDebateStatus("Connecting…");
-  logEvent("debate mode: entering");
+  setDebateStatus(`Connecting to ${providerLabel()}…`);
+  logEvent(`debate mode: entering (${providerLabel()})`);
 
   try {
     if (ws) {
@@ -2102,8 +2160,7 @@ async function enterDebateMode() {
 
   await getAudioCtx().resume();
 
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws?mode=debate`);
+  ws = new WebSocket(liveWsUrl("debate"));
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     logEvent("debate ws open");
@@ -2120,7 +2177,9 @@ async function enterDebateMode() {
   ws.onclose = () => {
     wsReady = false;
     logEvent("debate ws closed");
-    if (isDebateModeActive) setDebateStatus("Disconnected.");
+    if (isDebateModeActive && !debateStatus?.textContent?.startsWith("Error")) {
+      setDebateStatus("Disconnected.");
+    }
   };
 
   render();

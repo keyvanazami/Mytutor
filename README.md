@@ -99,6 +99,24 @@ Live mode runs in a parallel code path — the half-duplex state machine
 is bypassed entirely. Click **Stop live** to tear down the live session
 and return to the normal reader.
 
+### Gemini Live vs OpenAI Realtime
+
+Go live and Debate mode can run on either **Gemini Live** or **OpenAI
+Realtime** (`gpt-realtime`) for side-by-side comparison. Pick one in the
+**Voice model** dropdown next to the Debate button; the choice is
+remembered and locked while a session is running (stop, switch, start
+again). Set `OPENAI_API_KEY` in `.env` to enable OpenAI; a provider whose
+key is missing is marked "(no API key)" in the dropdown.
+
+The browser always speaks the Gemini wire format. For OpenAI,
+`python_backend/openai_realtime.py` opens the Realtime WebSocket with the
+same system instruction and tools, upsamples mic audio from 16 kHz to
+24 kHz, and translates OpenAI events (audio, transcripts, barge-in, tool
+calls) back to Gemini-shaped messages, so the frontend code path is
+identical for both. The half-duplex reader stays on Gemini, since it
+depends on Gemini's manual activity signals. Optional overrides:
+`OPENAI_REALTIME_MODEL`, `OPENAI_REALTIME_VOICE`.
+
 ### Saving lessons
 
 Click **Save** next to Build to persist the current lesson (paragraphs,

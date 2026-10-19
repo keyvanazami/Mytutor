@@ -6,3 +6,4 @@ uvicorn[standard]>=0.32
 httpx>=0.27
 python-dotenv>=1.0
 google-genai>=1.0
+websockets>=14   # OpenAI Realtime client (python_backend/openai_realtime.py)
