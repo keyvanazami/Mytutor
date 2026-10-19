@@ -8,7 +8,10 @@ Routes:
   POST /api/lesson                              — full pipeline
   GET  /lessons/:lessonId/visuals/paragraph-:idx.js
   WS   /ws                                      — Live API relay
-                                                  (?provider=openai → GPT Realtime)
+                                                  (?provider=openai → GPT Realtime,
+                                                   &capture=1 → session_capture)
+  GET  /api/captures                            — captured debug sessions
+  GET  /api/captures/:id.jsonl | :id.zip        — one capture (zip adds photos)
   /api/parent/*                                 — PIN-protected progress reports
                                                   (parent.html)
   GET  /                                        — static frontend
@@ -24,6 +27,7 @@ import json
 import logging
 import os
 import secrets
+import zipfile
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -49,6 +53,7 @@ from .progress_store import ProgressStore
 from .tutor_transcript import TutorTranscript
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
 from .tutor_mode import build_tutor_system_instruction, build_tutor_tool_declarations
+from .session_capture import SessionCapture, capture_dir, is_valid_session_id, list_captures
 from .research import SOURCE_IDS, SOURCE_LABELS, normalize_source_ids
 from .visual_generator import DEFAULT_VISUAL_MODEL
 
@@ -499,6 +504,46 @@ def _schedule_progress_report(transcript: TutorTranscript | None) -> None:
     _report_tasks.add(task)
     task.add_done_callback(_report_tasks.discard)
 
+# ---------- Debug prompt captures (session_capture) ----------
+
+@app.get("/api/captures")
+async def api_captures() -> JSONResponse:
+    return JSONResponse({"captures": await asyncio.to_thread(list_captures)})
+
+
+@app.get("/api/captures/{session_id}.jsonl")
+async def api_capture_jsonl(session_id: str) -> FileResponse:
+    path = capture_dir() / f"{session_id}.jsonl"
+    if not is_valid_session_id(session_id) or not path.is_file():
+        raise HTTPException(status_code=404, detail="No such capture")
+    return FileResponse(path, media_type="application/x-ndjson", filename=path.name)
+
+
+@app.get("/api/captures/{session_id}.zip")
+async def api_capture_zip(session_id: str) -> Response:
+    root = capture_dir()
+    path = root / f"{session_id}.jsonl"
+    if not is_valid_session_id(session_id) or not path.is_file():
+        raise HTTPException(status_code=404, detail="No such capture")
+
+    def _zip() -> bytes:
+        import io
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.write(path, path.name)
+            photo_dir = root / session_id
+            if photo_dir.is_dir():
+                for photo in sorted(photo_dir.iterdir()):
+                    zf.write(photo, f"{session_id}/{photo.name}")
+        return buf.getvalue()
+
+    return Response(
+        await asyncio.to_thread(_zip),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="mytutor-capture-{session_id}.zip"'},
+    )
+
 
 # ---------- /ws — Live API relay ----------
 
@@ -601,35 +646,45 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             "start_index": int(parsed_init.get("startIndex") or 0),
         }
 
-    def open_session_ctx():
+    def session_prompt() -> tuple[str | None, list]:
+        """System instruction + tools for this mode (None for half-duplex)."""
         if mode == "tutor":
-            if provider == "openai":
-                return openai_realtime_session(
-                    api_key=OPENAI_API_KEY,
-                    instructions=build_tutor_system_instruction(),
-                    tools=build_tutor_tool_declarations(),
-                )
-            return agent.tutor_session()
-        if provider == "openai" and init_payload is not None:
-            lesson = init_payload["lesson"]
-            if mode == "live":
-                instructions = build_live_system_instruction(
+            return build_tutor_system_instruction(), build_tutor_tool_declarations()
+        if init_payload is None:
+            return None, []
+        lesson = init_payload["lesson"]
+        if mode == "live":
+            return (
+                build_live_system_instruction(
                     topic=lesson.get("topic"),
                     paragraphs=lesson.get("paragraphs") or [],
                     source_ids=lesson.get("sourceIds") or [],
                     level=lesson.get("level"),
                     start_index=init_payload["start_index"],
                     quiz=lesson.get("quiz") or None,
+                ),
+                build_live_tool_declarations(),
+            )
+        return (
+            build_debate_system_instruction(
+                topic=lesson.get("topic"),
+                paragraphs=lesson.get("paragraphs") or [],
+                source_ids=lesson.get("sourceIds") or [],
+                level=lesson.get("level"),
+            ),
+            build_debate_tool_declarations(),
+        )
+
+    def open_session_ctx():
+        if mode == "tutor":
+            if provider == "openai":
+                instructions, tools = session_prompt()
+                return openai_realtime_session(
+                    api_key=OPENAI_API_KEY, instructions=instructions, tools=tools
                 )
-                tools = build_live_tool_declarations()
-            else:
-                instructions = build_debate_system_instruction(
-                    topic=lesson.get("topic"),
-                    paragraphs=lesson.get("paragraphs") or [],
-                    source_ids=lesson.get("sourceIds") or [],
-                    level=lesson.get("level"),
-                )
-                tools = build_debate_tool_declarations()
+            return agent.tutor_session()
+        if provider == "openai" and init_payload is not None:
+            instructions, tools = session_prompt()
             return openai_realtime_session(
                 api_key=OPENAI_API_KEY, instructions=instructions, tools=tools
             )
@@ -653,9 +708,44 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             )
         return agent.live_session()
 
+    # Debug-mode prompt capture (see session_capture). Never allowed to
+    # break the session: any capture error just turns capture off.
+    capture: SessionCapture | None = None
+    want_capture = mode != "halfduplex" and client_ws.query_params.get("capture") == "1"
+
+    def cap(method: str, *args: Any, **kwargs: Any) -> None:
+        nonlocal capture
+        if capture is None:
+            return
+        try:
+            getattr(capture, method)(*args, **kwargs)
+        except Exception:  # noqa: BLE001
+            log.exception("session capture failed; turning it off")
+            capture = None
+
     try:
         async with open_session_ctx() as session:
             await safe_send({"type": "live_open", "mode": mode, "provider": provider})
+            if want_capture:
+                try:
+                    instructions, tools = session_prompt()
+                    capture = SessionCapture(
+                        mode=mode,
+                        provider=provider,
+                        model=DEFAULT_OPENAI_REALTIME_MODEL if provider == "openai" else agent.live_model,
+                        system_instruction=instructions,
+                        tools=tools,
+                    )
+                    await safe_send(
+                        {
+                            "type": "capture_open",
+                            "sessionId": capture.session_id,
+                            "promptVersion": capture.prompt_version,
+                        }
+                    )
+                except Exception as err:  # noqa: BLE001
+                    log.exception("could not start session capture")
+                    await safe_send({"type": "error", "message": f"Prompt capture off: {err}"})
 
             # Kick the model so it starts talking immediately on Go Live /
             # Debate instead of waiting for user audio. Auto-VAD won't fire
@@ -681,6 +771,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     "presentInteractiveQuestion. Do not wait for them to speak first.)"
                 )
             if kickoff_text is not None:
+                cap("injected_text", kickoff_text, source="kickoff")
                 try:
                     await session.send_client_content(
                         turns={"role": "user", "parts": [{"text": kickoff_text}]},
@@ -722,6 +813,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             if isinstance(msg, dict):
                                 # OpenAI adapter already yields Gemini-shaped
                                 # dicts with standard base64 audio.
+                                cap("server_payload", msg)
                                 await safe_send({"type": "gemini", "payload": msg})
                                 continue
                             try:
@@ -736,6 +828,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             # base64 so the browser's atob() can decode
                             # them. See _to_standard_b64 above for the why.
                             _normalize_inline_data(payload)
+                            cap("server_payload", payload)
                             await safe_send({"type": "gemini", "payload": payload})
                         # An empty receive() means the underlying WS to
                         # Gemini has closed — there's no next turn coming.
@@ -761,6 +854,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                         continue
 
                     msg_type = parsed.get("type")
+                    cap("client_message", parsed)
                     try:
                         if msg_type == "tts_request":
                             await session.send_realtime_input(text=parsed.get("text", ""))
@@ -809,20 +903,15 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             # Forward as a user turn so the model can react.
                             answer_payload = parsed.get("payload")
                             question_text = parsed.get("question_text") or ""
+                            answer_text = (
+                                "(I answered the interactive question "
+                                f'"{question_text}" by submitting: '
+                                f"{json.dumps(answer_payload)}. React to "
+                                "my answer and continue the debate.)"
+                            )
+                            cap("injected_text", answer_text, source="debate_response")
                             await session.send_client_content(
-                                turns={
-                                    "role": "user",
-                                    "parts": [
-                                        {
-                                            "text": (
-                                                "(I answered the interactive question "
-                                                f'"{question_text}" by submitting: '
-                                                f"{json.dumps(answer_payload)}. React to "
-                                                "my answer and continue the debate.)"
-                                            )
-                                        }
-                                    ],
-                                },
+                                turns={"role": "user", "parts": [{"text": answer_text}]},
                                 turn_complete=True,
                             )
                         else:
@@ -839,6 +928,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     await relay_task
                 except (asyncio.CancelledError, Exception):
                     pass
+                cap("close")
     except Exception as err:  # noqa: BLE001
         await safe_send(
             {

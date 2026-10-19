@@ -11,3 +11,5 @@ __pycache__/
 *.pyc
 # Parent progress reports + PIN settings (ProgressStore). Override via PROGRESS_DIR.
 progress-reports/
+# Debug-mode prompt captures (session_capture.py). Override via SESSION_CAPTURE_DIR.
+data/captures/
