@@ -723,6 +723,19 @@ button:disabled {
   color: var(--muted);
 }
 
+.latency-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.latency-panel button {
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
 #event-log {
   max-height: 200px;
   overflow-y: auto;

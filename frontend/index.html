@@ -125,6 +125,12 @@
     <section class="log-section">
       <details>
         <summary>Event log</summary>
+        <div class="latency-panel">
+          <label><input type="checkbox" id="latency-toggle" checked /> Latency stopwatch</label>
+          <span id="latency-summary"></span>
+          <button type="button" id="latency-download">Download</button>
+          <button type="button" id="latency-clear">Clear</button>
+        </div>
         <ol id="event-log"></ol>
       </details>
     </section>

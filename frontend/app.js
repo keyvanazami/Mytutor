@@ -38,6 +38,11 @@ import {
 import { DEBATE_WIDGETS } from "/debate-widgets.js";
 import { createSilenceGate } from "/silence-gate.js";
 import {
+  createLatencyMeter,
+  summarizeLatency,
+  formatLatencySummary,
+} from "/latency-meter.js";
+import {
   PAPER_TOOL_NAME,
   PaperCamera,
   geminiPaperToolResponse,
@@ -507,7 +512,9 @@ async function openMic() {
     if (isLiveModeActive || isDebateModeActive) {
       // Live/Debate: don't stream silence. It is billed like speech and
       // piles up in the session context over a long homework session.
-      const { send, streamEnd } = micSilenceGate.push(u8, rms, performance.now());
+      const now = performance.now();
+      const { send, streamEnd } = micSilenceGate.push(u8, rms, now);
+      if (rms > 0.01 && send.length) latencyVoice(now);
       for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
       if (streamEnd) wsSend({ type: "audio_stream_end" });
     } else {
@@ -1609,6 +1616,91 @@ if (quizCloseBtn) {
   quizCloseBtn.addEventListener("click", () => closeQuiz());
 }
 
+// ---------- Latency stopwatch (Go live / Debate) ----------
+//
+// Times end of student speech -> first tutor audio, and lookAtPaper call ->
+// first audio after the photo, on the browser clock. Each sample goes to
+// the event log and is kept in localStorage (last 500) for the summary
+// and the download. On by default; the checkbox in the Event log panel
+// turns it off.
+
+const LATENCY_ENABLED_KEY = "mytutor.latencyMetrics";
+const LATENCY_SAMPLES_KEY = "mytutor.latencySamples";
+const latencyToggle = $("latency-toggle");
+const latencySummaryEl = $("latency-summary");
+const latencyDownloadBtn = $("latency-download");
+const latencyClearBtn = $("latency-clear");
+
+let latencyEnabled = true;
+let savedLatencySamples = [];
+try {
+  latencyEnabled = localStorage.getItem(LATENCY_ENABLED_KEY) !== "off";
+  savedLatencySamples = JSON.parse(localStorage.getItem(LATENCY_SAMPLES_KEY) || "[]");
+  if (!Array.isArray(savedLatencySamples)) savedLatencySamples = [];
+} catch { /* storage unavailable or corrupt — start empty */ }
+const latencyMeter = createLatencyMeter({ samples: savedLatencySamples });
+
+function renderLatencySummary() {
+  if (latencySummaryEl) {
+    latencySummaryEl.textContent = latencyEnabled
+      ? formatLatencySummary(summarizeLatency(latencyMeter.samples))
+      : "off";
+  }
+}
+
+function latencyVoice(t) {
+  if (latencyEnabled) latencyMeter.noteVoice(t);
+}
+
+function latencyPhotoRequest() {
+  if (latencyEnabled) latencyMeter.notePhotoRequest(performance.now());
+}
+
+function latencyTurnEnd() {
+  latencyMeter.noteTurnEnd();
+}
+
+function latencyModelAudio(mode) {
+  if (!latencyEnabled) return;
+  const got = latencyMeter.noteModelAudio(performance.now(), {
+    mode,
+    provider: liveProvider,
+    at: new Date().toISOString(),
+  });
+  if (!got.length) return;
+  for (const s of got) logEvent(`latency ${s.kind}: ${s.ms} ms (${s.provider} ${s.mode})`);
+  try { localStorage.setItem(LATENCY_SAMPLES_KEY, JSON.stringify(latencyMeter.samples)); } catch {}
+  renderLatencySummary();
+}
+
+if (latencyToggle) {
+  latencyToggle.checked = latencyEnabled;
+  latencyToggle.addEventListener("change", () => {
+    latencyEnabled = latencyToggle.checked;
+    latencyMeter.reset();
+    try { localStorage.setItem(LATENCY_ENABLED_KEY, latencyEnabled ? "on" : "off"); } catch {}
+    renderLatencySummary();
+  });
+}
+latencyDownloadBtn?.addEventListener("click", () => {
+  const body = JSON.stringify(
+    { summary: summarizeLatency(latencyMeter.samples), samples: latencyMeter.samples },
+    null,
+    2,
+  );
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+  a.download = `mytutor-latency-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+latencyClearBtn?.addEventListener("click", () => {
+  latencyMeter.clear();
+  try { localStorage.removeItem(LATENCY_SAMPLES_KEY); } catch {}
+  renderLatencySummary();
+});
+renderLatencySummary();
+
 // ---------- Live mode (full-interactive conversational tutoring) ----------
 //
 // Live mode bypasses the half-duplex state machine entirely. The mic
@@ -1784,6 +1876,7 @@ async function dispatchLiveToolCall(call) {
   }
 
   if (call.name === PAPER_TOOL_NAME) {
+    latencyPhotoRequest();
     // Photo goes up as a realtime video frame first so it is in context
     // by the time the model reads the tool response.
     const snap = paperCamera.snap();
@@ -1864,6 +1957,7 @@ function handleLiveServerMessage(msg) {
       // Bump generation + tag it so subsequent audio chunks are accepted.
       liveAudioGeneration += 1;
       activeTurnGeneration = liveAudioGeneration;
+      latencyMeter.reset();
       // Drain any queued wsSends from before the session opened.
       wsReady = true;
       while (wsQueue.length) ws.send(JSON.stringify(wsQueue.shift()));
@@ -1888,6 +1982,7 @@ function handleLiveServerMessage(msg) {
       // bleed over the user's voice.
       if (payload?.serverContent?.interrupted) {
         stopLivePlayback();
+        latencyTurnEnd();
       }
       // Audio chunks → schedule for playback.
       const parts = payload?.serverContent?.modelTurn?.parts || [];
@@ -1896,9 +1991,11 @@ function handleLiveServerMessage(msg) {
           // In live mode the generation bookkeeping isn't used for state-
           // machine transitions — it's just used by stopLivePlayback to
           // invalidate any half-played chunks on user interruption.
+          latencyModelAudio("live");
           schedulePcmChunk(p.inlineData.data, liveAudioGeneration, () => {});
         }
       }
+      if (payload?.serverContent?.turnComplete) latencyTurnEnd();
       // Output transcript (what the model is saying).
       const modelTranscript = payload?.serverContent?.outputTranscription?.text;
       if (typeof modelTranscript === "string") {
@@ -2149,6 +2246,7 @@ function handleDebateServerMessage(msg) {
       );
       logEvent(`debate mode: session open (${providerLabel(msg.provider)})`);
       debateAudioGeneration += 1;
+      latencyMeter.reset();
       activeTurnGeneration = debateAudioGeneration;
       wsReady = true;
       while (wsQueue.length) ws.send(JSON.stringify(wsQueue.shift()));
@@ -2169,13 +2267,16 @@ function handleDebateServerMessage(msg) {
       const payload = msg.payload;
       if (payload?.serverContent?.interrupted) {
         stopLivePlayback();
+        latencyTurnEnd();
       }
       const parts = payload?.serverContent?.modelTurn?.parts || [];
       for (const p of parts) {
         if (p.inlineData?.data) {
+          latencyModelAudio("debate");
           schedulePcmChunk(p.inlineData.data, debateAudioGeneration, () => {});
         }
       }
+      if (payload?.serverContent?.turnComplete) latencyTurnEnd();
       const modelTranscript = payload?.serverContent?.outputTranscription?.text;
       if (typeof modelTranscript === "string") {
         pushDebateTranscript("model", modelTranscript);
