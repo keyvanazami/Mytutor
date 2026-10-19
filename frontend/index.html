@@ -74,6 +74,13 @@
             <button type="button" id="latency-clear">Clear</button>
           </div>
         </div>
+        <div class="debug-section">
+          <div class="debug-row">Prompt capture: <span id="capture-status">on while this panel is open at Start</span></div>
+          <div class="debug-row">
+            <a id="capture-download" class="debug-link" hidden download>Download session</a>
+            <a class="debug-link" href="/api/captures" target="_blank" rel="noopener">All captures</a>
+          </div>
+        </div>
         <details class="debug-section">
           <summary>Event log</summary>
           <ol id="event-log" class="event-log"></ol>

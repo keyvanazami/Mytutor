@@ -27,6 +27,8 @@ const transcriptEl = $("transcript");
 const eventLogEl = $("event-log");
 const thinkingBrain = $("thinking-brain");
 const thinkingText = $("thinking-text");
+const captureStatus = $("capture-status");
+const captureDownload = $("capture-download");
 let boardContent = $("board-content");
 
 const params = new URLSearchParams(location.search);
@@ -319,6 +321,7 @@ function dispatchTool(call) {
 
 let ws = null;
 let live = false;
+let captureId = null;
 
 function wsSend(obj) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -334,6 +337,13 @@ function handleServerMessage(msg) {
         setStatus(`Mic error: ${err?.message ?? err}`, "error");
         idleBoard("I can't hear you. Allow the microphone and tap Start again.");
       });
+      break;
+    case "capture_open":
+      captureId = msg.sessionId;
+      captureStatus.textContent = `recording ${msg.sessionId} (prompt ${msg.promptVersion})`;
+      captureDownload.href = `/api/captures/${encodeURIComponent(msg.sessionId)}.zip`;
+      captureDownload.hidden = false;
+      logEvent(`prompt capture ${msg.sessionId}`);
       break;
     case "live_close":
       logEvent(`session closed (${msg.reason ?? "?"})`);
@@ -381,7 +391,10 @@ async function startSession() {
   await getAudioCtx().resume();
   openPaperCamera();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}`);
+  // Debug mode records the session server-side for prompt tuning.
+  const capture = debugPanel.hidden ? "" : "&capture=1";
+  captureStatus.textContent = capture ? "starting…" : "off (open Debug before Start)";
+  ws = new WebSocket(`${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}${capture}`);
   ws.onopen = () => {
     logEvent("ws open");
     showBoard(null);
@@ -403,6 +416,8 @@ function stopSession(boardText = "Tap Start and say hi.") {
   thinking.reset();
   paperCamera.close();
   paperStatus.textContent = "off";
+  if (captureId) captureStatus.textContent = `saved ${captureId}`;
+  captureId = null;
   if (ws) {
     ws.onclose = ws.onmessage = ws.onerror = null;
     try {

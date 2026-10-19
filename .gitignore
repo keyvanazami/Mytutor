@@ -9,3 +9,5 @@ saved-lessons/
 # Python cache from python_backend/.
 __pycache__/
 *.pyc
+# Debug-mode prompt captures (session_capture.py). Override via SESSION_CAPTURE_DIR.
+data/captures/
