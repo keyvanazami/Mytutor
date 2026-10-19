@@ -15,6 +15,12 @@ import {
   dataUrlToBase64,
   geminiPaperToolResponse,
   openaiPaperResponseEvents,
+  parseCorners,
+  formatCorners,
+  homography,
+  applyHomography,
+  pageSize,
+  warpPage,
 } from "../frontend/paper-capture.js";
 import { LIVE_TOOL_NAMES } from "../frontend/live-mode.js";
 
@@ -118,4 +124,82 @@ test("openaiPaperResponseEvents skips the image when there is no camera", () => 
     ["conversation.item.create", "response.create"],
   );
   assert.equal(JSON.parse(events[0].item.output).ok, false);
+});
+
+test("parseCorners reads four fractional points and rejects junk", () => {
+  const c = parseCorners("0.1,0.2,0.9,0.2,1,0.95,0,0.95");
+  assert.deepEqual(c, [
+    { x: 0.1, y: 0.2 },
+    { x: 0.9, y: 0.2 },
+    { x: 1, y: 0.95 },
+    { x: 0, y: 0.95 },
+  ]);
+  assert.equal(formatCorners(c), "0.100,0.200,0.900,0.200,1.000,0.950,0.000,0.950");
+  assert.equal(parseCorners("1,2,3"), null);
+  assert.equal(parseCorners(null), null);
+});
+
+test("homography maps each source corner onto its target", () => {
+  const from = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+    { x: 100, y: 200 },
+    { x: 0, y: 200 },
+  ];
+  // A keystoned quad, like a page seen at a slant.
+  const to = [
+    { x: 30, y: 10 },
+    { x: 170, y: 10 },
+    { x: 199, y: 150 },
+    { x: 1, y: 150 },
+  ];
+  const h = homography(from, to);
+  for (let i = 0; i < 4; i++) {
+    const p = applyHomography(h, from[i].x, from[i].y);
+    assert.ok(Math.abs(p.x - to[i].x) < 1e-6 && Math.abs(p.y - to[i].y) < 1e-6);
+  }
+  assert.equal(homography(from, [to[0], to[0], to[0], to[0]]), null);
+});
+
+test("pageSize keeps letter proportions with the long side at maxSide", () => {
+  assert.deepEqual(pageSize(1100), { width: 850, height: 1100 });
+});
+
+// Tiny RGBA image where each pixel's red channel encodes its x and green
+// its y, so we can see where warped pixels came from.
+function gradient(w, h) {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      data[o] = x * 10;
+      data[o + 1] = y * 10;
+      data[o + 3] = 255;
+    }
+  return { data, width: w, height: h };
+}
+
+test("warpPage with the frame's own corners is the identity", () => {
+  const src = gradient(8, 6);
+  const out = warpPage(src, [
+    { x: 0, y: 0 },
+    { x: 8, y: 0 },
+    { x: 8, y: 6 },
+    { x: 0, y: 6 },
+  ], 8, 6);
+  assert.deepEqual(Array.from(out), Array.from(src.data));
+});
+
+test("warpPage undoes a mirror when corners are given left-right swapped", () => {
+  const src = gradient(8, 6);
+  const out = warpPage(src, [
+    { x: 8, y: 0 },
+    { x: 0, y: 0 },
+    { x: 0, y: 6 },
+    { x: 8, y: 6 },
+  ], 8, 6);
+  // Output column 0 comes from source column 7.
+  assert.equal(out[0], 70);
+  assert.equal(out[(0 * 8 + 7) * 4], 0);
+  assert.equal(out[(5 * 8 + 0) * 4 + 1], 50);
 });

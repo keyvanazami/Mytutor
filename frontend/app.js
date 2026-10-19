@@ -39,6 +39,8 @@ import { DEBATE_WIDGETS } from "/debate-widgets.js";
 import {
   PAPER_TOOL_NAME,
   PaperCamera,
+  parseCorners,
+  formatCorners,
   geminiPaperToolResponse,
 } from "/paper-capture.js";
 
@@ -1672,10 +1674,15 @@ fetch("/healthz")
 
 // Overhead camera for the lookAtPaper tool. `?paperCam=<label text>` in
 // the URL picks a specific camera; `?paperCrop=x,y,w,h` (fractions)
-// crops the desk out around the page.
+// crops the desk out around the page; `?paperFlip=1` mirrors it.
+// For the iPad mirror clip, `?paperCorners=...` flattens the slanted,
+// mirrored view, and `?paperCalibrate=1` lets you click the corners.
+const paperParams = new URLSearchParams(location.search);
 const paperCamera = new PaperCamera({
-  labelMatch: new URLSearchParams(location.search).get("paperCam") || undefined,
-  crop: parsePaperCrop(new URLSearchParams(location.search).get("paperCrop")),
+  labelMatch: paperParams.get("paperCam") || undefined,
+  crop: parsePaperCrop(paperParams.get("paperCrop")),
+  corners: parseCorners(paperParams.get("paperCorners")),
+  flip: paperParams.get("paperFlip") === "1",
   preview: paperPreview,
 });
 
@@ -1699,8 +1706,46 @@ function openPaperCamera() {
   setPaperStatus("Paper camera: connecting…");
   paperCamera
     .open()
-    .then((label) => setPaperStatus(`Paper camera: ${label}`))
+    .then((label) => {
+      setPaperStatus(`Paper camera: ${label}`);
+      if (paperParams.get("paperCalibrate") === "1") startPaperCalibration();
+    })
     .catch((err) => setPaperStatus(`Paper camera: off (${err?.message ?? err})`));
+}
+
+// Corner picking for the mirror clip: show the raw frame big, take four
+// clicks (the page's top-left, top-right, bottom-right, bottom-left as
+// the student reads it), then apply them and put them in the URL.
+const CORNER_NAMES = ["top-left", "top-right", "bottom-right", "bottom-left"];
+
+function startPaperCalibration() {
+  const raw = paperCamera.rawFrame();
+  if (!raw || !paperPreview) {
+    setPaperStatus("Paper camera: no frame yet to calibrate.");
+    return;
+  }
+  const picked = [];
+  paperPreview.src = raw;
+  paperPreview.classList.add("calibrating");
+  setPaperStatus(`Click the page's ${CORNER_NAMES[0]} corner.`);
+  const onClick = (e) => {
+    const r = paperPreview.getBoundingClientRect();
+    picked.push({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+    if (picked.length < 4) {
+      setPaperStatus(`Click the page's ${CORNER_NAMES[picked.length]} corner.`);
+      return;
+    }
+    paperPreview.removeEventListener("click", onClick);
+    paperPreview.classList.remove("calibrating");
+    paperCamera.corners = picked;
+    const url = new URL(location.href);
+    url.searchParams.set("paperCorners", formatCorners(picked));
+    url.searchParams.delete("paperCalibrate");
+    history.replaceState(null, "", url);
+    paperCamera.snap();
+    setPaperStatus("Paper camera: corners saved in the page URL. Bookmark it.");
+  };
+  paperPreview.addEventListener("click", onClick);
 }
 
 function paragraphTexts() {

@@ -71,6 +71,103 @@ export function cropRect(frameWidth, frameHeight, crop) {
   };
 }
 
+// Page corners for a slanted camera (the iPad mirror clip), as fractions
+// of the raw frame: "x1,y1,x2,y2,x3,y3,x4,y4" for the page's top-left,
+// top-right, bottom-right and bottom-left. Because the corners name the
+// page's own corners, the warp also undoes the mirror's left-right flip.
+export function parseCorners(raw) {
+  const n = String(raw || "").split(",").map(Number);
+  if (n.length !== 8 || n.some((v) => !Number.isFinite(v))) return null;
+  return [0, 2, 4, 6].map((i) => ({ x: n[i], y: n[i + 1] }));
+}
+
+export function formatCorners(corners) {
+  return corners.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(",");
+}
+
+// 3x3 homography (row-major, h[8] = 1) taking each from[i] to to[i].
+// Solves the usual 8x8 system with Gaussian elimination.
+export function homography(from, to) {
+  const A = [];
+  const b = [];
+  for (let i = 0; i < 4; i++) {
+    const { x, y } = from[i];
+    const { x: u, y: v } = to[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+    b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+    b.push(v);
+  }
+  for (let c = 0; c < 8; c++) {
+    let piv = c;
+    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    if (Math.abs(A[piv][c]) < 1e-12) return null;
+    [A[c], A[piv]] = [A[piv], A[c]];
+    [b[c], b[piv]] = [b[piv], b[c]];
+    for (let r = 0; r < 8; r++) {
+      if (r === c) continue;
+      const f = A[r][c] / A[c][c];
+      if (!f) continue;
+      for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k];
+      b[r] -= f * b[c];
+    }
+  }
+  return [...b.map((v, i) => v / A[i][i]), 1];
+}
+
+export function applyHomography(h, x, y) {
+  const w = h[6] * x + h[7] * y + h[8];
+  return { x: (h[0] * x + h[1] * y + h[2]) / w, y: (h[3] * x + h[4] * y + h[5]) / w };
+}
+
+// Output size for a flattened page: long side maxSide, short side from
+// the page's height/width ratio (letter 11/8.5).
+export const LETTER_ASPECT = 11 / 8.5;
+
+export function pageSize(maxSide = DEFAULT_MAX_SIDE, aspect = LETTER_ASPECT) {
+  return aspect >= 1
+    ? { width: Math.round(maxSide / aspect), height: maxSide }
+    : { width: maxSide, height: Math.round(maxSide * aspect) };
+}
+
+// Flatten the page: for every output pixel, look up where it sits in the
+// source frame and sample it bilinearly. `src` is ImageData-shaped
+// ({ data, width, height }, RGBA); corners are in source pixels.
+export function warpPage(src, corners, width, height) {
+  const out = new Uint8ClampedArray(width * height * 4);
+  const h = homography(
+    [
+      { x: 0, y: 0 },
+      { x: width, y: 0 },
+      { x: width, y: height },
+      { x: 0, y: height },
+    ],
+    corners,
+  );
+  if (!h) return out;
+  const { data, width: sw, height: sh } = src;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = applyHomography(h, x + 0.5, y + 0.5);
+      const fx = Math.min(sw - 1, Math.max(0, p.x - 0.5));
+      const fy = Math.min(sh - 1, Math.max(0, p.y - 0.5));
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const x1 = Math.min(sw - 1, x0 + 1);
+      const y1 = Math.min(sh - 1, y0 + 1);
+      const ax = fx - x0;
+      const ay = fy - y0;
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 4; c++) {
+        const top = data[(y0 * sw + x0) * 4 + c] * (1 - ax) + data[(y0 * sw + x1) * 4 + c] * ax;
+        const bot = data[(y1 * sw + x0) * 4 + c] * (1 - ax) + data[(y1 * sw + x1) * 4 + c] * ax;
+        out[o + c] = top * (1 - ay) + bot * ay;
+      }
+    }
+  }
+  return out;
+}
+
 // Pick the overhead camera from enumerateDevices() output. An explicit
 // deviceId or label match wins; otherwise prefer anything that doesn't
 // look like the laptop/tablet's built-in camera.
@@ -155,9 +252,13 @@ export function openaiPaperResponseEvents(callId, snap) {
 // from. open() asks for camera permission, so call it from a user
 // gesture (e.g. "Go live") rather than mid-conversation.
 export class PaperCamera {
-  constructor({ deviceId, labelMatch, crop, maxSide, quality, preview } = {}) {
+  constructor({ deviceId, labelMatch, crop, corners, flip, maxSide, quality, preview } = {}) {
     this.opts = { deviceId, labelMatch };
     this.crop = crop ?? null;
+    // corners (see parseCorners) flatten a slanted, mirrored view; flip
+    // just mirrors left-right when the view is already top-down.
+    this.corners = corners ?? null;
+    this.flip = !!flip;
     this.maxSide = maxSide ?? DEFAULT_MAX_SIDE;
     this.quality = quality ?? DEFAULT_JPEG_QUALITY;
     this.preview = preview ?? null; // optional <img> showing the last snap
@@ -205,15 +306,55 @@ export class PaperCamera {
   snap() {
     const v = this.video;
     if (!v || !v.videoWidth) return null;
+    const canvas = this.corners ? this.flattenFrame(v) : this.cropFrame(v);
+    const dataUrl = canvas.toDataURL("image/jpeg", this.quality);
+    if (this.preview) this.preview.src = dataUrl;
+    return { base64: dataUrlToBase64(dataUrl), width: canvas.width, height: canvas.height };
+  }
+
+  cropFrame(v) {
     const { sx, sy, sw, sh } = cropRect(v.videoWidth, v.videoHeight, this.crop);
     const { width, height } = fitWithin(sw, sh, this.maxSide);
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    canvas.getContext("2d").drawImage(v, sx, sy, sw, sh, 0, 0, width, height);
-    const dataUrl = canvas.toDataURL("image/jpeg", this.quality);
-    if (this.preview) this.preview.src = dataUrl;
-    return { base64: dataUrlToBase64(dataUrl), width, height };
+    const ctx = canvas.getContext("2d");
+    if (this.flip) {
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, width, height);
+    return canvas;
+  }
+
+  flattenFrame(v) {
+    const fw = v.videoWidth;
+    const fh = v.videoHeight;
+    const full = document.createElement("canvas");
+    full.width = fw;
+    full.height = fh;
+    const fctx = full.getContext("2d", { willReadFrequently: true });
+    fctx.drawImage(v, 0, 0);
+    const src = fctx.getImageData(0, 0, fw, fh);
+    const { width, height } = pageSize(this.maxSide);
+    const px = this.corners.map((p) => ({ x: p.x * fw, y: p.y * fh }));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.putImageData(new ImageData(warpPage(src, px, width, height), width, height), 0, 0);
+    return canvas;
+  }
+
+  // Raw, uncorrected frame for picking the page corners.
+  rawFrame() {
+    const v = this.video;
+    if (!v || !v.videoWidth) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = v.videoWidth;
+    canvas.height = v.videoHeight;
+    canvas.getContext("2d").drawImage(v, 0, 0);
+    return canvas.toDataURL("image/jpeg", this.quality);
   }
 
   close() {
