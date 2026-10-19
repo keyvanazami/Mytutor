@@ -15,8 +15,15 @@ import {
 } from "../frontend/live-mode.js";
 
 test("LIVE_TOOL_NAMES contains the live-mode tools", () => {
-  assert.equal(LIVE_TOOL_NAMES.size, 5);
-  for (const n of ["nextSlide", "prevSlide", "gotoSlide", "highlightBullet", "searchSources"]) {
+  assert.equal(LIVE_TOOL_NAMES.size, 6);
+  for (const n of [
+    "nextSlide",
+    "prevSlide",
+    "gotoSlide",
+    "highlightBullet",
+    "searchSources",
+    "lookAtPaper",
+  ]) {
     assert.ok(LIVE_TOOL_NAMES.has(n), `missing tool: ${n}`);
   }
 });

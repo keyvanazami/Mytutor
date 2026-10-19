@@ -5,10 +5,17 @@
 // path to split usefully); this module owns the bits that are easy to
 // test without a browser.
 
-// The names of the four tools the model can call in live mode. Must stay
-// in sync with backend/live-tools.js LIVE_TOOL_DECLARATIONS.
+// The names of the tools the model can call in live mode. Must stay in
+// sync with python_backend/live_tools.py build_live_tool_declarations.
 export const LIVE_TOOL_NAMES = Object.freeze(
-  new Set(["nextSlide", "prevSlide", "gotoSlide", "highlightBullet", "searchSources"]),
+  new Set([
+    "nextSlide",
+    "prevSlide",
+    "gotoSlide",
+    "highlightBullet",
+    "searchSources",
+    "lookAtPaper",
+  ]),
 );
 
 // Pull every function call out of a single Gemini server frame. The SDK
