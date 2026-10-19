@@ -9,3 +9,5 @@ saved-lessons/
 # Python cache from python_backend/.
 __pycache__/
 *.pyc
+# Parent progress reports + PIN settings (ProgressStore). Override via PROGRESS_DIR.
+progress-reports/

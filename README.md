@@ -144,6 +144,28 @@ S3, a database, or any other backend, implement the interface and either
 extend the factory's `kind` dispatch or pass `createLessonStore({ impl })`
 directly.
 
+### Parent progress reports
+
+`/parent.html` (also linked from the board's Debug panel) is a PIN-protected
+page for a parent or teacher. The first visit sets a 4 to 8 digit PIN; then
+**Settings** has the opt-in switch, the student's name and a PIN change.
+
+With reports on, every blackboard tutor session (`/ws?mode=tutor`, Gemini or
+OpenAI) keeps a transcript on the server: student and tutor speech, board
+writes and paper looks, never audio or photos. When the session closes, a
+Gemini text call (`GEMINI_REPORT_MODEL`, default `GEMINI_LESSON_MODEL`) turns
+it into a report: topics, problems with attempts and outcome, hints used per
+rung of the Socratic hint ladder, where the student got stuck, an
+independence score, strengths, struggles and next steps. If the call fails,
+the report is kept with the counted facts and the transcript. Sessions where
+the student never spoke are skipped.
+
+The parent page lists sessions newest first with an independence trend
+chart, and opens each report with its transcript. Reports and the hashed PIN
+live under `progress-reports/` (override with `PROGRESS_DIR`; gitignored).
+Code: `python_backend/tutor_transcript.py`, `progress_report.py`,
+`progress_store.py`, `frontend/parent.*`.
+
 ## State machine
 
 ```
@@ -303,6 +325,11 @@ live-test/
 | POST   | `/api/saved-lessons/:id`                        | Persist the lesson currently in the in-memory cache                           |
 | GET    | `/api/saved-lessons/:id`                        | Load a saved lesson (also restores it into the in-memory cache)               |
 | DELETE | `/api/saved-lessons/:id`                        | Delete a saved lesson                                                         |
+| GET    | `/api/parent/status`                            | Whether a parent PIN is set and reports are on                                |
+| POST   | `/api/parent/setup` / `/api/parent/login`       | Set the first PIN / log in with it; returns a bearer token                    |
+| GET/PUT| `/api/parent/settings`                          | Reports on/off, student name, PIN change (token required)                     |
+| GET    | `/api/parent/reports[/:id]`                     | List progress reports / one full report (token required)                      |
+| DELETE | `/api/parent/reports/:id`                       | Delete a report (token required)                                              |
 | WS     | `/ws`                                           | Half-duplex paragraph reader                                                  |
 | WS     | `/ws?mode=live`                                 | Full-live conversational mode (tools + automatic VAD, requires `live_init`)   |
 
