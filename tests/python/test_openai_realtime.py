@@ -201,5 +201,19 @@ class SessionTests(unittest.TestCase):
             run(go())
 
 
+class SilenceGateTest(unittest.TestCase):
+    def test_audio_stream_end_is_a_noop(self):
+        ws = FakeWs()
+        session = OpenAIRealtimeSession(ws)
+        run(session.send_realtime_input(audio_stream_end=True))
+        self.assertEqual(ws.sent, [])
+
+    def test_gemini_live_compression_config(self):
+        from python_backend.agent import live_context_compression
+
+        cfg = live_context_compression()
+        self.assertGreater(cfg.trigger_tokens, cfg.sliding_window.target_tokens)
+
+
 if __name__ == "__main__":
     unittest.main()

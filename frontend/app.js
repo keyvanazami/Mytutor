@@ -36,6 +36,7 @@ import {
   flattenResearchPayload,
 } from "/live-mode.js";
 import { DEBATE_WIDGETS } from "/debate-widgets.js";
+import { createSilenceGate } from "/silence-gate.js";
 import {
   PAPER_TOOL_NAME,
   PaperCamera,
@@ -441,6 +442,7 @@ let micWorkletNode = null;
 let micSourceNode = null;
 let silenceTimer = null;
 const SILENCE_TIMEOUT_MS = 1500;
+const micSilenceGate = createSilenceGate();
 
 async function openMic() {
   // We chose silence detection (1.5s) per the spec. The state-machine spec
@@ -502,7 +504,15 @@ async function openMic() {
     }
 
     const u8 = new Uint8Array(i16.buffer);
-    wsSend({ type: "audio_chunk", data: uint8ToBase64(u8) });
+    if (isLiveModeActive || isDebateModeActive) {
+      // Live/Debate: don't stream silence. It is billed like speech and
+      // piles up in the session context over a long homework session.
+      const { send, streamEnd } = micSilenceGate.push(u8, rms, performance.now());
+      for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
+      if (streamEnd) wsSend({ type: "audio_stream_end" });
+    } else {
+      wsSend({ type: "audio_chunk", data: uint8ToBase64(u8) });
+    }
 
     if (
       sm.state === STATES.LISTENING_QUESTION &&
@@ -513,6 +523,7 @@ async function openMic() {
     }
   };
 
+  micSilenceGate.reset();
   micSourceNode.connect(proc);
   proc.connect(ctx.destination); // ScriptProcessor needs a sink to fire events
   silenceTimer = null;

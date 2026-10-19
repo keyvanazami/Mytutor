@@ -630,6 +630,11 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             await session.send_realtime_input(
                                 audio={"data": audio_bytes, "mime_type": "audio/pcm;rate=16000"}
                             )
+                        elif msg_type == "audio_stream_end":
+                            # Browser silence gate closed (Go live / Debate):
+                            # flush Gemini's buffered audio so the turn ends
+                            # without streaming more silence.
+                            await session.send_realtime_input(audio_stream_end=True)
                         elif msg_type == "paper_frame":
                             # lookAtPaper photo from the overhead camera. Sent
                             # as a realtime video frame just before the
