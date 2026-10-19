@@ -12,6 +12,8 @@ Routes:
                                                    &capture=1 → session_capture)
   GET  /api/captures                            — captured debug sessions
   GET  /api/captures/:id.jsonl | :id.zip        — one capture (zip adds photos)
+  /api/parent/*                                 — PIN-protected progress reports
+                                                  (parent.html)
   GET  /                                        — static frontend
 
 Anything that touches Gemini goes through ``LessonAgent`` so the
@@ -46,6 +48,9 @@ from .live_tools import (
     build_live_system_instruction,
     build_live_tool_declarations,
 )
+from .progress_report import DEFAULT_REPORT_MODEL, build_progress_report
+from .progress_store import ProgressStore
+from .tutor_transcript import TutorTranscript
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
 from .tutor_mode import build_tutor_system_instruction, build_tutor_tool_declarations
 from .session_capture import SessionCapture, capture_dir, is_valid_session_id, list_captures
@@ -114,6 +119,10 @@ agent: LessonAgent | None = None
 # python_backend/lesson_store.py — defaults to a disk-backed store under
 # ./saved-lessons. Cache (above) is volatile; this is durable.
 lesson_store = create_lesson_store()
+# Parent progress reports (opt-in from /parent.html). See progress_store.py.
+progress_store = ProgressStore()
+# Report builds run after the tutor WS closes; hold refs so they aren't GC'd.
+_report_tasks: set[asyncio.Task] = set()
 
 
 def _evict_if_needed() -> None:
@@ -383,6 +392,118 @@ async def serve_visual(lesson_id: str, idx: str) -> Response:
     )
 
 
+# ---------- Parent progress reports ----------
+
+def _require_parent(request: Request) -> None:
+    auth = request.headers.get("authorization") or ""
+    token = auth[7:] if auth.lower().startswith("bearer ") else ""
+    if not progress_store.token_valid(token):
+        raise HTTPException(status_code=401, detail="Parent PIN required.")
+
+
+@app.get("/api/parent/status")
+async def parent_status() -> dict:
+    s = progress_store.public_settings()
+    return {"pin_set": s["pin_set"], "enabled": s["enabled"]}
+
+
+@app.post("/api/parent/setup")
+async def parent_setup(request: Request) -> dict:
+    if progress_store.public_settings()["pin_set"]:
+        raise HTTPException(status_code=409, detail="A PIN is already set. Log in instead.")
+    body = await request.json()
+    try:
+        progress_store.set_pin(str(body.get("pin") or ""))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
+    return {"token": progress_store.issue_token()}
+
+
+@app.post("/api/parent/login")
+async def parent_login(request: Request) -> dict:
+    body = await request.json()
+    if not progress_store.check_pin(str(body.get("pin") or "")):
+        await asyncio.sleep(1)  # slow down guessing
+        raise HTTPException(status_code=401, detail="Wrong PIN.")
+    return {"token": progress_store.issue_token()}
+
+
+@app.get("/api/parent/settings")
+async def parent_get_settings(request: Request) -> dict:
+    _require_parent(request)
+    return progress_store.public_settings()
+
+
+@app.put("/api/parent/settings")
+async def parent_put_settings(request: Request) -> dict:
+    _require_parent(request)
+    body = await request.json()
+    if body.get("new_pin"):
+        try:
+            progress_store.set_pin(str(body["new_pin"]))
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+    enabled = body.get("enabled")
+    student = body.get("student")
+    settings = progress_store.update_settings(
+        enabled=bool(enabled) if enabled is not None else None,
+        student=str(student) if student is not None else None,
+    )
+    # A PIN change logs every page out; hand this one a fresh token.
+    if body.get("new_pin"):
+        settings["token"] = progress_store.issue_token()
+    return settings
+
+
+@app.get("/api/parent/reports")
+async def parent_reports(request: Request) -> dict:
+    _require_parent(request)
+    return {"reports": await progress_store.list()}
+
+
+@app.get("/api/parent/reports/{report_id}")
+async def parent_report(report_id: str, request: Request) -> dict:
+    _require_parent(request)
+    report = await progress_store.load(report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Report not found.")
+    return report
+
+
+@app.delete("/api/parent/reports/{report_id}")
+async def parent_delete_report(report_id: str, request: Request) -> dict:
+    _require_parent(request)
+    if not await progress_store.delete(report_id):
+        raise HTTPException(status_code=404, detail="Report not found.")
+    return {"ok": True}
+
+
+async def _save_progress_report(transcript: TutorTranscript) -> None:
+    generate = None
+    if agent is not None:
+        generate = lambda prompt: agent.generate(DEFAULT_REPORT_MODEL, prompt)  # noqa: E731
+    try:
+        report = await build_progress_report(
+            transcript, generate, student=progress_store.student_name()
+        )
+        path = await progress_store.save(report)
+        log.info("[server] progress report saved: %s", path)
+    except Exception:  # noqa: BLE001
+        log.exception("progress report failed")
+
+
+def _schedule_progress_report(transcript: TutorTranscript | None) -> None:
+    """After a tutor session: build + store its report, if reports are on
+    and the student actually said something."""
+    if transcript is None:
+        return
+    transcript.finish()
+    if not transcript.has_student_activity() or not progress_store.reports_enabled():
+        return
+    task = asyncio.create_task(_save_progress_report(transcript))
+    _report_tasks.add(task)
+    task.add_done_callback(_report_tasks.discard)
+
 # ---------- Debug prompt captures (session_capture) ----------
 
 @app.get("/api/captures")
@@ -464,7 +585,12 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         live_clients.discard(client_ws)
         return
 
+    # Tutor sessions keep a transcript for the parent progress report.
+    transcript = TutorTranscript(provider=provider) if mode == "tutor" else None
+
     async def safe_send(obj: dict) -> None:
+        if transcript is not None and obj.get("type") == "gemini":
+            transcript.observe_server(obj.get("payload"))
         try:
             await client_ws.send_text(json.dumps(obj))
         except Exception:  # noqa: BLE001
@@ -816,6 +942,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             pass
     finally:
         live_clients.discard(client_ws)
+        _schedule_progress_report(transcript)
 
 
 # ---------- Static frontend (LAST so explicit routes win) ----------
