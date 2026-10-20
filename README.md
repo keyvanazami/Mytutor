@@ -45,13 +45,37 @@ cp .env.example .env
 npm start                    # launches the Python backend
 ```
 
-Open <http://localhost:3123>. `start.mjs` is a thin launcher that picks
+Open <http://localhost:3000> (or the `PORT` in `.env`). `start.mjs` is a thin launcher that picks
 `py -m python_backend` on Windows and `python3 -m python_backend`
 elsewhere. The launcher inherits the parent env (so `.env` works) and
 forwards stdout / stderr / exit code 1:1.
 
 The archived JS backend can still be run manually for comparison —
 `node legacy/backend/server.js` — see [`legacy/README.md`](./legacy/README.md).
+
+### Use it from an iPad
+
+Browsers only give a page the microphone and camera over HTTPS (or on
+`localhost`), so an iPad opening `http://<computer>:3000` gets neither.
+Serve HTTPS with a local certificate:
+
+1. Install [mkcert](https://github.com/FiloSottile/mkcert#installation)
+   and run `scripts/make-cert.sh`. It writes `certs/mytutor.pem` and
+   `certs/mytutor-key.pem` for this computer's name and LAN address.
+2. Add to `.env`:
+   ```
+   SSL_CERTFILE=certs/mytutor.pem
+   SSL_KEYFILE=certs/mytutor-key.pem
+   ```
+3. Trust the certificate on the iPad once: AirDrop the `rootCA.pem` the
+   script points to, install the profile under **Settings > General > VPN &
+   Device Management**, then turn on full trust under **Settings > General >
+   About > Certificate Trust Settings**.
+4. `npm start` prints the `https://<lan-ip>:3000` address to open on the iPad.
+
+If the computer's address changes, run the script again. With
+[Tailscale](https://tailscale.com) on both devices, `tailscale serve 3000`
+is an alternative that needs no certificate setup on the iPad.
 
 ## Run the tests
 
@@ -365,7 +389,7 @@ function tools attached and automatic VAD enabled. Function calls flow
 out via the verbatim `gemini` envelope (`payload.toolCall.functionCalls`)
 and the browser sends back `tool_response`.
 
-The live model defaults to `gemini-2.5-flash-preview-native-audio-dialog`;
+The live model defaults to `gemini-3.8-live`;
 override with `GEMINI_LIVE_MODEL`. Lesson and visual models default to
 `gemini-flash-latest`; override with `GEMINI_LESSON_MODEL` /
 `GEMINI_VISUAL_MODEL`.
@@ -409,7 +433,7 @@ deep dive. Highlights:
   `payload.serverContent.turnComplete`. If a future SDK version
   restructures these, the audio playback glue may need updating.
 - The Gemini Flash Live model name is a moving target. We default to
-  `gemini-2.5-flash-preview-native-audio-dialog`; override via
+  `gemini-3.8-live`; override via
   `GEMINI_LIVE_MODEL`.
 - A "fake" `GEMINI_API_KEY` lets either server boot and serve the static
   page but every WebSocket connection attempt to `/ws` will fail at the

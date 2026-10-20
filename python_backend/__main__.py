@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import os
+import socket
 
 from dotenv import load_dotenv
 import uvicorn
@@ -34,10 +35,49 @@ def _build_log_config() -> dict:
     return config
 
 
+def _lan_ip() -> str | None:
+    """This machine's address on the local network, for the startup hint."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))  # no packet is sent
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
+def tls_files() -> tuple[str, str] | None:
+    """(cert, key) from SSL_CERTFILE / SSL_KEYFILE, or None for plain HTTP.
+
+    An iPad or phone only gets the microphone and camera over HTTPS, so
+    any device other than this computer needs these set (see the README,
+    "Use it from an iPad").
+    """
+    cert = os.environ.get("SSL_CERTFILE", "").strip()
+    key = os.environ.get("SSL_KEYFILE", "").strip()
+    if not cert and not key:
+        return None
+    if not (cert and key):
+        raise SystemExit("[server] set both SSL_CERTFILE and SSL_KEYFILE, or neither.")
+    for path in (cert, key):
+        if not os.path.isfile(path):
+            raise SystemExit(f"[server] TLS file not found: {path} (run scripts/make-cert.sh)")
+    return cert, key
+
+
 def main() -> None:
     # Load .env from the project root (one level up from this file).
     load_dotenv()
     port = int(os.environ.get("PORT", "3000"))
+    tls = tls_files()
+    ip = _lan_ip()
+    if tls:
+        print(f"[server] HTTPS on. iPad/phone: https://{ip or '<this-computer-ip>'}:{port}", flush=True)
+    else:
+        print(
+            "[server] Plain HTTP: the mic and camera only work in a browser on this "
+            "computer (http://localhost). For an iPad, set SSL_CERTFILE/SSL_KEYFILE.",
+            flush=True,
+        )
     # Reload off — we want a deterministic baseline for the JS-vs-Python
     # performance comparison.
     uvicorn.run(
@@ -47,6 +87,8 @@ def main() -> None:
         log_level="info",
         log_config=_build_log_config(),
         reload=False,
+        ssl_certfile=tls[0] if tls else None,
+        ssl_keyfile=tls[1] if tls else None,
     )
 
 

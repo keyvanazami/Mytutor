@@ -36,7 +36,7 @@ npm start                   # via the launcher: cross-platform py/python3
 Or directly:
 
 ```bash
-PORT=3123 python -m python_backend
+PORT=3000 python -m python_backend
 ```
 
 ## Architecture
