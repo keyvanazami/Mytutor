@@ -37,6 +37,7 @@ with the defaults: letter page and the Arducam B0205.
 | `lid.stl` | 1 | Pod cover. Print in a contrasting colour for the two-tone look |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
+| `cap.stl` | 0–1 | Use instead of `lid.stl` for boards with tall IR LEDs beside the lens (see below). Prints top down, no supports |
 
 [`stl/32mm-boards/`](stl/32mm-boards/) has `arm.stl`, `post-1.stl` and
 `post-2.stl` for 32 mm boards with a ~105° lens, such as the Arducam UB0234.
@@ -75,6 +76,32 @@ loose, change `fit` (clearance per side, default 0.2 mm) and re-export.
 Focus the M12 lens once by twisting it in the holder while watching the
 preview, then lock it with the holder's set screw.
 
+## Boards with IR LEDs: use the cap
+
+Some 38 mm night-vision boards have three 5 mm IR LEDs in a column on each
+side of the lens. The LEDs stand about 11 mm proud of the board and sit
+outside the pod floor's lens opening, so the board can't sit on the floor
+bosses. `cap.stl` replaces the lid: it plugs into the same ledge, stands
+11 mm above the pod, and carries the board on four posts so the LED tips
+hang 1.5 mm above the floor while the lens still looks through the opening.
+The arm, base and column are unchanged.
+
+![The cap on the pod, as printed, and in section](cap-render.png)
+
+1. Screw the board to the cap's posts, lens side out, with four M2 × 6–8 mm
+   screws driven up into the posts (they bite into the plastic, no nuts).
+   The post slots take hole patterns from 32 to 35 mm.
+2. Plug the camera cable into the board, then pass the board's light sensor
+   out through the hole in the top of the cap. Inside a closed pod it sees
+   darkness and switches the camera to black-and-white night mode.
+3. Lower the board into the pod and press the cap onto the ledge. The cable
+   runs down the 2.5 mm gap behind the board into the arm's tunnel.
+
+The LED geometry was taken from a photo, so check it before printing: if
+your LEDs stand taller than 11 mm, raise `ir_led_drop`, and export with
+`openscad -D 'part="cap"' -o stl/cap.stl camera_arm.scad`. Raising the board
+by 9.5 mm lifts the lens by the same amount, which barely changes the frame.
+
 ## Changing the design
 
 Open `camera_arm.scad` in [OpenSCAD](https://openscad.org) and change the
@@ -97,7 +124,7 @@ openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_ar
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `lid` and `diffuser`. OpenSCAD prints the lens height and
+`riser`, `arm`, `lid`, `diffuser` and `cap`. OpenSCAD prints the lens height and
 column pieces when it renders.
 
 ## Tips for a readable page
