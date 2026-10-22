@@ -37,7 +37,8 @@ with the defaults: letter page and the Arducam B0205.
 | `lid.stl` | 1 | Pod cover. Print in a contrasting colour for the two-tone look |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
-| `cap.stl` | 0–1 | Use instead of `lid.stl` for boards with tall IR LEDs beside the lens (see below). Prints top down, no supports |
+| `drill-guide.stl` | 0–1 | For camera boards with IR LEDs (see below): drops into an already printed pod to drill the LED holes |
+| `arm-ir-leds.stl` | 0–1 | `arm.stl` with windows in the pod floor for the IR LEDs, if you'd rather reprint than drill |
 
 [`stl/32mm-boards/`](stl/32mm-boards/) has `arm.stl`, `post-1.stl` and
 `post-2.stl` for 32 mm boards with a ~105° lens, such as the Arducam UB0234.
@@ -66,8 +67,9 @@ loose, change `fit` (clearance per side, default 0.2 mm) and re-export.
    diffuser into the step over each pocket.
 5. Seat the camera board on the four slotted bosses with the lens dropping
    through the floor opening, and fix it with M2 screws and nuts. On the
-   B0205, check that the IR LEDs beside the lens pass through the opening too;
-   if they touch, raise `boss_h` and re-export the arm.
+   B0205, check that the IR LEDs beside the lens pass through the opening too.
+   A board with tall IR LEDs at its edges needs the LED holes first (see
+   below).
 6. Plug the cable into the board and press the lid on.
 7. Put the page with its top edge against the front of the base. Go live, say
    "look at my paper", and check the preview. If the image is upside down, turn
@@ -76,31 +78,33 @@ loose, change `fit` (clearance per side, default 0.2 mm) and re-export.
 Focus the M12 lens once by twisting it in the holder while watching the
 preview, then lock it with the holder's set screw.
 
-## Boards with IR LEDs: use the cap
+## Boards with IR LEDs beside the lens
 
-Some 38 mm night-vision boards have three 5 mm IR LEDs in a column on each
-side of the lens. The LEDs stand about 11 mm proud of the board and sit
-outside the pod floor's lens opening, so the board can't sit on the floor
-bosses. `cap.stl` replaces the lid: it plugs into the same ledge, stands
-11 mm above the pod, and carries the board on four posts so the LED tips
-hang 1.5 mm above the floor while the lens still looks through the opening.
-The arm, base and column are unchanged.
+Some 38 mm night-vision boards have three 5 mm IR LEDs in a column at each
+side edge, standing about 19 mm proud of the board. They sit outside the
+pod floor's lens opening, so the board can't seat on the bosses until the
+LEDs have holes to pass through. Through the floor they also stick out
+about 12 mm under the pod and light the page in the camera's night mode.
 
-![The cap on the pod, as printed, and in section](cap-render.png)
+**Already printed the arm:** print `drill-guide.stl`, drop it into the pod
+(its key fits the lens opening), and drill the six holes through the guide
+with a 6.5 mm or 1/4 in bit, starting with a 3 mm pilot. Lift the guide out
+and seat the board as in step 5 below.
 
-1. Screw the board to the cap's posts, lens side out, with four M2 × 6–8 mm
-   screws driven up into the posts (they bite into the plastic, no nuts).
-   The post slots take hole patterns from 32 to 35 mm.
-2. Plug the camera cable into the board, then pass the board's light sensor
-   out through the hole in the top of the cap. Inside a closed pod it sees
-   darkness and switches the camera to black-and-white night mode.
-3. Lower the board into the pod and press the cap onto the ledge. The cable
-   runs down the 2.5 mm gap behind the board into the arm's tunnel.
+**Printing fresh:** use `arm-ir-leds.stl`, which has a window in the floor
+on each side of the lens opening, so no drilling is needed.
 
-The LED geometry was taken from a photo, so check it before printing: if
-your LEDs stand taller than 11 mm, raise `ir_led_drop`, and export with
-`openscad -D 'part="cap"' -o stl/cap.stl camera_arm.scad`. Raising the board
-by 9.5 mm lifts the lens by the same amount, which barely changes the frame.
+![Drill guide, LEDs through the floor, and a section](ir-leds.png)
+
+The LED positions come from a photo and one measurement (19 mm tall): the
+columns are taken 17 mm either side of the lens axis with a 7 mm pitch.
+Check yours against the guide before drilling, and if they differ change
+`ir_led_x`, `ir_led_y` or `ir_led_h` and re-export:
+
+```sh
+openscad -D 'part="drill_guide"' -o stl/drill-guide.stl camera_arm.scad
+openscad -D 'part="arm"' -D ir_leds=true -o stl/arm-ir-leds.stl camera_arm.scad
+```
 
 ## Changing the design
 
@@ -124,7 +128,7 @@ openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_ar
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `lid`, `diffuser` and `cap`. OpenSCAD prints the lens height and
+`riser`, `arm`, `lid`, `diffuser` and `drill_guide`. OpenSCAD prints the lens height and
 column pieces when it renders.
 
 ## Tips for a readable page

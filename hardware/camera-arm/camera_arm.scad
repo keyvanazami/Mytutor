@@ -13,16 +13,12 @@
 // Render one printable part with e.g.
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" (with seg = 0, 1, ...) | "riser"
-//      | "arm" | "lid" | "diffuser" | "cap"
-// The cap replaces the lid for camera boards with tall IR LEDs beside the
-// lens: the board hangs from the cap instead of sitting on the pod floor,
-// so the LEDs clear the floor and no other part changes.
+//      | "arm" | "lid" | "diffuser" | "drill_guide"
 // camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
 //        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
 part = "assembly";
 seg = 0;
-top = "cap";           // pod top in the assembly: "cap" or "lid"
 camera = "b0205";
 is_b0205 = camera == "b0205";
 
@@ -44,21 +40,19 @@ board_screw_d = 2.3;   // M2 clearance
 lens_hole = is_b0205 ? 27 : 21;
 boss_h = 3;            // clearance under the board for solder joints
 
-/* [IR LED board and cap] */
-// Measured from a photo of a 38 mm night-vision board with three 5 mm IR
-// LEDs in a column each side of the lens. Measure yours and adjust.
-ir_led_drop = 11;      // LED tips below the board's lens-side face
-ir_led_x = 16.5;       // LED column centre from the lens axis
-ir_led_y = 7;          // LED pitch within a column (three LEDs)
-ir_led_d = 6;          // LED flange diameter
-ir_gap = 1.5;          // LED tips to the pod floor
-board_t = 1.6;
-cap_hole_min = 32;     // hole pattern range the cap's posts accept
-cap_hole_max = 35;
-cap_screw_d = 1.8;     // M2 screws bite into the posts
-cap_rise = 11;         // how far the cap stands above the pod
-cap_wall = 4.5;
-ldr_hole = 6;          // lets the board's light sensor see the room
+/* [IR LEDs on the camera board] */
+// Some 38 mm night-vision boards have three 5 mm IR LEDs in a column at
+// each side edge, standing far enough proud of the board to poke through
+// the pod floor. ir_leds = true cuts windows for them in the arm's floor;
+// for an arm already printed, drill_guide drops into the pod to drill the
+// six holes instead. Measured: LEDs 19 mm tall, columns at the board edges.
+ir_leds = false;
+ir_led_h = 19;         // LED tips above the board's lens-side face
+ir_led_x = 17;         // LED column centre from the lens axis
+ir_led_y = 7;          // LED pitch within a column
+ir_led_hole = 6.6;     // guide hole for a 6.5 mm (or 1/4 in) drill
+ir_win_x = 21.3;       // floor windows reach this far out (arm variant)
+ir_win_y = 10.5;       // and this far either side of the lens axis
 
 /* [LED strips] */
 led_w = 10;            // strip width (10 mm is the common 5V USB strip)
@@ -119,10 +113,6 @@ seg_len = col_len / n_seg;
 // Camera sits over the middle of the page.
 reach = base_front + page_h / 2;
 pod_back = reach - pod / 2;
-
-// With the cap the board's lens-side face hangs this high above the pod
-// bottom, so the LEDs end ir_gap above the floor.
-board_z = head_t + ir_led_drop + ir_gap;
 
 echo(str("lens height above desk: ", round(lens_h), " mm"));
 echo(str("column: ", n_seg, " piece(s) of ", round(seg_len * 10) / 10,
@@ -238,6 +228,9 @@ module head_cuts() {
     // Lens opening.
     translate([-lens_hole / 2, -lens_hole / 2, -eps])
       cube([lens_hole, lens_hole, head_t + 1]);
+    // Windows beside it for the board's IR LEDs.
+    if (ir_leds)
+      translate([-ir_win_x, -ir_win_y, -eps]) cube([2 * ir_win_x, 2 * ir_win_y, head_t + 1]);
     // Screw slots through boss and floor (nut goes under the floor).
     for (a = [45 : 90 : 315]) rotate(a)
       translate([0, 0, -eps]) board_slot(board_screw_d, head_t + boss_h + 1);
@@ -263,42 +256,20 @@ module lid() {
   soft_slab(pod - 5.4, pod - 5.4, lid_t, pod_r - 2.7, 0.6);
 }
 
-// Replacement for the lid that carries the camera board on four posts.
-// Plugs into the same ledge as the lid, so the printed arm is unchanged.
-// Built in pod coordinates (z = 0 at the pod bottom).
-module cap() {
-  top = pod_h + cap_rise;
-  inner = pod - 5.4 - 2 * cap_wall;
-  post_top = top - 2;
+// Drops onto the pod floor of an arm printed without the IR LED windows,
+// keyed into the lens opening, so a hand drill puts the six LED holes in
+// the right place. Built in pod coordinates.
+module drill_guide() {
+  t = 3;
   difference() {
     union() {
-      // Plug, same outline and depth as the lid.
-      translate([0, 0, pod_h - lid_t]) linear_extrude(lid_t + eps) rrect(pod - 5.4, pod - 5.4, pod_r - 2.7);
-      // Shell: starts at the pod's chamfered rim so the seam reads as a
-      // small groove, then runs flush with the pod walls.
-      hull() {
-        translate([0, 0, pod_h]) linear_extrude(eps) rrect(pod - 2.4, pod - 2.4, pod_r - 1.2);
-        translate([0, 0, pod_h + 1.2]) linear_extrude(top - pod_h - 2.8) rrect(pod, pod, pod_r);
-        translate([0, 0, top - eps]) linear_extrude(eps) rrect(pod - 3.2, pod - 3.2, pod_r - 1.6);
-      }
+      translate([0, 0, head_t]) linear_extrude(t) rrect(pod - 7.6, pod - 7.6, pod_r - 3.8);
+      translate([0, 0, head_t - 2]) linear_extrude(2 + eps) rrect(lens_hole - 0.6, lens_hole - 0.6, 0.5);
     }
-    difference() {
-      translate([0, 0, pod_h - lid_t - 1]) linear_extrude(post_top - pod_h + lid_t + 1)
-        rrect(inner, inner, pod_r - 2.7 - cap_wall / 2);
-      // Posts down to the board's back face.
-      for (a = [45 : 90 : 315]) rotate(a)
-        translate([0, 0, board_z + board_t]) cap_slot(5.5, post_top);
-    }
-    for (a = [45 : 90 : 315]) rotate(a)
-      translate([0, 0, board_z + board_t - eps]) cap_slot(cap_screw_d, 10);
-    translate([0, 0, post_top - 1]) cylinder(d = ldr_hole, h = 4);
-  }
-}
-
-module cap_slot(d, h) {
-  hull() {
-    translate([cap_hole_min / 2 * sqrt(2), 0, 0]) cylinder(d = d, h = h);
-    translate([cap_hole_max / 2 * sqrt(2), 0, 0]) cylinder(d = d, h = h);
+    for (a = [45 : 90 : 315]) rotate(a) translate([0, 0, head_t - 1]) board_slot(7, t + 2);
+    translate([0, 0, head_t - 3]) cylinder(d = 14, h = t + 4);
+    for (s = [-1, 1], j = [-1 : 1])
+      translate([s * ir_led_x, j * ir_led_y, head_t - 1]) cylinder(d = ir_led_hole, h = t + 2);
   }
 }
 
@@ -325,22 +296,20 @@ module camera_dummy() {
   }
 }
 
-// The IR board as hung from the cap, in pod coordinates.
+// A night-vision board on the floor bosses, LEDs pointing down through the
+// floor. Pod coordinates.
 module ir_board_dummy() {
-  translate([0, 0, board_z]) {
-    color([0.1, 0.1, 0.12]) difference() {
-      translate([-19, -19, 0]) cube([38, 38, board_t]);
-      for (x = [-17, 17], y = [-17, 17]) translate([x, y, -1]) cylinder(d = 2, h = 4);
-    }
+  translate([0, 0, head_t + boss_h]) {
+    color([0.1, 0.1, 0.12]) translate([-19, -19, 0]) cube([38, 38, 1.6]);
     color("black") {
       translate([-8.5, -8.5, -6]) cube([17, 17, 6]);
-      translate([0, 0, -board_z - lens_drop]) cylinder(d = 14, h = board_z + lens_drop);
+      translate([0, 0, -head_t - boss_h - lens_drop]) cylinder(d = 14, h = head_t + boss_h + lens_drop);
     }
-    color([0.85, 0.9, 0.95, 0.8]) for (s = [-1, 1], j = [-1 : 1])
+    color([0.85, 0.9, 0.95]) for (s = [-1, 1], j = [-1 : 1])
       translate([s * ir_led_x, j * ir_led_y, 0]) mirror([0, 0, 1]) {
-        cylinder(d = ir_led_d, h = 1);
-        cylinder(d = 5, h = ir_led_drop - 2.5);
-        translate([0, 0, ir_led_drop - 2.5]) sphere(d = 5);
+        cylinder(d = 5.8, h = 1);
+        cylinder(d = 5, h = ir_led_h - 2.5);
+        translate([0, 0, ir_led_h - 2.5]) sphere(d = 5);
       }
   }
 }
@@ -357,13 +326,9 @@ module assembly() {
     color(c) translate([0, 0, col_bottom + i * seg_len]) post(i);
   translate([0, 0, arm_z]) {
     color(c) arm();
-    if (top == "cap") translate([0, reach, 0]) {
-      color([0.25, 0.25, 0.27]) cap();
-      ir_board_dummy();
-    } else {
-      color([0.25, 0.25, 0.27]) translate([0, reach, pod_h - lid_t]) lid();
-      translate([0, reach, head_t]) camera_dummy();
-    }
+    color([0.25, 0.25, 0.27]) translate([0, reach, pod_h - lid_t]) lid();
+    if (ir_leds) translate([0, reach, 0]) ir_board_dummy();
+    else translate([0, reach, head_t]) camera_dummy();
     color([1, 0.95, 0.75]) for (s = [-1, 1])
       translate([s * (pod / 2 + 2 + led_len / 2) - led_len / 2, reach - led_w / 2, -0.4])
         cube([led_len, led_w, 0.8]);
@@ -381,5 +346,5 @@ else if (part == "riser") translate([0, 0, riser_len]) rotate([180, 0, 0]) riser
 else if (part == "arm") arm();
 else if (part == "lid") lid();
 else if (part == "diffuser") diffuser();
-// The cap prints top down, posts pointing up.
-else if (part == "cap") translate([0, 0, pod_h + cap_rise]) rotate([180, 0, 0]) cap();
+// The guide prints upside down, key pointing up.
+else if (part == "drill_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) drill_guide();
