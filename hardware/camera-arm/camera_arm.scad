@@ -13,7 +13,7 @@
 // Render one printable part with e.g.
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" (with seg = 0, 1, ...) | "riser"
-//      | "arm" | "lid" | "diffuser" | "drill_guide"
+//      | "arm" | "lid" | "diffuser" | "cut_guide"
 // camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
 //        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
@@ -43,16 +43,21 @@ boss_h = 3;            // clearance under the board for solder joints
 /* [IR LEDs on the camera board] */
 // Some 38 mm night-vision boards have three 5 mm IR LEDs in a column at
 // each side edge, standing far enough proud of the board to poke through
-// the pod floor. ir_leds = true cuts windows for them in the arm's floor;
-// for an arm already printed, drill_guide drops into the pod to drill the
-// six holes instead. Measured: LEDs 19 mm tall, columns at the board edges.
+// the pod floor. ir_leds = true opens a slot for each column in the arm's
+// floor, widening the lens opening sideways; for an arm already printed,
+// cut_guide drops into the pod to mark and guide cutting the same slots.
+// Measured: LEDs 19 mm tall, columns at the board edges.
 ir_leds = false;
 ir_led_h = 19;         // LED tips above the board's lens-side face
 ir_led_x = 17;         // LED column centre from the lens axis
 ir_led_y = 7;          // LED pitch within a column
-ir_led_hole = 6.6;     // guide hole for a 6.5 mm (or 1/4 in) drill
-ir_win_x = 21.3;       // floor windows reach this far out (arm variant)
-ir_win_y = 10.5;       // and this far either side of the lens axis
+ir_win_x = 21;         // LED slots reach this far out from the lens axis
+ir_win_y = 11;         // and this far either side of it
+// The board's light sensor hangs off one edge on a wire lead; a notch off
+// the lens opening at the front and back lets it poke through and see the
+// room, whichever way round the board goes.
+ldr_w = 7;
+ldr_y = 20;
 
 /* [LED strips] */
 led_w = 10;            // strip width (10 mm is the common 5V USB strip)
@@ -230,7 +235,7 @@ module head_cuts() {
       cube([lens_hole, lens_hole, head_t + 1]);
     // Windows beside it for the board's IR LEDs.
     if (ir_leds)
-      translate([-ir_win_x, -ir_win_y, -eps]) cube([2 * ir_win_x, 2 * ir_win_y, head_t + 1]);
+      ir_cuts(-eps, head_t + 1);
     // Screw slots through boss and floor (nut goes under the floor).
     for (a = [45 : 90 : 315]) rotate(a)
       translate([0, 0, -eps]) board_slot(board_screw_d, head_t + boss_h + 1);
@@ -256,10 +261,21 @@ module lid() {
   soft_slab(pod - 5.4, pod - 5.4, lid_t, pod_r - 2.7, 0.6);
 }
 
-// Drops onto the pod floor of an arm printed without the IR LED windows,
-// keyed into the lens opening, so a hand drill puts the six LED holes in
-// the right place. Built in pod coordinates.
-module drill_guide() {
+// Drops onto the pod floor of an arm printed without the IR LED slots,
+// keyed into the lens opening; its cut-outs show where to drill and file
+// the floor away. Built in pod coordinates.
+// LED slots beside the lens opening and the light sensor notches, from z0
+// up by h; grow pushes the LED slots further out.
+module ir_cuts(z0, h, grow = 0) {
+  for (s = [-1, 1]) {
+    translate([s > 0 ? lens_hole / 2 - eps : -ir_win_x - grow, -ir_win_y, z0])
+      cube([ir_win_x + grow - lens_hole / 2 + eps, 2 * ir_win_y, h]);
+    translate([-ldr_w / 2, s > 0 ? lens_hole / 2 - eps : -ldr_y, z0])
+      cube([ldr_w, ldr_y - lens_hole / 2 + eps, h]);
+  }
+}
+
+module cut_guide() {
   t = 3;
   difference() {
     union() {
@@ -268,8 +284,7 @@ module drill_guide() {
     }
     for (a = [45 : 90 : 315]) rotate(a) translate([0, 0, head_t - 1]) board_slot(7, t + 2);
     translate([0, 0, head_t - 3]) cylinder(d = 14, h = t + 4);
-    for (s = [-1, 1], j = [-1 : 1])
-      translate([s * ir_led_x, j * ir_led_y, head_t - 1]) cylinder(d = ir_led_hole, h = t + 2);
+    ir_cuts(head_t - 1, t + 2, 2);
   }
 }
 
@@ -347,4 +362,4 @@ else if (part == "arm") arm();
 else if (part == "lid") lid();
 else if (part == "diffuser") diffuser();
 // The guide prints upside down, key pointing up.
-else if (part == "drill_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) drill_guide();
+else if (part == "cut_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) cut_guide();
