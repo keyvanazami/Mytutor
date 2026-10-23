@@ -7,6 +7,10 @@ student's work.
 
 ![Assembled stand over a letter page](preview.png)
 
+The camera seats on sloped bosses so it leans 10° away from the column,
+toward the student, which keeps the top of the page in view and moves the
+centre of the picture about 4 cm further from the base than straight down.
+
 The column is slim and smooth, the arm tapers toward a small camera pod with
 an LED wing on each side, and every cable runs inside: up the column, along
 the arm and out a channel under the base. The stand sits behind the top edge
@@ -47,8 +51,14 @@ The base, lid, riser and diffusers are shared.
 Matte white or light grey PLA looks best, 0.2 mm layers (0.12 mm for the
 column if you want the smoothest finish), 3 walls, 20 % infill. Nothing needs
 supports: the sockets, ballast pockets and LED pockets all open onto the bed,
-and the cable tunnels are short bridges. If the joints are too tight or too
-loose, change `fit` (clearance per side, default 0.2 mm) and re-export.
+and the cable tunnels are short bridges.
+
+Each column end that goes into the base or the arm, and each spigot, has a
+thin crush rib down every face. The ribs stand 0.25 mm past the socket wall
+and shave down as you push the piece in, so the joint ends up snug however
+your printer runs. If a joint won't go in, lower `grip`; if it still rocks,
+raise it (0.4 is about the most that presses in by hand) and reprint the
+posts. `fit` is the clearance of the joint itself, default 0.2 mm per side.
 
 ![Underside of the arm: lens opening, LED pockets and wire channel](underside.png)
 
@@ -71,7 +81,8 @@ loose, change `fit` (clearance per side, default 0.2 mm) and re-export.
    A board with tall IR LEDs at its edges needs the LED holes first (see
    below).
 6. Plug the cable into the board and press the lid on.
-7. Put the page with its top edge against the front of the base. Go live, say
+7. Put the page with its top edge against the front of the base, or a few
+   centimetres in front of it. Go live, say
    "look at my paper", and check the preview. If the image is upside down, turn
    the camera board 180°. If the page is rotated 90°, turn it 90°.
 
@@ -120,6 +131,10 @@ the page fills the frame.
 - **Another camera:** set `camera = "32mm"` for 32 mm boards, then set
   `cam_hfov` to the lens's horizontal field of view. For the Arducam IMX323
   low-distortion board (83° diagonal) use `cam_hfov = 75`.
+- **Camera aim:** `cam_tilt` (default 10°) leans the lens away from the
+  column. If the picture still shows mostly the desk next to the base, raise
+  it; if the far edge of the page gets cut off, lower it. Each 5° moves the
+  centre of view about 2 cm. Only the arm needs reprinting.
 - **A taller printer:** raise `max_seg` (default 200 mm) and the column prints
   in one piece once it fits.
 
