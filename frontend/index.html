@@ -59,7 +59,12 @@
             </select>
           </label>
           <div class="debug-row">Status: <span id="status-text">Not connected</span></div>
-          <div class="debug-row">Paper camera: <span id="paper-status">off</span></div>
+          <label class="debug-row">Paper camera
+            <select id="paper-camera-select">
+              <option value="">Automatic (not the built-in one)</option>
+            </select>
+          </label>
+          <div class="debug-row">Camera status: <span id="paper-status">off</span></div>
           <img id="paper-preview" class="paper-preview" alt="Last photo of the paper the tutor looked at" />
         </div>
         <div class="debug-section grow">

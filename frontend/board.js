@@ -10,7 +10,12 @@
 import { createSilenceGate } from "/silence-gate.js";
 import { createThinkingTracker } from "/thinking.js";
 import { createLatencyPanel } from "/latency-panel.js";
-import { PAPER_TOOL_NAME, PaperCamera, geminiPaperToolResponse } from "/paper-capture.js";
+import {
+  PAPER_TOOL_NAME,
+  PaperCamera,
+  geminiPaperToolResponse,
+  listPaperCameras,
+} from "/paper-capture.js";
 import { extractToolCalls } from "/live-mode.js";
 import { normalizeBoardArgs, renderBoard } from "/board-render.js";
 
@@ -23,6 +28,7 @@ const statusText = $("status-text");
 const providerSelect = $("provider-select");
 const paperStatus = $("paper-status");
 const paperPreview = $("paper-preview");
+const paperCameraSelect = $("paper-camera-select");
 const transcriptEl = $("transcript");
 const eventLogEl = $("event-log");
 const thinkingBrain = $("thinking-brain");
@@ -264,10 +270,44 @@ function closeMic() {
 
 // ---------- Paper camera ----------
 
+const PAPER_CAM_KEY = "mytutor.paperCamera";
+let savedPaperCam = "";
+try {
+  savedPaperCam = localStorage.getItem(PAPER_CAM_KEY) || "";
+} catch {}
+
 const paperCamera = new PaperCamera({
+  deviceId: savedPaperCam || undefined,
   labelMatch: params.get("paperCam") || undefined,
   crop: parseCrop(params.get("paperCrop")),
   preview: paperPreview,
+});
+
+// Debug panel camera picker. "Automatic" skips the laptop's own camera;
+// a pick is remembered on this device.
+async function refreshCameraPicker() {
+  let cams = [];
+  try {
+    cams = await listPaperCameras();
+  } catch {}
+  const keep = paperCameraSelect.value || savedPaperCam;
+  paperCameraSelect.length = 1;
+  for (const cam of cams) paperCameraSelect.add(new Option(cam.label, cam.deviceId));
+  paperCameraSelect.value = cams.some((c) => c.deviceId === keep) ? keep : "";
+}
+refreshCameraPicker();
+navigator.mediaDevices?.addEventListener?.("devicechange", refreshCameraPicker);
+paperCameraSelect.addEventListener("change", () => {
+  savedPaperCam = paperCameraSelect.value;
+  try {
+    if (savedPaperCam) localStorage.setItem(PAPER_CAM_KEY, savedPaperCam);
+    else localStorage.removeItem(PAPER_CAM_KEY);
+  } catch {}
+  paperCamera.setDevice(savedPaperCam);
+  if (paperCamera.isOpen) {
+    paperCamera.close();
+    openPaperCamera();
+  }
 });
 
 function parseCrop(raw) {
@@ -284,7 +324,10 @@ function openPaperCamera() {
   paperStatus.textContent = "connecting…";
   paperCamera
     .open()
-    .then((label) => (paperStatus.textContent = label))
+    .then((label) => {
+      paperStatus.textContent = label;
+      refreshCameraPicker(); // labels appear once permission is granted
+    })
     .catch((err) => (paperStatus.textContent = `off (${err?.message ?? err})`));
 }
 

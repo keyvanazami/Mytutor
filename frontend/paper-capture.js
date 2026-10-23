@@ -171,7 +171,10 @@ export function warpPage(src, corners, width, height) {
 // Pick the overhead camera from enumerateDevices() output. An explicit
 // deviceId or label match wins; otherwise prefer anything that doesn't
 // look like the laptop/tablet's built-in camera.
-const BUILT_IN = /facetime|built-?in|integrated|front|back camera|rear camera|isight/i;
+// Newer Macs call theirs "MacBook Pro Camera"; Continuity Camera adds the
+// iPhone ("iPhone Camera", "Desk View Camera").
+const BUILT_IN =
+  /facetime|built-?in|integrated|front|back camera|rear camera|isight|macbook|imac|studio display|iphone|ipad|desk view|continuity/i;
 
 export function pickPaperCamera(devices, { deviceId, labelMatch } = {}) {
   const cams = (devices || []).filter((d) => d && d.kind === "videoinput");
@@ -248,6 +251,22 @@ export function openaiPaperResponseEvents(callId, snap) {
 
 // ---------- Browser-only below ----------
 
+function cameraConstraints(deviceId) {
+  return {
+    video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    audio: false,
+  };
+}
+
+// Cameras for the Debug panel picker: [{ deviceId, label }]. Labels are
+// blank until the page has had camera permission once.
+export async function listPaperCameras() {
+  const devices = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+  return devices
+    .filter((d) => d.kind === "videoinput")
+    .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }));
+}
+
 // Owns the overhead camera stream and a hidden <video> to grab stills
 // from. open() asks for camera permission, so call it from a user
 // gesture (e.g. "Go live") rather than mid-conversation.
@@ -271,24 +290,34 @@ export class PaperCamera {
     return !!this.stream;
   }
 
+  // Point at a specific camera (from listPaperCameras). Takes effect on
+  // the next open(); close() first to switch a running camera.
+  setDevice(deviceId) {
+    this.opts = { ...this.opts, deviceId: deviceId || undefined };
+  }
+
   async open() {
     if (this.stream) return this.label;
     const md = navigator.mediaDevices;
-    // Labels are blank until the page has camera permission, so ask once
-    // with any camera, then pick the overhead one and reopen if needed.
-    let stream = await md.getUserMedia({ video: true, audio: false });
-    const choice = pickPaperCamera(await md.enumerateDevices(), this.opts);
-    const current = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
-    if (choice && choice.deviceId && choice.deviceId !== current) {
-      stream.getTracks().forEach((t) => t.stop());
-      stream = await md.getUserMedia({
-        video: {
-          deviceId: { exact: choice.deviceId },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-        },
-        audio: false,
-      });
+    // Labels are blank until the page has camera permission. With
+    // permission already granted, pick first so the laptop's own camera
+    // never switches on. Otherwise ask once with any camera, then pick
+    // the overhead one and reopen if needed.
+    let devices = await md.enumerateDevices();
+    let choice = devices.some((d) => d.kind === "videoinput" && d.label)
+      ? pickPaperCamera(devices, this.opts)
+      : null;
+    let stream = choice?.deviceId
+      ? await md.getUserMedia(cameraConstraints(choice.deviceId)).catch(() => null)
+      : null;
+    if (!stream) {
+      stream = await md.getUserMedia({ video: true, audio: false });
+      choice = pickPaperCamera(await md.enumerateDevices(), this.opts);
+      const current = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+      if (choice && choice.deviceId && choice.deviceId !== current) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = await md.getUserMedia(cameraConstraints(choice.deviceId));
+      }
     }
     const video = document.createElement("video");
     video.muted = true;
