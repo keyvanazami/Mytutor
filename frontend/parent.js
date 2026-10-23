@@ -160,6 +160,7 @@ async function renderReport(id) {
     n(s.student_turns, "turn by the student", "turns by the student"),
     n(s.paper_looks, "paper check", "paper checks"),
     n(s.board_writes, "board note", "board notes"),
+    ...(s.away_count ? [`${n(s.away_count, "time", "times")} in another window (${formatDuration(s.away_sec)})`] : []),
   ].map(escapeHtml).join(" · ");
   const problems = (a?.problems || [])
     .map((p) => {
@@ -185,6 +186,7 @@ async function renderReport(id) {
       if (e.role === "student" || e.role === "tutor")
         return `<li class="${e.role}"><span class="stamp">${stamp}</span><b>${e.role === "student" ? "Student" : "Tutor"}</b> ${escapeHtml(e.text)}</li>`;
       if (e.role === "paper") return `<li class="note"><span class="stamp">${stamp}</span>Tutor looked at the paper</li>`;
+      if (e.role === "away") return `<li class="note"><span class="stamp">${stamp}</span>Came back after ${escapeHtml(formatDuration(e.seconds))} in another window</li>`;
       if (e.kind === "clear") return `<li class="note"><span class="stamp">${stamp}</span>Board cleared</li>`;
       return `<li class="note"><span class="stamp">${stamp}</span>Board: <code>${escapeHtml(e.content)}</code>${e.caption ? ` (${escapeHtml(e.caption)})` : ""}</li>`;
     })

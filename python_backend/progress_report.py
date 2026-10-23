@@ -38,7 +38,9 @@ rules: it never gives the final answer and climbs a hint ladder one rung at a ti
   breakdown = splits the student's current step into a smaller sub-question
 
 Read the session transcript below (speech is auto-transcribed, so expect small
-errors; BOARD lines are what the tutor wrote on the blackboard). Return ONLY a
+errors; BOARD lines are what the tutor wrote on the blackboard; "came back
+after N s in another window or tab" lines are times the student left the
+tutor, which should count against engagement when frequent or long). Return ONLY a
 JSON object with exactly these keys:
 {{
   "subject": "e.g. Math, Physics, Reading",

@@ -3,6 +3,7 @@ import unittest
 
 from python_backend.openai_realtime import gemini_tools_to_openai
 from python_backend.tutor_mode import (
+    PAPER_NUDGE_TEXT,
     SOCRATIC_RULES,
     build_tutor_system_instruction,
     build_tutor_tool_declarations,
@@ -42,6 +43,27 @@ class TutorModeTest(unittest.TestCase):
 
     def test_relook_after_context_drops(self):
         self.assertIn("no longer sure which problem", build_tutor_system_instruction())
+
+    def test_answers_from_pushed_photo(self):
+        # frontend/paper-watch.js pushes the page when the pen stops, so the
+        # tutor should not spend a turn on lookAtPaper first.
+        text = build_tutor_system_instruction()
+        self.assertIn("arrives on its own each time they stop writing", text)
+        self.assertIn("answer from the newest photo", text)
+
+    def test_paper_nudge_is_short_and_skips_tool(self):
+        self.assertIn("stopped writing", PAPER_NUDGE_TEXT)
+        self.assertIn("do not call lookAtPaper", PAPER_NUDGE_TEXT)
+        from python_backend import server
+        self.assertIs(server.PAPER_NUDGE_TEXT, PAPER_NUDGE_TEXT)
+
+    def test_focus_notes(self):
+        from python_backend.tutor_mode import focus_away_text, focus_back_text
+        self.assertIn("do not reply", focus_away_text(25))
+        self.assertIn("25 seconds", focus_away_text(25))
+        back = focus_back_text(60)
+        self.assertIn("60", back)
+        self.assertIn("without scolding", back)
 
     def test_board_tool_forbids_answer(self):
         board = build_tutor_tool_declarations()[0].function_declarations[1]

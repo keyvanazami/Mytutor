@@ -63,3 +63,20 @@ test("summary gives median and p90 per kind", () => {
   assert.equal(formatLatencySummary(s), "speech median 500 ms, p90 900 ms (n=10)");
   assert.equal(formatLatencySummary({}), "no samples yet");
 });
+
+test("writing latency is pen stop to the first audio of the next turn", () => {
+  const m = createLatencyMeter();
+  m.noteWritingNudge(1000);
+  assert.deepEqual(m.noteModelAudio(3500), [{ kind: "writing", ms: 2500 }]);
+  assert.deepEqual(m.noteModelAudio(3600), []);
+  assert.equal(summarizeLatency(m.samples).writing.median, 2500);
+});
+
+test("writing nudge while the tutor talks waits for its next turn", () => {
+  const m = createLatencyMeter();
+  m.noteModelAudio(0);
+  m.noteWritingNudge(100);
+  assert.deepEqual(m.noteModelAudio(200), []);
+  m.noteTurnEnd();
+  assert.deepEqual(m.noteModelAudio(1100), [{ kind: "writing", ms: 1000 }]);
+});

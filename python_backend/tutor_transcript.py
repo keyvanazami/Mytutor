@@ -3,7 +3,8 @@
 The WS relay feeds every Gemini-shaped server message through
 ``TutorTranscript.observe_server``. It keeps the spoken turns (student and tutor
 transcriptions, merged per turn), the board writes and paper looks, each
-with seconds since the session opened. Audio and photo bytes are never
+with seconds since the session opened, plus time spent in other windows
+(``note_away``). Audio and photo bytes are never
 kept. The progress report (progress_report.py) is built from this.
 
 OpenAI Realtime sessions go through the same path: the adapter in
@@ -81,6 +82,12 @@ class TutorTranscript:
             elif name == "lookAtPaper":
                 self.entries.append({"t": self._elapsed(), "role": "paper"})
 
+    def note_away(self, seconds: int) -> None:
+        """The student left the tutor window for ``seconds`` (logged on return)."""
+        if seconds > 0:
+            self._close_turns()
+            self.entries.append({"t": self._elapsed(), "role": "away", "seconds": int(seconds)})
+
     def finish(self) -> None:
         if self.ended_at is None:
             self.ended_at = datetime.now(timezone.utc).isoformat()
@@ -105,6 +112,8 @@ class TutorTranscript:
             "board_writes": sum(1 for e in self.entries if e["role"] == "board" and e.get("kind") != "clear"),
             "paper_looks": count("paper"),
             "student_words": sum(len(e["text"].split()) for e in self.entries if e["role"] == "student"),
+            "away_count": count("away"),
+            "away_sec": sum(e["seconds"] for e in self.entries if e["role"] == "away"),
         }
 
     def has_student_activity(self) -> bool:
@@ -120,6 +129,8 @@ class TutorTranscript:
                 lines.append(f"{stamp} {role.upper()}: {e['text'].strip()}")
             elif role == "paper":
                 lines.append(f"{stamp} (tutor looked at the student's paper)")
+            elif role == "away":
+                lines.append(f"{stamp} (student came back after {e['seconds']} s in another window or tab)")
             elif e.get("kind") == "clear":
                 lines.append(f"{stamp} (board cleared)")
             else:

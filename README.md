@@ -12,8 +12,14 @@ slides via function tools.
 live voice session (`/ws?mode=tutor`, Gemini Live or OpenAI Realtime).
 The student works on paper; the tutor talks, calls `lookAtPaper` to see
 the overhead camera, and puts text, LaTeX or (animated) SVG on a full-
-screen blackboard with `showOnBoard` / `clearBoard`. A buzzing brain
-shows while it is thinking. **Debug** (or `?debug=1`) opens a side panel
+screen blackboard with `showOnBoard` / `clearBoard`. The page also
+watches the camera and pushes a photo as soon as the pen stops for about
+a second (`frontend/paper-watch.js`), so the tutor already has the
+latest work when asked and can glance at a finished step unprompted
+(both switchable in Debug; the latency stopwatch times pen stop to
+first word as `writing`). If the student switches to another window or
+tab for 20 s the tutor is told, and welcomes them back on return; time
+away shows in the parent report (`frontend/focus-watch.js`). A buzzing brain shows while it is thinking. **Debug** (or `?debug=1`) opens a side panel
 with the voice model picker, camera status and last photo, transcript
 and event log. The lesson reader below is still at `/classic.html`.
 

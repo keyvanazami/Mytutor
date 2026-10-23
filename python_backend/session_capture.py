@@ -199,22 +199,29 @@ class SessionCapture:
         elif kind == "tts_request":
             self.injected_text(str(msg.get("text") or ""), source="tts_request")
         elif kind == "paper_frame":
-            self._save_photo(msg)
+            self._pending_photo = self._save_photo(msg)
+        elif kind == "paper_update":
+            # Pushed when the pen stopped (frontend/paper-watch.js): it is
+            # what the model sees for the next thing the student says.
+            photo = self._save_photo(msg)
+            if photo is not None:
+                photo["source"] = "paper_watch"
+                self._open_turn()["user"]["photos"].append(photo)
         elif kind == "tool_response":
             self._tool_response(msg)
 
-    def _save_photo(self, msg: dict) -> None:
+    def _save_photo(self, msg: dict) -> dict | None:
         try:
             data = base64.b64decode(msg.get("data") or "")
         except Exception:  # noqa: BLE001
-            return
+            return None
         if not data:
-            return
+            return None
         self.photos += 1
         name = f"photo-{self.photos:03d}.jpg"
         self.photo_dir.mkdir(parents=True, exist_ok=True)
         (self.photo_dir / name).write_bytes(data)
-        self._pending_photo = {
+        return {
             "file": f"{self.session_id}/{name}",
             "bytes": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),

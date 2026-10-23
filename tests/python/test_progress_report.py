@@ -67,6 +67,20 @@ class TranscriptTest(unittest.TestCase):
         self.assertIn("BOARD [math]: 2x + 3 = 7 — start", tr.as_text())
         self.assertIn("[00:05] STUDENT: 2x plus 3 equals 7", tr.as_text())
 
+    def test_time_in_other_windows(self):
+        clock = FakeClock()
+        tr = TutorTranscript(clock=clock)
+        clock.now = 70
+        tr.note_away(45)
+        tr.note_away(0)  # ignored
+        clock.now = 200
+        tr.note_away(12)
+        stats = tr.stats()
+        self.assertEqual(stats["away_count"], 2)
+        self.assertEqual(stats["away_sec"], 57)
+        self.assertIn("[01:10] (student came back after 45 s in another window or tab)", tr.as_text())
+        self.assertEqual(tr.turns()[0], {"t": 70, "role": "away", "seconds": 45})
+
     def test_no_student_speech(self):
         tr = TutorTranscript()
         tr.observe_server({"serverContent": {"outputTranscription": {"text": "Hello?"}}})
