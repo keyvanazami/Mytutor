@@ -84,6 +84,17 @@ test("pickPaperCamera prefers an external camera over the built-in one", () => {
   );
 });
 
+test("pickPaperCamera skips Mac and Continuity Camera names", () => {
+  const devices = [
+    { kind: "videoinput", deviceId: "mbp", label: "MacBook Pro Camera" },
+    { kind: "videoinput", deviceId: "phone", label: "Keyvan's iPhone Camera" },
+    { kind: "videoinput", deviceId: "desk", label: "Desk View Camera" },
+    { kind: "videoinput", deviceId: "usb", label: "Arducam OV2710 USB Camera" },
+  ];
+  assert.equal(pickPaperCamera(devices).deviceId, "usb");
+  assert.equal(pickPaperCamera(devices, { deviceId: "mbp" }).deviceId, "mbp");
+});
+
 test("dataUrlToBase64 strips the data URL prefix", () => {
   assert.equal(dataUrlToBase64("data:image/jpeg;base64,QUJD"), "QUJD");
   assert.equal(dataUrlToBase64("nope"), "");
