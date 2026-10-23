@@ -357,6 +357,39 @@ export class PaperCamera {
     return canvas.toDataURL("image/jpeg", this.quality);
   }
 
+  // Tiny greyscale thumbnail of the page area for paper-watch.js
+  // (Uint8Array, `width` wide), or null before the first frame. Cheap
+  // enough to run several times a second.
+  signature(width = 120) {
+    const v = this.video;
+    if (!v || !v.videoWidth) return null;
+    let { sx, sy, sw, sh } = cropRect(v.videoWidth, v.videoHeight, this.crop);
+    if (this.corners) {
+      const xs = this.corners.map((p) => p.x * v.videoWidth);
+      const ys = this.corners.map((p) => p.y * v.videoHeight);
+      sx = Math.max(0, Math.min(...xs));
+      sy = Math.max(0, Math.min(...ys));
+      sw = Math.max(1, Math.min(v.videoWidth, Math.max(...xs)) - sx);
+      sh = Math.max(1, Math.min(v.videoHeight, Math.max(...ys)) - sy);
+    }
+    const w = width;
+    const h = Math.max(1, Math.round((sh / sw) * width));
+    if (!this.sigCanvas) this.sigCanvas = document.createElement("canvas");
+    const canvas = this.sigCanvas;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    const grey = new Uint8Array(w * h);
+    for (let i = 0; i < grey.length; i++) {
+      grey[i] = (rgba[i * 4] * 77 + rgba[i * 4 + 1] * 150 + rgba[i * 4 + 2] * 29) >> 8;
+    }
+    return grey;
+  }
+
   close() {
     this.stream?.getTracks().forEach((t) => t.stop());
     if (this.video) this.video.srcObject = null;

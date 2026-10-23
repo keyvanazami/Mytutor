@@ -52,7 +52,11 @@ from .progress_report import DEFAULT_REPORT_MODEL, build_progress_report
 from .progress_store import ProgressStore
 from .tutor_transcript import TutorTranscript
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
-from .tutor_mode import build_tutor_system_instruction, build_tutor_tool_declarations
+from .tutor_mode import (
+    PAPER_NUDGE_TEXT,
+    build_tutor_system_instruction,
+    build_tutor_tool_declarations,
+)
 from .session_capture import SessionCapture, capture_dir, is_valid_session_id, list_captures
 from .research import SOURCE_IDS, SOURCE_LABELS, normalize_source_ids
 from .visual_generator import DEFAULT_VISUAL_MODEL
@@ -884,6 +888,27 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                         data=base64.b64decode(data_b64),
                                         mime_type=parsed.get("mimeType") or "image/jpeg",
                                     )
+                                )
+                        elif msg_type == "paper_update":
+                            # Tutor mode: the pen stopped (frontend/paper-watch.js),
+                            # so the browser pushed the page before anyone asked.
+                            # With nudge, also ask the tutor to glance at it.
+                            data_b64 = parsed.get("data", "")
+                            if data_b64:
+                                image = base64.b64decode(data_b64)
+                                mime = parsed.get("mimeType") or "image/jpeg"
+                                add_image = getattr(session, "add_image", None)
+                                if add_image is not None:
+                                    await add_image(image, mime)
+                                else:
+                                    await session.send_realtime_input(
+                                        video=types.Blob(data=image, mime_type=mime)
+                                    )
+                            if parsed.get("nudge") and mode == "tutor":
+                                cap("injected_text", PAPER_NUDGE_TEXT, source="paper_nudge")
+                                await session.send_client_content(
+                                    turns={"role": "user", "parts": [{"text": PAPER_NUDGE_TEXT}]},
+                                    turn_complete=True,
                                 )
                         elif msg_type == "tool_response":
                             # Live mode only. Browser executed a function call

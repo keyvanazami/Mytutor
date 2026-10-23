@@ -3,7 +3,8 @@
 // localStorage. Used by the board (index.html) and the classic UI.
 //
 // Times end of student speech -> first tutor audio, and lookAtPaper call
-// -> first audio after the photo, on the browser clock. Each sample goes
+// -> first audio after the photo, and pen stopped -> first audio after
+// the "done writing" nudge, on the browser clock. Each sample goes
 // to the event log and the last 500 are kept across sessions. On by
 // default; the "Latency stopwatch" checkbox turns it off.
 
@@ -71,6 +72,9 @@ export function createLatencyPanel({ logEvent, getProvider }) {
     },
     photo() {
       if (enabled) meter.notePhotoRequest(performance.now());
+    },
+    writing(stoppedAt) {
+      if (enabled) meter.noteWritingNudge(stoppedAt);
     },
     turnEnd() {
       meter.noteTurnEnd();

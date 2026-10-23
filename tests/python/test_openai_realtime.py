@@ -180,6 +180,18 @@ class SessionTests(unittest.TestCase):
         run(s.send_tool_response(function_responses=[{"id": "x", "response": {}}]))
         self.assertNotIn("input_image", json.dumps(ws.sent[3:]))
 
+    def test_add_image_adds_photo_without_response(self):
+        ws = FakeWs()
+        s = OpenAIRealtimeSession(ws)
+        run(s.add_image(b"\xff\xd8jpeg", "image/jpeg"))
+        self.assertEqual([e["type"] for e in ws.sent], ["conversation.item.create"])
+        image = ws.sent[0]["item"]["content"][0]
+        self.assertEqual(image["type"], "input_image")
+        self.assertTrue(image["image_url"].startswith("data:image/jpeg;base64,"))
+        # It is not held for the next tool response.
+        run(s.send_tool_response(function_responses=[{"id": "x", "response": {}}]))
+        self.assertNotIn("input_image", json.dumps(ws.sent[1:]))
+
     def test_live_tools_include_look_at_paper(self):
         names = [t["name"] for t in gemini_tools_to_openai(build_live_tool_declarations())]
         self.assertIn("lookAtPaper", names)

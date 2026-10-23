@@ -3,6 +3,8 @@
 // Measures what the student feels, on the browser clock:
 //   speech: last voiced mic chunk -> first tutor audio of the reply turn
 //   photo:  lookAtPaper tool call  -> first tutor audio after it
+//   writing: pen stopped (paper-watch sent the page and nudged the
+//            tutor) -> first tutor audio after it
 // Samples are kept (capped) so a few sessions' worth can be summarised or
 // downloaded. Turned off from the debug panel; see app.js.
 //
@@ -13,6 +15,7 @@ export const LATENCY_MAX_SAMPLES = 500;
 export function createLatencyMeter({ maxSamples = LATENCY_MAX_SAMPLES, samples = [] } = {}) {
   let lastVoiceAt = null; // student spoke and hasn't been answered yet
   let photoAt = null;
+  let writingAt = null;
   let modelTurnOpen = false;
   const kept = samples.slice(-maxSamples);
 
@@ -31,6 +34,11 @@ export function createLatencyMeter({ maxSamples = LATENCY_MAX_SAMPLES, samples =
     notePhotoRequest(t) {
       photoAt = t;
     },
+    // t is when the pen stopped moving, not when the nudge went out, so
+    // the sample includes the watcher's settle time.
+    noteWritingNudge(t) {
+      writingAt = t;
+    },
     // The model's turn finished or was interrupted; the next audio chunk
     // starts a new reply.
     noteTurnEnd() {
@@ -43,6 +51,10 @@ export function createLatencyMeter({ maxSamples = LATENCY_MAX_SAMPLES, samples =
         out.push(record("photo", t - photoAt, meta));
         photoAt = null;
       }
+      if (writingAt !== null && t >= writingAt && !modelTurnOpen) {
+        out.push(record("writing", t - writingAt, meta));
+        writingAt = null;
+      }
       if (!modelTurnOpen && lastVoiceAt !== null && t >= lastVoiceAt) {
         out.push(record("speech", t - lastVoiceAt, meta));
         lastVoiceAt = null;
@@ -53,6 +65,7 @@ export function createLatencyMeter({ maxSamples = LATENCY_MAX_SAMPLES, samples =
     reset() {
       lastVoiceAt = null;
       photoAt = null;
+      writingAt = null;
       modelTurnOpen = false;
     },
     clear() {
@@ -74,7 +87,7 @@ function percentile(sorted, p) {
 // samples are omitted.
 export function summarizeLatency(samples) {
   const out = {};
-  for (const kind of ["speech", "photo"]) {
+  for (const kind of ["speech", "photo", "writing"]) {
     const ms = samples.filter((s) => s.kind === kind).map((s) => s.ms).sort((a, b) => a - b);
     if (ms.length) out[kind] = { n: ms.length, median: percentile(ms, 50), p90: percentile(ms, 90) };
   }

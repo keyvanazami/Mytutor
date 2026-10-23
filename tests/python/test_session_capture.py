@@ -137,6 +137,25 @@ class SessionCaptureTest(unittest.TestCase):
         self.assertEqual(end["photos"], 1)
         self.assertEqual(end["duration_ms"], 9000)
 
+    def test_paper_watch_photo_joins_next_turn(self):
+        cap = self.cap
+        cap.server_payload({"serverContent": {"turnComplete": True}})
+        cap.client_message(
+            {"type": "paper_update", "data": base64.b64encode(JPEG).decode(), "mimeType": "image/jpeg", "nudge": True}
+        )
+        cap.injected_text("(stopped writing)", source="paper_nudge")
+        cap.server_payload({"serverContent": {"outputTranscription": {"text": "Check step two."}}})
+        cap.server_payload({"serverContent": {"turnComplete": True}})
+        cap.client_message({"type": "paper_update", "nudge": True})  # nudge with no new photo
+        cap.close()
+        turns = [r for r in self.records() if r["type"] == "turn"]
+        photo_turn = next(t for t in turns if t["user"]["photos"])
+        self.assertEqual(photo_turn["user"]["photos"][0]["source"], "paper_watch")
+        self.assertEqual(photo_turn["user"]["injected"][0]["source"], "paper_nudge")
+        self.assertEqual(photo_turn["tutor"]["text"], "Check step two.")
+        end = self.records()[-1]
+        self.assertEqual(end["photos"], 1)
+
     def test_interrupted_turn(self):
         self.cap.server_payload({"serverContent": {"outputTranscription": {"text": "So the"}}})
         self.cap.server_payload({"serverContent": {"interrupted": True}})

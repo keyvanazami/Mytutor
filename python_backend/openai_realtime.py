@@ -255,6 +255,21 @@ class OpenAIRealtimeSession:
         # activity_start / activity_end / audio_stream_end: server VAD owns
         # turn-taking here, and it already heard the gate's trailing silence.
 
+    async def add_image(self, data: bytes, mime_type: str = "image/jpeg") -> None:
+        """Add a photo to the conversation without asking for a response
+        (tutor mode's paper_update, sent when the pen stops)."""
+        b64 = base64.b64encode(data).decode("ascii")
+        await self._send(
+            {
+                "type": "conversation.item.create",
+                "item": {
+                    "type": "message",
+                    "role": "user",
+                    "content": [{"type": "input_image", "image_url": f"data:{mime_type};base64,{b64}"}],
+                },
+            }
+        )
+
     async def send_tool_response(self, *, function_responses: list[dict]) -> None:
         for fr in function_responses or []:
             call_id = fr.get("id")
