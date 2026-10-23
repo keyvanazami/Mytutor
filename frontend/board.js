@@ -14,6 +14,7 @@ import { PAPER_TOOL_NAME, PaperCamera, geminiPaperToolResponse } from "/paper-ca
 import { extractToolCalls } from "/live-mode.js";
 import { normalizeBoardArgs, renderBoard } from "/board-render.js";
 import { WATCH_DEFAULTS, createPaperWatcher, shouldNudge } from "/paper-watch.js";
+import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
 
 const $ = (id) => document.getElementById(id);
 const startBtn = $("start-btn");
@@ -421,6 +422,43 @@ const paperWatch = (() => {
   };
 })();
 
+// ---------- Focus watch ----------
+//
+// Student switched to another window or tab (focus-watch.js). The server
+// gives the tutor a quiet note after a while and has it welcome them back
+// on return; both go into the parent report.
+
+const focusWatch = (() => {
+  const watch = createFocusWatch();
+  let timer = null;
+
+  function tick() {
+    const away = document.hidden || !document.hasFocus();
+    const ev = watch.update(away, performance.now());
+    if (!ev) return;
+    logEvent(ev.type === "away" ? `student away ${ev.awaySec}s` : `student back after ${ev.awaySec}s`);
+    if (ev.type === "back" && ev.noticed) thinking.expectReply();
+    wsSend({ type: "focus", state: ev.type, awaySec: ev.awaySec, noticed: !!ev.noticed });
+  }
+
+  return {
+    start() {
+      watch.reset();
+      clearInterval(timer);
+      timer = setInterval(tick, FOCUS_DEFAULTS.pollMs);
+      // React to the return at once instead of on the next poll.
+      document.addEventListener("visibilitychange", tick);
+      window.addEventListener("focus", tick);
+    },
+    stop() {
+      clearInterval(timer);
+      timer = null;
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    },
+  };
+})();
+
 // ---------- Session ----------
 
 let ws = null;
@@ -438,6 +476,7 @@ function handleServerMessage(msg) {
       logEvent(`session open (${msg.provider})`);
       latency.reset();
       paperWatch.start();
+      focusWatch.start();
       openMic().catch((err) => {
         setStatus(`Mic error: ${err?.message ?? err}`, "error");
         idleBoard("I can't hear you. Allow the microphone and tap Start again.");
@@ -518,6 +557,7 @@ function stopSession(boardText = "Tap Start and say hi.") {
   startBtn.classList.remove("is-live");
   closeMic();
   paperWatch.stop();
+  focusWatch.stop();
   stopPlayback();
   thinking.reset();
   paperCamera.close();

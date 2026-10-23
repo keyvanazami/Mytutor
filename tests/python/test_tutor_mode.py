@@ -57,6 +57,14 @@ class TutorModeTest(unittest.TestCase):
         from python_backend import server
         self.assertIs(server.PAPER_NUDGE_TEXT, PAPER_NUDGE_TEXT)
 
+    def test_focus_notes(self):
+        from python_backend.tutor_mode import focus_away_text, focus_back_text
+        self.assertIn("do not reply", focus_away_text(25))
+        self.assertIn("25 seconds", focus_away_text(25))
+        back = focus_back_text(60)
+        self.assertIn("60", back)
+        self.assertIn("without scolding", back)
+
     def test_board_tool_forbids_answer(self):
         board = build_tutor_tool_declarations()[0].function_declarations[1]
         self.assertIn("Never show the final answer", board.description)

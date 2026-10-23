@@ -136,6 +136,23 @@ PAPER_NUDGE_TEXT = (
 )
 
 
+# Student left the tutor window (frontend/focus-watch.js). The away note
+# is added without asking for a reply; the welcome back asks for one.
+def focus_away_text(away_sec: int) -> str:
+    return (
+        f"(Note, do not reply: the student switched away from the tutor window "
+        f"{away_sec} seconds ago, to another app or tab.)"
+    )
+
+
+def focus_back_text(away_sec: int) -> str:
+    return (
+        f"(The student just came back to the tutor window after {away_sec} "
+        "seconds on another app or tab. Welcome them back in one short, friendly "
+        "sentence without scolding, and steer them back to the step they were on.)"
+    )
+
+
 def build_tutor_system_instruction() -> str:
     return (
         "You are a warm, patient homework tutor talking live with a student. "

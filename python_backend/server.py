@@ -54,6 +54,8 @@ from .tutor_transcript import TutorTranscript
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
 from .tutor_mode import (
     PAPER_NUDGE_TEXT,
+    focus_away_text,
+    focus_back_text,
     build_tutor_system_instruction,
     build_tutor_tool_declarations,
 )
@@ -909,6 +911,28 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                 await session.send_client_content(
                                     turns={"role": "user", "parts": [{"text": PAPER_NUDGE_TEXT}]},
                                     turn_complete=True,
+                                )
+                        elif msg_type == "focus" and mode == "tutor":
+                            # Student left / came back to the tutor window
+                            # (frontend/focus-watch.js).
+                            state = parsed.get("state")
+                            try:
+                                away_sec = max(0, int(parsed.get("awaySec") or 0))
+                            except (TypeError, ValueError):
+                                away_sec = 0
+                            if state == "away":
+                                text, reply = focus_away_text(away_sec), False
+                            elif state == "back":
+                                if transcript is not None:
+                                    transcript.note_away(away_sec)
+                                text, reply = focus_back_text(away_sec), bool(parsed.get("noticed"))
+                            else:
+                                text, reply = None, False
+                            if text and (state == "away" or reply):
+                                cap("injected_text", text, source=f"focus_{state}")
+                                await session.send_client_content(
+                                    turns={"role": "user", "parts": [{"text": text}]},
+                                    turn_complete=reply,
                                 )
                         elif msg_type == "tool_response":
                             # Live mode only. Browser executed a function call
