@@ -29,6 +29,9 @@ frame_margin = 15;     // desk visible around the page, each side
 cam_hfov = is_b0205 ? 100 : 105;  // horizontal field of view of the lens
 cam_aspect = 16 / 9;   // sensor aspect (1080p modules are 16:9)
 lens_drop = 8;         // how far the lens front sits below the head
+// The board seats on a sloped set of bosses so the lens leans this many
+// degrees away from the column, toward the student. 0 points straight down.
+cam_tilt = 10;
 
 /* [Camera board] */
 // Square hole pattern range the slots accept: 38 mm boards use 34,
@@ -72,6 +75,12 @@ col_r = 6;             // corner radius
 bore_w = 14;           // cable bore; a USB-A plug (12 x 5 mm) passes
 bore_d = 7;
 fit = 0.2;             // clearance per side in joints; raise if too tight
+// Each column end and spigot carries a thin crush rib on every face that
+// stands this far past the socket wall, so the joints press in snug and
+// the stand doesn't wobble. Lower it if they won't go in, raise it if
+// they still rock.
+grip = 0.25;
+rib_d = 2;
 joint_len = 15;        // spigot length where column pieces meet
 max_seg = 200;         // tallest piece your printer can take
 riser_len = 40;        // optional extra piece if the page gets cut off
@@ -90,7 +99,11 @@ arm_h0 = 22;
 arm_w1 = 20;           // arm section where it meets the pod
 arm_h1 = 14;
 pod = 50;              // camera pod, square
-pod_h = 21;
+// The camera seat slopes up toward the front; the pod grows to keep room
+// above the raised front edge of the board.
+seat_r = 20;           // seat is boss_h high this far behind the lens axis
+seat_rise = seat_r * tan(cam_tilt);
+pod_h = 21 + ceil(2 * seat_rise);
 pod_r = 8;
 head_t = 4;            // pod floor
 wing_w = 170;          // LED wings, tip to tip
@@ -119,7 +132,12 @@ seg_len = col_len / n_seg;
 reach = base_front + page_h / 2;
 pod_back = reach - pod / 2;
 
+// Height of the board's lens-side face on the lens axis, pod coordinates.
+seat_z = head_t + boss_h + seat_rise;
+
 echo(str("lens height above desk: ", round(lens_h), " mm"));
+echo(str("camera tilt ", cam_tilt, " deg moves the centre of view ",
+         round(lens_h * tan(cam_tilt)), " mm further from the column"));
 echo(str("column: ", n_seg, " piece(s) of ", round(seg_len * 10) / 10,
          " mm (+", joint_len, " mm spigot on upper pieces)"));
 
@@ -142,15 +160,33 @@ module soft_slab(w, d, h, r, c = 1.6) {
 
 // ---------- column ----------
 
+// Crush ribs, one centred on each face of a column profile grown by g,
+// running from z = 0 up by h. The rib tapers to nothing at the end that
+// enters the socket first (lead = 1 bottom, -1 top) so it starts easily.
+module ribs(g, h, lead) {
+  out = fit + grip - rib_d / 2;   // rib centre outside the face
+  for (p = [[col_w / 2 + g + out, 0], [-(col_w / 2 + g + out), 0],
+            [0, col_d / 2 + g + out], [0, -(col_d / 2 + g + out)]])
+    translate([p[0], p[1], 0]) hull() {
+      translate([0, 0, lead > 0 ? 2.5 : 0]) cylinder(d = rib_d, h = h - 2.5, $fn = 12);
+      translate([0, 0, lead > 0 ? 0 : h - eps]) cylinder(d = 0.2, h = eps, $fn = 6);
+    }
+}
+
 // Piece i of the column. Upper pieces carry a slim spigot at the bottom
 // that slides into the piece below, so the seam is the only visible line.
-module column_piece(len, spigot_below, pocket_above) {
+// Ends that go into the base or the arm, and every spigot, carry crush ribs.
+module column_piece(len, spigot_below, pocket_above, ribs_below = false, ribs_above = false) {
   difference() {
     union() {
       linear_extrude(len) col_profile();
       if (spigot_below)
-        translate([0, 0, -joint_len])
+        translate([0, 0, -joint_len]) {
           linear_extrude(joint_len + eps) col_profile(-2.4 - fit);
+          ribs(-2.4 - fit, joint_len - 1, 1);
+        }
+      if (ribs_below) ribs(0, sock_depth - 1, 1);
+      if (ribs_above) translate([0, 0, len - sock_depth + 1]) ribs(0, sock_depth - 1, -1);
     }
     translate([0, 0, -joint_len - 1]) linear_extrude(len + joint_len + 2) bore_profile();
     if (pocket_above)
@@ -159,7 +195,7 @@ module column_piece(len, spigot_below, pocket_above) {
 }
 
 module post(i = seg) {
-  column_piece(seg_len, i > 0, i < n_seg - 1);
+  column_piece(seg_len, i > 0, i < n_seg - 1, i == 0, i == n_seg - 1);
 }
 
 module riser() {
@@ -226,8 +262,12 @@ module head_cuts() {
     // Pod cavity with a ledge for the lid.
     difference() {
       translate([0, 0, head_t]) linear_extrude(pod_h) rrect(pod - 7, pod - 7, pod_r - 3.5);
-      // Slotted bosses for the camera board stay solid.
-      for (a = [45 : 90 : 315]) rotate(a) board_slot(6, head_t + boss_h);
+      // Slotted bosses for the camera board stay solid, topped by the
+      // sloped seat.
+      intersection() {
+        for (a = [45 : 90 : 315]) rotate(a) board_slot(6, pod_h);
+        below_seat();
+      }
     }
     translate([0, 0, pod_h - lid_t]) linear_extrude(lid_t + 1) rrect(pod - 5, pod - 5, pod_r - 2.5);
     // Lens opening.
@@ -235,10 +275,10 @@ module head_cuts() {
       cube([lens_hole, lens_hole, head_t + 1]);
     // Windows beside it for the board's IR LEDs.
     if (ir_leds)
-      ir_cuts(-eps, head_t + 1);
+      ir_cuts(-eps, head_t + 1, 0, seat_z * tan(cam_tilt));
     // Screw slots through boss and floor (nut goes under the floor).
     for (a = [45 : 90 : 315]) rotate(a)
-      translate([0, 0, -eps]) board_slot(board_screw_d, head_t + boss_h + 1);
+      translate([0, 0, -eps]) board_slot(board_screw_d, pod_h);
     // LED pockets under the wings, with a shallow step for the diffuser.
     for (s = [-1, 1]) {
       x = s * (pod / 2 + 2 + led_len / 2);
@@ -264,12 +304,20 @@ module lid() {
 // Drops onto the pod floor of an arm printed without the IR LED slots,
 // keyed into the lens opening; its cut-outs show where to drill and file
 // the floor away. Built in pod coordinates.
+// Everything under the camera seat: a plane through seat_z on the lens
+// axis, rising toward the front by cam_tilt. Pod coordinates.
+module below_seat() {
+  translate([0, 0, seat_z]) rotate([cam_tilt, 0, 0])
+    translate([-pod, -pod, -2 * pod]) cube([2 * pod, 2 * pod, 2 * pod]);
+}
+
 // LED slots beside the lens opening and the light sensor notches, from z0
-// up by h; grow pushes the LED slots further out.
-module ir_cuts(z0, h, grow = 0) {
+// up by h; grow pushes the LED slots further out, fwd stretches them toward
+// the front for LEDs leaning with a tilted board.
+module ir_cuts(z0, h, grow = 0, fwd = 0) {
   for (s = [-1, 1]) {
     translate([s > 0 ? lens_hole / 2 - eps : -ir_win_x - grow, -ir_win_y, z0])
-      cube([ir_win_x + grow - lens_hole / 2 + eps, 2 * ir_win_y, h]);
+      cube([ir_win_x + grow - lens_hole / 2 + eps, 2 * ir_win_y + fwd, h]);
     translate([-ldr_w / 2, s > 0 ? lens_hole / 2 - eps : -ldr_y, z0])
       cube([ldr_w, ldr_y - lens_hole / 2 + eps, h]);
   }
@@ -303,22 +351,26 @@ module board_slot(d, h) {
 
 // ---------- stand-in hardware for the preview ----------
 
+// Pod coordinates, on the tilted seat.
 module camera_dummy() {
   bw = is_b0205 ? 38 : 32;
-  color("black") {
-    translate([-8.5, -8.5, boss_h - 17]) cube([17, 17, 17]);
-    translate([0, 0, -head_t - lens_drop]) cylinder(d = 14, h = head_t + lens_drop + boss_h);
+  translate([0, 0, seat_z]) rotate([cam_tilt, 0, 0]) {
+    color([0.1, 0.1, 0.12]) translate([-bw / 2, -bw / 2, 0]) cube([bw, bw, 1.6]);
+    color("black") {
+      translate([-8.5, -8.5, -6]) cube([17, 17, 6]);
+      translate([0, 0, -seat_z - lens_drop]) cylinder(d = 14, h = seat_z + lens_drop);
+    }
   }
 }
 
 // A night-vision board on the floor bosses, LEDs pointing down through the
 // floor. Pod coordinates.
 module ir_board_dummy() {
-  translate([0, 0, head_t + boss_h]) {
+  translate([0, 0, seat_z]) rotate([cam_tilt, 0, 0]) {
     color([0.1, 0.1, 0.12]) translate([-19, -19, 0]) cube([38, 38, 1.6]);
     color("black") {
       translate([-8.5, -8.5, -6]) cube([17, 17, 6]);
-      translate([0, 0, -head_t - boss_h - lens_drop]) cylinder(d = 14, h = head_t + boss_h + lens_drop);
+      translate([0, 0, -seat_z - lens_drop]) cylinder(d = 14, h = seat_z + lens_drop);
     }
     color([0.85, 0.9, 0.95]) for (s = [-1, 1], j = [-1 : 1])
       translate([s * ir_led_x, j * ir_led_y, 0]) mirror([0, 0, 1]) {
@@ -343,7 +395,7 @@ module assembly() {
     color(c) arm();
     color([0.25, 0.25, 0.27]) translate([0, reach, pod_h - lid_t]) lid();
     if (ir_leds) translate([0, reach, 0]) ir_board_dummy();
-    else translate([0, reach, head_t]) camera_dummy();
+    else translate([0, reach, 0]) camera_dummy();
     color([1, 0.95, 0.75]) for (s = [-1, 1])
       translate([s * (pod / 2 + 2 + led_len / 2) - led_len / 2, reach - led_w / 2, -0.4])
         cube([led_len, led_w, 0.8]);
