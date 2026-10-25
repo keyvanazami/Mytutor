@@ -1736,6 +1736,7 @@ const paperCamera = new PaperCamera({
   crop: parsePaperCrop(paperParams.get("paperCrop")),
   corners: parseCorners(paperParams.get("paperCorners")),
   flip: paperParams.get("paperFlip") === "1",
+  readSide: 0, // the page reader only runs in tutor mode (board.js)
   preview: paperPreview,
 });
 
