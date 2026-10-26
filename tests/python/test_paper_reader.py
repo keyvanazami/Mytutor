@@ -211,3 +211,45 @@ class TutorSocketTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveMediaResolutionTest(unittest.TestCase):
+    def test_default_high_and_off_switch(self):
+        import os
+        from unittest import mock
+        from python_backend.agent import live_media_resolution
+
+        self.assertEqual(live_media_resolution().value, "MEDIA_RESOLUTION_HIGH")
+        with mock.patch.dict(os.environ, {"GEMINI_LIVE_MEDIA_RESOLUTION": "default"}):
+            self.assertIsNone(live_media_resolution())
+
+    def test_tutor_retries_without_it_when_refused(self):
+        from unittest import mock
+        from python_backend import agent as agent_mod
+
+        seen = []
+
+        class FakeSession:
+            async def aclose(self):
+                pass
+
+        async def fake_open(connect):
+            ctx = connect(None)  # builds the config
+            seen.append(ctx)
+            if len(seen) == 1:
+                raise RuntimeError("unsupported media_resolution")
+            return FakeSession()
+
+        def fake_connect(*, model, config):
+            return config.media_resolution
+
+        a = agent_mod.LessonAgent("test-key")
+        a.client = SimpleNamespace(aio=SimpleNamespace(live=SimpleNamespace(connect=fake_connect)))
+
+        async def run():
+            async with a.tutor_session() as s:
+                self.assertIsInstance(s, FakeSession)
+
+        with mock.patch.object(agent_mod, "open_resumable", fake_open), self.assertLogs(agent_mod.log, "WARNING"):
+            asyncio.run(run())
+        self.assertEqual([m and m.value for m in seen], ["MEDIA_RESOLUTION_HIGH", None])

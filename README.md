@@ -187,7 +187,10 @@ to the tutor as text. lookAtPaper waits for it and returns it as
 `page_text`; a pen-stop push adds it as a no-reply note and the "comment on
 it" nudge goes in with it. The tutor waits at most `PAPER_READ_TIMEOUT`
 seconds (default 8) and carries on from the photo alone if the read fails.
-`PAPER_READ=0` turns it off. Each reading shows in the Debug panel
+`PAPER_READ=0` turns it off. The tutor's live session also asks Gemini Live to look at
+photos at high media resolution (`GEMINI_LIVE_MEDIA_RESOLUTION`, default
+`high`; `default` leaves it unset) and reconnects without it if the model
+refuses. Each reading shows in the Debug panel
 transcript as "page read:". This works with OpenAI Realtime too, as long as
 `GEMINI_API_KEY` is set.
 

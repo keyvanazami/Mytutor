@@ -68,6 +68,22 @@ LIVE_COMPRESSION_TRIGGER_TOKENS = 25_600
 LIVE_COMPRESSION_TARGET_TOKENS = 12_800
 
 
+# How closely Gemini Live looks at images (the paper photos). The SDK
+# default is a coarse look; "high" spends more tokens per photo for finer
+# detail. GEMINI_LIVE_MEDIA_RESOLUTION=low|medium|high|default. If a live
+# model refuses the setting, the tutor reconnects without it.
+_MEDIA_RESOLUTIONS = {
+    "low": types.MediaResolution.MEDIA_RESOLUTION_LOW,
+    "medium": types.MediaResolution.MEDIA_RESOLUTION_MEDIUM,
+    "high": types.MediaResolution.MEDIA_RESOLUTION_HIGH,
+}
+
+
+def live_media_resolution() -> types.MediaResolution | None:
+    raw = os.environ.get("GEMINI_LIVE_MEDIA_RESOLUTION", "high").strip().lower()
+    return _MEDIA_RESOLUTIONS.get(raw)
+
+
 def live_context_compression() -> types.ContextWindowCompressionConfig:
     return types.ContextWindowCompressionConfig(
         trigger_tokens=LIVE_COMPRESSION_TRIGGER_TOKENS,
@@ -450,8 +466,11 @@ class LessonAgent:
         so a sitting isn't cut short. See live_resume.
         """
 
+        media = live_media_resolution()
+
         def connect(handle: str | None):
             config = types.LiveConnectConfig(
+                media_resolution=media,
                 response_modalities=["AUDIO"],
                 realtime_input_config=types.RealtimeInputConfig(
                     automatic_activity_detection=types.AutomaticActivityDetection(),
@@ -467,7 +486,14 @@ class LessonAgent:
             )
             return self.client.aio.live.connect(model=self.live_model, config=config)
 
-        session = await open_resumable(connect)
+        try:
+            session = await open_resumable(connect)
+        except Exception:
+            if media is None:
+                raise
+            log.warning("live model refused media_resolution=%s; retrying without it", media.value)
+            media = None
+            session = await open_resumable(connect)
         try:
             yield session
         finally:
