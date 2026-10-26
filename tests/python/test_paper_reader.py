@@ -88,6 +88,11 @@ class PageReaderTest(unittest.TestCase):
         self.assertIn("[unclear", READ_PROMPT)
         self.assertIn("Last line", READ_PROMPT)
 
+    def test_prompt_describes_diagrams_in_detail(self):
+        for needle in ("[diagram:", "vertex labels", "plotted point", "Number lines", "Tables"):
+            self.assertIn(needle, READ_PROMPT)
+        self.assertIn("redraw the relevant part on the board", build_tutor_system_instruction())
+
     def test_notes_wrap_the_text_as_student_work(self):
         note = reading_note(" x = 3 \n")
         self.assertIn("do not reply", note)

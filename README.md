@@ -181,7 +181,8 @@ signs on a whole page often blur together. In tutor mode every paper photo
 (lookAtPaper and the pen-stop push) is also read by a regular Gemini vision
 call: the browser sends a sharper copy (up to 2048 px, contrast stretched),
 the server asks `GEMINI_PAPER_MODEL` (default `gemini-flash-latest`, high
-media resolution) for a plain transcription, never a judgement, and hands it
+media resolution) for a plain transcription, never a judgement, with
+diagrams, graphs, number lines and tables spelled out label by label, and hands it
 to the tutor as text. lookAtPaper waits for it and returns it as
 `page_text`; a pen-stop push adds it as a no-reply note and the "comment on
 it" nudge goes in with it. The tutor waits at most `PAPER_READ_TIMEOUT`
