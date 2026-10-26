@@ -142,6 +142,10 @@ powered USB hub in between. The KCD11 is rated 3 A or more.
 Wiring (all inside the arm's switch pocket, plus the jumper between the
 strips):
 
+![Wiring: LEDs and switch tapped off the camera's USB cable](wiring.png)
+
+The same as text ([`wiring.svg`](wiring.svg) is the editable source):
+
 ```
  laptop / iPad ── camera USB cable up the column ──┐
                                                    │ in the arm, under the switch:
