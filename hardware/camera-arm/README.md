@@ -25,8 +25,7 @@ of the page, so the student writes facing it and the image comes out upright.
 | USB camera board | **Arducam B0205** (OV2710, 1080p UVC, 38 × 38 mm board, ~100° M12 lens, IR-cut). For 32 mm boards such as the Arducam UB0234 (105° lens, ~$35) use the `32mm-boards` STLs below. | ~$40 |
 | 5V USB LED strip (optional light) | White, 10 mm wide, 4000–5000 K, high CRI if you can get it. The 120 LEDs/m kind is about twice as bright as 60/m. You need two 5 cm pieces. | ~$8 |
 | Mini rocker switch (optional light) | KCD11 size, 2-pin SPST on/off, snap-in, 10 × 15 mm cut-out. Usually sold in packs of 10. | ~$6 |
-| Hook-up wire + heat-shrink | About 30 cm of thin two-core wire to reach the second strip, and heat-shrink for the two switch joints. | — |
-| USB power for the LEDs | Any phone charger. The camera's own USB goes to the iPad or laptop. | — |
+| Hook-up wire + heat-shrink | A few cm of thin wire for the switch, about 15 cm of two-core for the jumper to the second strip, and heat-shrink. The LEDs run off the camera's USB cable, so there's still one cable to the computer. | — |
 | 4 × M2 × 8 mm screws + nuts | Camera board to the head floor. | — |
 | M3 × 16 + M3 × 12 socket head screws, 2 × M3 nuts, 1 × M3 washer | The head's pivot. The 16 mm one goes in the knob. | — |
 | Ballast, ~250 g | Steel washers, nuts or coins in the two pockets under the base. | — |
@@ -122,45 +121,60 @@ student the far side of the picture is mostly the room rather than the desk.
 If the picture is still at the slant you want after the knob is tight but
 creeps when bumped, tighten the left screw a little too.
 
+Focus the M12 lens once by twisting it in the holder while watching the
+preview, then lock it with the holder's set screw.
+
 ## The light and its switch
 
-The light is two 5 cm pieces of 5 V white LED strip under the wings,
-powered from their own USB charger, and a rocker switch on top of the arm,
-just in front of the column. The light is optional: leave the strips and
-switch out and the stand works the same. If you skip the switch, a USB
-extension lead with an in-line switch between the charger and the strip's
-plug does the same job with no soldering.
+The light is two 5 cm pieces of 5 V white LED strip under the wings and a
+rocker switch on top of the arm, just in front of the column. It takes its
+power from the camera's own USB cable, so the stand still has just one
+cable to the laptop or iPad. The light is optional: leave the strips and
+switch out and the stand works the same.
 
 Power: a 5 cm piece of 120 LEDs/m strip has 6 LEDs and draws about 0.1 A at
-5 V, so both pieces take about 0.2 A (1 W). Any phone charger or spare USB
-port is enough, and the KCD11 is rated 3 A or more.
+5 V, so both pieces take about 0.2 A (1 W). With the camera's ~0.2 A that's
+about 0.4 A on one port, inside the 0.5 A any USB port gives; a USB-C iPad
+supplies that too. An older Lightning iPad through Apple's camera adapter
+can't: use 60 LEDs/m strip there (about 0.1 A for both pieces) or put a
+powered USB hub in between. The KCD11 is rated 3 A or more.
 
-Wiring (two solder joints at the switch, and the jumper to the second
-strip):
+Wiring (all inside the arm's switch pocket, plus the jumper between the
+strips):
 
 ```
- USB charger ── USB plug ── cable up the column ──┐
-                                                  │ in the arm, under the switch:
-                              red (+5 V) ── cut ──┤── switch tab 1
-                                                  │   switch tab 2 ── red on to the strips
-                              black (GND) ─────── uncut, straight through
-                                                  │
-  pod: cable down the back-wall slot, along the groove ──► strip A + / − pads
+ laptop / iPad ── camera USB cable up the column ──┐
+                                                   │ in the arm, under the switch:
+            data wires, red, black ── uncut, on to the camera board
+            red (+5 V)  ── tapped ── switch tab 1
+                                     switch tab 2 ── red ──┐
+            black (GND) ── tapped ──────────── black ──────┤
+                                                           │
+  pod: 2-core lead down the back-wall slot, along the groove ──► strip A + / − pads
        strip A pads ── 2-core jumper along the other groove ──► strip B + / − pads
 ```
 
-1. Before feeding the LED cable up the column, peel back about 4 cm of the
-   outer sheath where it will sit under the switch (about 30 mm in front of
-   the column). Leave black and any data wires alone; cut only red.
-2. Slip heat-shrink on, solder one red end to each switch tab, and shrink.
-   The rocker doesn't care which tab is which.
-3. Push the switch up through the pocket from below and snap it into the
+1. Cut the USB plug off the LED strip and keep its two-core lead; it
+   becomes the wire from the switch to the strips.
+2. Where the camera cable will sit under the switch (about 30 mm in front
+   of the column), peel back about 3 cm of its outer sheath. Scrape a few
+   millimetres of insulation off the red and the black wire without cutting
+   them, and leave the data wires alone.
+3. Solder a short red wire from the camera's red to one switch tab, the
+   strip lead's red to the other tab, and the strip lead's black to the
+   camera's black. Cover every joint with heat-shrink or tape, then wrap
+   the opened sheath.
+4. Push the switch up through the pocket from below and snap it into the
    cut-out in the arm top, with the ON side toward the pod if you want "push
-   toward the light" to switch it on. Tuck the cable alongside it in the
-   pocket; the camera cable passes beside it.
-4. Solder a 2-core jumper from strip A's pads (the end with the cable) to
-   strip B, and run it through the grooves under the back and side walls.
-   Mind the + and − marks on the strip.
+   toward the light" to switch it on. Tuck the cable alongside it.
+5. Run the strip lead along the tunnel into the pod and down the slot in
+   the back wall to strip A. Solder a 2-core jumper from strip A's pads to
+   strip B through the grooves under the walls. Mind the + and − marks on
+   the strip.
+
+No soldering: a USB "Y" splitter cable (one plug to the computer, two
+sockets) at the base also works, with the camera and an LED strip that has
+an in-line button plugged into it. The rocker switch is then not needed.
 
 If your switch's cut-out isn't 10 × 15 mm, change `sw_w` and `sw_l` and
 re-export the arm. `sw_panel` is the thickness of the arm skin its clips
@@ -170,9 +184,6 @@ The IR LEDs on a night-vision board are a different thing: the board's own
 light sensor switches them on in the dark, they light only for the camera's
 black-and-white night mode, and neither this switch nor the app controls
 them.
-
-Focus the M12 lens once by twisting it in the holder while watching the
-preview, then lock it with the holder's set screw.
 
 ## Boards with IR LEDs beside the lens (fixed-tilt arm)
 
