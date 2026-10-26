@@ -13,7 +13,7 @@
 // Render one printable part with e.g.
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" (with seg = 0, 1, ...) | "riser"
-//      | "arm" | "lid" | "diffuser" | "cut_guide"
+//      | "arm" | "lid" | "diffuser" | "cut_guide" | "head" | "knob"
 // camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
 //        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
@@ -29,9 +29,14 @@ frame_margin = 15;     // desk visible around the page, each side
 cam_hfov = is_b0205 ? 100 : 105;  // horizontal field of view of the lens
 cam_aspect = 16 / 9;   // sensor aspect (1080p modules are 16:9)
 lens_drop = 8;         // how far the lens front sits below the head
-// The board seats on a sloped set of bosses so the lens leans this many
-// degrees away from the column, toward the student. 0 points straight down.
-cam_tilt = 10;
+lid_t = 1.6;
+// pivot = true: the board sits in a small head that tilts on a left-right
+// axis inside an open pod, locked by a thumb knob, so the student can aim
+// the camera by hand. pivot = false: the older fixed seat, where the board
+// sits on sloped bosses leaning cam_tilt degrees toward the student.
+pivot = true;
+cam_tilt = pivot ? 0 : 10;
+view_tilt = 15;        // tilt shown in the assembly preview (pivot only)
 
 /* [Camera board] */
 // Square hole pattern range the slots accept: 38 mm boards use 34,
@@ -61,6 +66,37 @@ ir_win_y = 11;         // and this far either side of it
 // room, whichever way round the board goes.
 ldr_w = 7;
 ldr_y = 20;
+
+/* [Pivoting head] */
+// The head is a small open-top box the board screws into. Two M3 screws
+// through the pod's side walls into nuts in the head's walls form the
+// axis; the right-hand one carries a printed knob, which clamps the head
+// against the wall when tightened.
+lens_len = 15;         // lens front below the board's lens-side face
+axis_up = 5;           // axis above the board's lens-side face
+head_floor = 2.4;
+head_side = 5;         // left/right walls, deep enough for the nut slot
+head_end = 2;          // front/back walls
+head_top = 7;          // head walls rise this far above the axis
+tilt_max = 35;         // the pod leaves room to swing this far either way
+pv_gap = 0.3;          // between the head's sides and the pod walls
+pod_wall = 6;
+m3_d = 3.4;
+nut_af = 5.6;          // M3 nut across flats, plus a little
+nut_t = 2.7;
+knob_d = 22;
+knob_h = 7.2;
+knob_base = 4;         // knob plastic under the screw head
+
+/* [Light switch] */
+// A KCD11-size mini rocker snaps into the top of the arm, just in front of
+// the column, and breaks the LED strips' 5 V lead. Cut-outs vary a little
+// between makers; measure yours.
+light_switch = true;
+sw_w = 10;             // panel cut-out, across the arm
+sw_l = 15;             // and along it
+sw_panel = 2;          // arm skin the switch's clips snap under
+sw_y = 30;             // switch centre, from the column axis
 
 /* [LED strips] */
 led_w = 10;            // strip width (10 mm is the common 5V USB strip)
@@ -98,18 +134,32 @@ arm_w0 = col_w + 6;    // arm section at the column
 arm_h0 = 22;
 arm_w1 = 20;           // arm section where it meets the pod
 arm_h1 = 14;
-pod = 50;              // camera pod, square
+// Pivoting head sizes; the pod is sized to let it swing.
+board_w = is_b0205 ? 38 : 32;
+hd_in = board_w + 2;
+hd_w = hd_in + 2 * head_side;
+hd_d = hd_in + 2 * head_end;
+hd_bot = axis_up + boss_h + head_floor;     // head bottom below the axis
+hd_r = sqrt(pow(hd_d / 2, 2) + pow(hd_bot, 2));
+cav_x = hd_w + 2 * pv_gap;
+cav_y = 2 * (hd_r + 1);
 // The camera seat slopes up toward the front; the pod grows to keep room
 // above the raised front edge of the board.
 seat_r = 20;           // seat is boss_h high this far behind the lens axis
 seat_rise = seat_r * tan(cam_tilt);
-pod_h = 21 + ceil(2 * seat_rise);
+pod = pivot ? ceil(max(cav_x, cav_y) + 2 * pod_wall) : 50;   // camera pod, square
+wall = pivot ? pod_wall : 3.5;
+head_t = 4;            // pod floor (fixed seat), tunnel floor
+// Pivot axis height in arm coordinates: the lens front sits lens_drop
+// below the arm when the head hangs level.
+axis_z = lens_len + axis_up - lens_drop;
+pod_h = pivot
+  ? ceil(axis_z + head_top * cos(tilt_max) + hd_d / 2 * sin(tilt_max) + 1.5 + lid_t)
+  : 21 + ceil(2 * seat_rise);
 pod_r = 8;
-head_t = 4;            // pod floor
-wing_w = 170;          // LED wings, tip to tip
+wing_w = pod + 2 * (led_len + 8);   // LED wings, tip to tip
 wing_d = 30;
 wing_t = 7;
-lid_t = 1.6;
 
 $fn = 48;
 eps = 0.01;
@@ -133,11 +183,17 @@ reach = base_front + page_h / 2;
 pod_back = reach - pod / 2;
 
 // Height of the board's lens-side face on the lens axis, pod coordinates.
-seat_z = head_t + boss_h + seat_rise;
+seat_z = pivot ? axis_z - axis_up : head_t + boss_h + seat_rise;
+sock_y = col_d / 2 + fit + 3;
+function arm_top(y) = arm_h0 + (arm_h1 - arm_h0) * (y - sock_y) / (pod_back + 6 - sock_y);
 
 echo(str("lens height above desk: ", round(lens_h), " mm"));
-echo(str("camera tilt ", cam_tilt, " deg moves the centre of view ",
-         round(lens_h * tan(cam_tilt)), " mm further from the column"));
+if (pivot)
+  echo(str("pivoting head: each 5 deg of tilt moves the centre of view about ",
+           round(lens_h * tan(5)), " mm"));
+else
+  echo(str("camera tilt ", cam_tilt, " deg moves the centre of view ",
+           round(lens_h * tan(cam_tilt)), " mm further from the column"));
 echo(str("column: ", n_seg, " piece(s) of ", round(seg_len * 10) / 10,
          " mm (+", joint_len, " mm spigot on upper pieces)"));
 
@@ -230,7 +286,6 @@ module arm_slice(y, w, h) {
 }
 
 module arm() {
-  sock_y = col_d / 2 + fit + 3;
   difference() {
     union() {
       hull() {
@@ -244,9 +299,93 @@ module arm() {
     translate([0, 0, -eps]) linear_extrude(sock_depth) col_profile(fit);
     // Cable tunnel from the socket to the pod.
     translate([-bore_w / 2, -bore_d / 2, head_t])
-      cube([bore_w, pod_back + 8 + bore_d / 2, 7]);
+      cube([bore_w, pod_back + wall + 4.5 + bore_d / 2, 7]);
     translate([0, 0, -eps]) linear_extrude(head_t + 7) bore_profile();
-    head_cuts();
+    if (pivot) pivot_cuts(); else head_cuts();
+    if (light_switch) switch_cuts();
+  }
+}
+
+// Snap-in mini rocker on top of the arm. A through cut-out the size of the
+// switch body under a thin skin, and a wider pocket below that opens into
+// the cable tunnel, leaves room for the clips, the tabs and the cables
+// passing beside it.
+module switch_cuts() {
+  top = arm_top(sw_y);
+  translate([-sw_w / 2, sw_y - sw_l / 2, top - sw_panel - 1]) cube([sw_w, sw_l, sw_panel + 6]);
+  translate([-9, sw_y - 11, 2]) cube([18, 22, top - sw_panel - 2]);
+}
+
+// Open-bottomed pod for the pivoting head: four walls, the axis holes
+// through the side walls, a cable chase up the inside of the back wall,
+// and grooves under the walls that carry the LED wires from each wing to
+// the chase.
+module pivot_cuts() {
+  translate([0, reach, 0]) {
+    translate([0, 0, -eps]) linear_extrude(pod_h + 1) rrect(cav_x, cav_y, 3);
+    translate([0, 0, pod_h - lid_t]) linear_extrude(lid_t + 1) rrect(cav_x + 2, cav_y + 2, 4);
+    translate([0, 0, axis_z]) rotate([0, 90, 0]) cylinder(d = m3_d, h = pod + 2, center = true, $fn = 24);
+    translate([-5, -cav_y / 2 - 4, -eps]) cube([10, 4 + eps, pod_h + 1]);
+    led_pockets();
+    xb = (pod + cav_x) / 4;
+    yb = -(pod + cav_y) / 4;
+    for (s = [-1, 1]) {
+      groove([s * (pod / 2 + 3), 0], [s * xb, 0]);
+      groove([s * xb, 0], [s * xb, yb]);
+      groove([s * xb, yb], [0, yb]);
+    }
+  }
+}
+
+module groove(a, b) {
+  hull() for (p = [a, b]) translate([p[0], p[1], 1 - eps]) cube([3, 3, 2], center = true);
+}
+
+// LED pockets under the wings, with a shallow step for the diffuser.
+module led_pockets() {
+  for (s = [-1, 1]) {
+    x = s * (pod / 2 + 2 + led_len / 2);
+    translate([x - led_len / 2 - 0.3, -(led_w + 0.6) / 2, -eps])
+      cube([led_len + 0.6, led_w + 0.6, led_depth + diffuser_t]);
+    translate([x - led_len / 2 - 2, -(led_w + 4) / 2, -eps])
+      cube([led_len + 4, led_w + 4, diffuser_t + 0.1]);
+  }
+}
+
+// The tilting camera head, axis at the origin, printed floor down. The
+// board screws to four slotted bosses on the floor, lens down through the
+// opening; the floor also has the IR LED slots and light sensor notches.
+// An M3 nut drops into a slot from the top of each side wall.
+module cam_head() {
+  zb = -hd_bot;
+  difference() {
+    translate([0, 0, zb]) linear_extrude(hd_bot + head_top) rrect(hd_w, hd_d, 2);
+    difference() {
+      translate([0, 0, zb + head_floor]) linear_extrude(hd_bot + head_top) rrect(hd_in, hd_in, 1);
+      for (a = [45 : 90 : 315]) rotate(a) translate([0, 0, zb]) board_slot(6, head_floor + boss_h);
+    }
+    translate([-lens_hole / 2, -lens_hole / 2, zb - 1]) cube([lens_hole, lens_hole, head_floor + 2]);
+    ir_cuts(zb - 1, head_floor + 1 + eps);
+    for (a = [45 : 90 : 315]) rotate(a) translate([0, 0, zb - 1]) board_slot(board_screw_d, head_floor + boss_h + 2);
+    rotate([0, 90, 0]) cylinder(d = m3_d, h = hd_w + 2, center = true, $fn = 24);
+    for (s = [-1, 1])
+      translate([s * (hd_in / 2 + 1.2 + nut_t / 2), 0, (head_top - nut_af / 2 - 0.1) / 2 + eps])
+        cube([nut_t, nut_af / cos(30) + 0.2, head_top + nut_af / 2 + 0.1], center = true);
+  }
+}
+
+// Thumb knob for the right-hand axis screw: an M3 x 16 socket head presses
+// (and is glued) into the pocket on top. Prints pocket up.
+module knob() {
+  difference() {
+    hull() {
+      cylinder(d = knob_d - 1.6, h = eps);
+      translate([0, 0, 0.8]) cylinder(d = knob_d, h = knob_h - 1.6);
+      translate([0, 0, knob_h - eps]) cylinder(d = knob_d - 1.6, h = eps);
+    }
+    for (a = [0 : 30 : 330]) rotate(a) translate([knob_d / 2 + 0.6, 0, -1]) cylinder(d = 3, h = knob_h + 2, $fn = 16);
+    translate([0, 0, -1]) cylinder(d = m3_d, h = knob_h + 2, $fn = 24);
+    translate([0, 0, knob_base]) cylinder(d = 5.7, h = knob_h, $fn = 32);
   }
 }
 
@@ -279,14 +418,7 @@ module head_cuts() {
     // Screw slots through boss and floor (nut goes under the floor).
     for (a = [45 : 90 : 315]) rotate(a)
       translate([0, 0, -eps]) board_slot(board_screw_d, pod_h);
-    // LED pockets under the wings, with a shallow step for the diffuser.
-    for (s = [-1, 1]) {
-      x = s * (pod / 2 + 2 + led_len / 2);
-      translate([x - led_len / 2 - 0.3, -(led_w + 0.6) / 2, -eps])
-        cube([led_len + 0.6, led_w + 0.6, led_depth + diffuser_t]);
-      translate([x - led_len / 2 - 2, -(led_w + 4) / 2, -eps])
-        cube([led_len + 4, led_w + 4, diffuser_t + 0.1]);
-    }
+    led_pockets();
     // Wire channel from each pocket to under the pod.
     cy = -pod / 2 + 2;
     for (s = [-1, 1])
@@ -298,7 +430,8 @@ module head_cuts() {
 }
 
 module lid() {
-  soft_slab(pod - 5.4, pod - 5.4, lid_t, pod_r - 2.7, 0.6);
+  if (pivot) soft_slab(cav_x + 1.6, cav_y + 1.6, lid_t, 3.6, 0.6);
+  else soft_slab(pod - 5.4, pod - 5.4, lid_t, pod_r - 2.7, 0.6);
 }
 
 // Drops onto the pod floor of an arm printed without the IR LED slots,
@@ -394,8 +527,18 @@ module assembly() {
   translate([0, 0, arm_z]) {
     color(c) arm();
     color([0.25, 0.25, 0.27]) translate([0, reach, pod_h - lid_t]) lid();
-    if (ir_leds) translate([0, reach, 0]) ir_board_dummy();
+    if (pivot) translate([0, reach, axis_z]) rotate([view_tilt, 0, 0]) {
+      color([0.25, 0.25, 0.27]) cam_head();
+      translate([0, 0, -axis_z]) ir_board_dummy();
+    } else if (ir_leds) translate([0, reach, 0]) ir_board_dummy();
     else translate([0, reach, 0]) camera_dummy();
+    if (pivot) color([0.25, 0.25, 0.27])
+      translate([-pod / 2, reach, axis_z]) rotate([0, -90, 0]) knob();
+    if (light_switch) color([0.15, 0.15, 0.17])
+      translate([-7.5, sw_y - 10.5, arm_top(sw_y)]) hull() {
+        cube([15, 21, 1.5]);
+        translate([2.5, 3, 0]) cube([10, 15, 4]);
+      }
     color([1, 0.95, 0.75]) for (s = [-1, 1])
       translate([s * (pod / 2 + 2 + led_len / 2) - led_len / 2, reach - led_w / 2, -0.4])
         cube([led_len, led_w, 0.8]);
@@ -414,4 +557,6 @@ else if (part == "arm") arm();
 else if (part == "lid") lid();
 else if (part == "diffuser") diffuser();
 // The guide prints upside down, key pointing up.
+else if (part == "head") translate([0, 0, hd_bot]) cam_head();
+else if (part == "knob") knob();
 else if (part == "cut_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) cut_guide();

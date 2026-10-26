@@ -7,9 +7,11 @@ student's work.
 
 ![Assembled stand over a letter page](preview.png)
 
-The camera seats on sloped bosses so it leans 10° away from the column,
-toward the student, which keeps the top of the page in view and moves the
-centre of the picture about 4 cm further from the base than straight down.
+The camera rides in a small head that pivots inside the pod. Loosen the
+thumb knob on the side, tip the head until the preview shows the whole page,
+and tighten the knob again. Each 5° moves the centre of the picture about
+2 cm. The two white LED strips under the wings are optional and have their
+own on/off rocker switch on top of the arm.
 
 The column is slim and smooth, the arm tapers toward a small camera pod with
 an LED wing on each side, and every cable runs inside: up the column, along
@@ -21,9 +23,12 @@ of the page, so the student writes facing it and the image comes out upright.
 | Part | Notes | Approx. price |
 |---|---|---|
 | USB camera board | **Arducam B0205** (OV2710, 1080p UVC, 38 × 38 mm board, ~100° M12 lens, IR-cut). For 32 mm boards such as the Arducam UB0234 (105° lens, ~$35) use the `32mm-boards` STLs below. | ~$40 |
-| 5V USB LED strip | White, 10 mm wide, 4000–5000 K. You need two 5 cm pieces. | ~$8 |
+| 5V USB LED strip (optional light) | White, 10 mm wide, 4000–5000 K, high CRI if you can get it. The 120 LEDs/m kind is about twice as bright as 60/m. You need two 5 cm pieces. | ~$8 |
+| Mini rocker switch (optional light) | KCD11 size, 2-pin SPST on/off, snap-in, 10 × 15 mm cut-out. Usually sold in packs of 10. | ~$6 |
+| Hook-up wire + heat-shrink | About 30 cm of thin two-core wire to reach the second strip, and heat-shrink for the two switch joints. | — |
 | USB power for the LEDs | Any phone charger. The camera's own USB goes to the iPad or laptop. | — |
-| 4 × M2 × 8 mm screws + nuts | Camera board to the pod floor. | — |
+| 4 × M2 × 8 mm screws + nuts | Camera board to the head floor. | — |
+| M3 × 16 + M3 × 12 socket head screws, 2 × M3 nuts, 1 × M3 washer | The head's pivot. The 16 mm one goes in the knob. | — |
 | Ballast, ~250 g | Steel washers, nuts or coins in the two pockets under the base. | — |
 | Adhesive felt or cork sheet | Covers the underside of the base, holds the ballast in, and stops the stand sliding. | ~$5 |
 
@@ -37,16 +42,27 @@ with the defaults: letter page and the Arducam B0205.
 | `base.stl` | 1 | 150 × 150 mm, prints top side up |
 | `post-1.stl` | 1 | Lower column piece, ~123 mm |
 | `post-2.stl` | 1 | Upper column piece, prints upside down so its spigot points up |
-| `arm.stl` | 1 | Prints with the pod's underside on the bed; 170 × 196 mm footprint, needs a 220 mm bed |
+| `arm.stl` | 1 | Prints with the pod's underside on the bed; 183 × 202 mm footprint, needs a 220 mm bed. Has the open pivot pod and the switch cut-out |
+| `head.stl` | 1 | The pivoting camera head. Prints floor down |
+| `knob.stl` | 1 | Thumb knob for the pivot. Prints with the screw pocket up |
 | `lid.stl` | 1 | Pod cover. Print in a contrasting colour for the two-tone look |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
-| `cut-guide.stl` | 0–1 | For camera boards with IR LEDs (see below): drops into an already printed pod to mark and guide cutting the LED slots |
-| `arm-ir-leds.stl` | 0–1 | `arm.stl` with the LED slots and light sensor notches already open, if you'd rather reprint than cut |
 
-[`stl/32mm-boards/`](stl/32mm-boards/) has `arm.stl`, `post-1.stl` and
-`post-2.stl` for 32 mm boards with a ~105° lens, such as the Arducam UB0234.
-The base, lid, riser and diffusers are shared.
+The head's floor already has the slots for boards with IR LEDs beside the
+lens and the notches for the light sensor, so there's no separate IR version.
+
+[`stl/32mm-boards/`](stl/32mm-boards/) has `arm.stl`, `head.stl`, `lid.stl`,
+`post-1.stl` and `post-2.stl` for 32 mm boards with a ~105° lens, such as the
+Arducam UB0234. The base, knob, riser and diffusers are shared.
+
+[`stl/fixed-tilt/`](stl/fixed-tilt/) keeps the earlier arm with the camera
+fixed at 10° (`arm.stl`, `arm-ir-leds.stl`, `arm-32mm.stl`, its `lid.stl` and
+the `cut-guide.stl` for opening IR LED slots in it). They come from
+`camera_arm.scad` with `pivot = false`.
+
+**Upgrading a stand you already printed:** reprint the arm and print the
+head, knob and lid. The base and column don't change.
 
 Matte white or light grey PLA looks best, 0.2 mm layers (0.12 mm for the
 column if you want the smoothest finish), 3 walls, 20 % infill. Nothing needs
@@ -60,7 +76,7 @@ your printer runs. If a joint won't go in, lower `grip`; if it still rocks,
 raise it (0.4 is about the most that presses in by hand) and reprint the
 posts. `fit` is the clearance of the joint itself, default 0.2 mm per side.
 
-![Underside of the arm: lens opening, LED pockets and wire channel](underside.png)
+![Pivot parts, a section through the tilted head, the pod from below, and the switch pocket](pivot.png)
 
 ## Assembly
 
@@ -71,25 +87,97 @@ posts. `fit` is the clearance of the joint itself, default 0.2 mm per side.
    them permanent.
 3. Feed the cables up from the back of the base, through the column and along
    the arm into the pod: the camera cable's small board connector first, and
-   the LED strip strip-end first. The USB plugs stay at the base end.
-4. Pass each LED piece down through the slot in the pod floor, stick it into
-   its pocket under a wing, tuck the wires into the channel, and press a
-   diffuser into the step over each pocket.
-5. Seat the camera board on the four slotted bosses with the lens dropping
-   through the floor opening, and fix it with M2 screws and nuts. On the
-   B0205, check that the IR LEDs beside the lens pass through the opening too.
-   A board with tall IR LEDs at its edges needs the LED holes first (see
-   below).
-6. Plug the cable into the board and press the lid on.
-7. Put the page with its top edge against the front of the base, or a few
-   centimetres in front of it. Go live, say
-   "look at my paper", and check the preview. If the image is upside down, turn
-   the camera board 180°. If the page is rotated 90°, turn it 90°.
+   the LED strip strip-end first. The USB plugs stay at the base end. If you
+   are fitting the light, wire the switch now (see "The light and its
+   switch" below).
+4. The pod has no floor. Pass each LED piece out through the bottom of the
+   pod, stick it into its pocket under a wing, press its wires into the
+   groove that runs under the pod walls to the back, and up the slot in the
+   inside of the back wall. Press a diffuser into the step over each pocket.
+5. Screw the camera board onto the four slotted bosses in the head, lens
+   down through the floor opening, with M2 screws and nuts under the floor.
+   Tall IR LEDs and the light sensor go through the slots and notches beside
+   the lens. Plug the camera cable into the board.
+6. Drop an M3 nut into the slot at the top of each of the head's side walls.
+   Lower the head into the pod from above with the camera cable running up
+   the slot in the back wall, so the head can't pinch it.
+7. Glue the M3 × 16 screw head into the knob's pocket (a drop of superglue).
+   Screw the knob through the student's right-hand pod wall into the head's
+   nut, and the M3 × 12 with a washer through the left wall. Do the left one
+   up until it just stops, then back it off a quarter turn: it is only the
+   hinge. The knob is the lock.
+8. Press the lid on.
+9. Put the page with its top edge against the front of the base, or a few
+   centimetres in front of it. Go live, say "look at my paper", and aim the
+   head (below). If the image is upside down, turn the camera board 180°. If
+   the page is rotated 90°, turn it 90°.
+
+## Aiming the camera
+
+Loosen the knob half a turn, tip the head with a finger from below while
+watching the preview, and tighten the knob finger-tight. Tilting the lens
+toward the student moves the picture away from the base; each 5° is about
+2 cm. The pod leaves room for 35° either way, but past about 25° toward the
+student the far side of the picture is mostly the room rather than the desk.
+If the picture is still at the slant you want after the knob is tight but
+creeps when bumped, tighten the left screw a little too.
+
+## The light and its switch
+
+The light is two 5 cm pieces of 5 V white LED strip under the wings,
+powered from their own USB charger, and a rocker switch on top of the arm,
+just in front of the column. The light is optional: leave the strips and
+switch out and the stand works the same. If you skip the switch, a USB
+extension lead with an in-line switch between the charger and the strip's
+plug does the same job with no soldering.
+
+Power: a 5 cm piece of 120 LEDs/m strip has 6 LEDs and draws about 0.1 A at
+5 V, so both pieces take about 0.2 A (1 W). Any phone charger or spare USB
+port is enough, and the KCD11 is rated 3 A or more.
+
+Wiring (two solder joints at the switch, and the jumper to the second
+strip):
+
+```
+ USB charger ── USB plug ── cable up the column ──┐
+                                                  │ in the arm, under the switch:
+                              red (+5 V) ── cut ──┤── switch tab 1
+                                                  │   switch tab 2 ── red on to the strips
+                              black (GND) ─────── uncut, straight through
+                                                  │
+  pod: cable down the back-wall slot, along the groove ──► strip A + / − pads
+       strip A pads ── 2-core jumper along the other groove ──► strip B + / − pads
+```
+
+1. Before feeding the LED cable up the column, peel back about 4 cm of the
+   outer sheath where it will sit under the switch (about 30 mm in front of
+   the column). Leave black and any data wires alone; cut only red.
+2. Slip heat-shrink on, solder one red end to each switch tab, and shrink.
+   The rocker doesn't care which tab is which.
+3. Push the switch up through the pocket from below and snap it into the
+   cut-out in the arm top, with the ON side toward the pod if you want "push
+   toward the light" to switch it on. Tuck the cable alongside it in the
+   pocket; the camera cable passes beside it.
+4. Solder a 2-core jumper from strip A's pads (the end with the cable) to
+   strip B, and run it through the grooves under the back and side walls.
+   Mind the + and − marks on the strip.
+
+If your switch's cut-out isn't 10 × 15 mm, change `sw_w` and `sw_l` and
+re-export the arm. `sw_panel` is the thickness of the arm skin its clips
+snap under.
+
+The IR LEDs on a night-vision board are a different thing: the board's own
+light sensor switches them on in the dark, they light only for the camera's
+black-and-white night mode, and neither this switch nor the app controls
+them.
 
 Focus the M12 lens once by twisting it in the holder while watching the
 preview, then lock it with the holder's set screw.
 
-## Boards with IR LEDs beside the lens
+## Boards with IR LEDs beside the lens (fixed-tilt arm)
+
+This section is only for the earlier fixed-tilt arm in `stl/fixed-tilt/`;
+the pivoting head has the slots built in.
 
 Some 38 mm night-vision boards have three 5 mm IR LEDs in a column at each
 side edge, standing about 19 mm proud of the board. They sit outside the
@@ -100,14 +188,14 @@ lens opening sideways into one 22 mm slot per LED column, out to the pod
 wall, and adds a 7 mm notch at the front and back for the board's light
 sensor, which hangs off one edge on its wire lead and needs to see the room.
 
-**Already printed the arm:** print `cut-guide.stl` and drop it into the pod
+**Already printed the arm:** print `fixed-tilt/cut-guide.stl` and drop it into the pod
 (its key fits the lens opening). Its cut-outs show the floor to remove:
 drill a row of holes inside each one, then cut and file back to the guide's
 edges. Lift the guide out and seat the board as in step 5 below, with the
 sensor pushed through whichever notch is nearer.
 
-**Printing fresh:** use `arm-ir-leds.stl`, which has the slots and notches
-open already.
+**Printing fresh:** use `fixed-tilt/arm-ir-leds.stl`, which has the slots
+and notches open already, or better, the pivoting arm and head.
 
 ![Cut guide, the floor slots from below, the board fitted, and a section](ir-leds.png)
 
@@ -117,8 +205,8 @@ millimetres to spare. If yours don't fit, change `ir_win_x`, `ir_win_y` or
 `ldr_w` and re-export:
 
 ```sh
-openscad -D 'part="cut_guide"' -o stl/cut-guide.stl camera_arm.scad
-openscad -D 'part="arm"' -D ir_leds=true -o stl/arm-ir-leds.stl camera_arm.scad
+openscad -D pivot=false -D light_switch=false -D 'part="cut_guide"' -o stl/fixed-tilt/cut-guide.stl camera_arm.scad
+openscad -D pivot=false -D light_switch=false -D 'part="arm"' -D ir_leds=true -o stl/fixed-tilt/arm-ir-leds.stl camera_arm.scad
 ```
 
 ## Changing the design
@@ -131,10 +219,11 @@ the page fills the frame.
 - **Another camera:** set `camera = "32mm"` for 32 mm boards, then set
   `cam_hfov` to the lens's horizontal field of view. For the Arducam IMX323
   low-distortion board (83° diagonal) use `cam_hfov = 75`.
-- **Camera aim:** `cam_tilt` (default 10°) leans the lens away from the
-  column. If the picture still shows mostly the desk next to the base, raise
-  it; if the far edge of the page gets cut off, lower it. Each 5° moves the
-  centre of view about 2 cm. Only the arm needs reprinting.
+- **Camera aim:** with the pivoting head you set it by hand. `tilt_max`
+  sizes the pod for how far the head can swing, and `view_tilt` is only the
+  angle drawn in the preview. With `pivot = false` you get the older fixed
+  seat instead, leaning `cam_tilt` degrees (10° by default).
+- **No light switch:** `light_switch = false` leaves the arm top solid.
 - **A taller printer:** raise `max_seg` (default 200 mm) and the column prints
   in one piece once it fits.
 
@@ -142,12 +231,15 @@ Export a part with:
 
 ```sh
 openscad -D 'part="arm"' -o stl/arm.stl camera_arm.scad
+openscad -D 'part="head"' -o stl/head.stl camera_arm.scad
+openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
 openscad -D 'part="post"' -D seg=1 -o stl/post-2.stl camera_arm.scad
 openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_arm.scad
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `lid`, `diffuser` and `cut_guide`. OpenSCAD prints the lens height and
+`riser`, `arm`, `head`, `knob`, `lid`, `diffuser` and `cut_guide` (fixed-tilt
+arm only). OpenSCAD prints the lens height and
 column pieces when it renders.
 
 ## Tips for a readable page
