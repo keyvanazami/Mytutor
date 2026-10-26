@@ -48,6 +48,14 @@ from .live_tools import (
     build_live_system_instruction,
     build_live_tool_declarations,
 )
+from .paper_reader import (
+    DEFAULT_PAPER_MODEL,
+    PAPER_READ_ENABLED,
+    PageReader,
+    gemini_reader,
+    reading_note,
+    tool_page_text,
+)
 from .progress_report import DEFAULT_REPORT_MODEL, build_progress_report
 from .progress_store import ProgressStore
 from .tutor_transcript import TutorTranscript
@@ -729,9 +737,70 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             log.exception("session capture failed; turning it off")
             capture = None
 
+    # Tutor mode: read each paper photo with a full vision model and hand
+    # the live model a transcription (see paper_reader). Needs Gemini even
+    # when OpenAI does the talking.
+    reader: PageReader | None = None
+    gemini_client = getattr(agent, "client", None)
+    if mode == "tutor" and PAPER_READ_ENABLED and gemini_client is not None:
+        reader = PageReader(gemini_reader(gemini_client, DEFAULT_PAPER_MODEL))
+    paper_tasks: set[asyncio.Task] = set()
+    nudge_waiting = False  # pen-stop nudge held until the page is read
+    look_seq: int | None = None  # reading for the pending lookAtPaper call
+
+    def spawn(coro) -> None:
+        task = asyncio.create_task(coro)
+        paper_tasks.add(task)
+        task.add_done_callback(paper_tasks.discard)
+
     try:
         async with open_session_ctx() as session:
             await safe_send({"type": "live_open", "mode": mode, "provider": provider})
+
+            async def send_nudge(note: str | None = None) -> None:
+                text = PAPER_NUDGE_TEXT if note is None else note + "\n\n" + PAPER_NUDGE_TEXT
+                cap("injected_text", text, source="paper_nudge")
+                await session.send_client_content(
+                    turns={"role": "user", "parts": [{"text": text}]},
+                    turn_complete=True,
+                )
+
+            async def after_paper_update(seq: int) -> None:
+                # Add the reading as a no-reply note; a held nudge goes in
+                # the same turn so the tutor comments on what is written.
+                nonlocal nudge_waiting
+                try:
+                    text = await reader.result()
+                    if not reader.is_latest(seq):
+                        return  # a newer page replaced this one
+                    nudge, nudge_waiting = nudge_waiting, False
+                    note = reading_note(text) if text else None
+                    if text:
+                        await safe_send({"type": "paper_read", "text": text})
+                    if nudge:
+                        await send_nudge(note)
+                    elif note:
+                        cap("injected_text", note, source="paper_read")
+                        await session.send_client_content(
+                            turns={"role": "user", "parts": [{"text": note}]},
+                            turn_complete=False,
+                        )
+                except Exception as err:  # noqa: BLE001
+                    log.exception("paper reading relay failed")
+                    await safe_send({"type": "error", "message": f"Paper reading: {err}"})
+
+            async def answer_look(fr: dict, seq: int) -> None:
+                # lookAtPaper: wait for the reading, then answer the call
+                # with it, so the tutor reads the page in this same turn.
+                try:
+                    text = await reader.result()
+                    if text and reader.is_latest(seq):
+                        cap("injected_text", tool_page_text(text), source="paper_read")
+                        fr = {**fr, "response": {**fr["response"], "page_text": tool_page_text(text)}}
+                        await safe_send({"type": "paper_read", "text": text})
+                    await session.send_tool_response(function_responses=[fr])
+                except Exception as err:  # noqa: BLE001
+                    await safe_send({"type": "error", "message": f"Relay error: {err}"})
             if want_capture:
                 try:
                     instructions, tools = session_prompt()
@@ -885,17 +954,20 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             # matching tool_response.
                             data_b64 = parsed.get("data", "")
                             if data_b64:
+                                mime = parsed.get("mimeType") or "image/jpeg"
                                 await session.send_realtime_input(
-                                    video=types.Blob(
-                                        data=base64.b64decode(data_b64),
-                                        mime_type=parsed.get("mimeType") or "image/jpeg",
-                                    )
+                                    video=types.Blob(data=base64.b64decode(data_b64), mime_type=mime)
                                 )
+                                if reader is not None:
+                                    look_seq = reader.start(
+                                        base64.b64decode(parsed.get("hires") or data_b64), mime
+                                    )
                         elif msg_type == "paper_update":
                             # Tutor mode: the pen stopped (frontend/paper-watch.js),
                             # so the browser pushed the page before anyone asked.
                             # With nudge, also ask the tutor to glance at it.
                             data_b64 = parsed.get("data", "")
+                            nudge = bool(parsed.get("nudge")) and mode == "tutor"
                             if data_b64:
                                 image = base64.b64decode(data_b64)
                                 mime = parsed.get("mimeType") or "image/jpeg"
@@ -906,12 +978,17 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                     await session.send_realtime_input(
                                         video=types.Blob(data=image, mime_type=mime)
                                     )
-                            if parsed.get("nudge") and mode == "tutor":
-                                cap("injected_text", PAPER_NUDGE_TEXT, source="paper_nudge")
-                                await session.send_client_content(
-                                    turns={"role": "user", "parts": [{"text": PAPER_NUDGE_TEXT}]},
-                                    turn_complete=True,
-                                )
+                                if reader is not None:
+                                    seq = reader.start(base64.b64decode(parsed.get("hires") or data_b64), mime)
+                                    nudge_waiting = nudge_waiting or nudge
+                                    spawn(after_paper_update(seq))
+                                    nudge = False
+                            elif nudge and reader is not None and reader.busy:
+                                # Held nudge for a page still being read.
+                                nudge_waiting = True
+                                nudge = False
+                            if nudge:
+                                await send_nudge()
                         elif msg_type == "focus" and mode == "tutor":
                             # Student left / came back to the tutor window
                             # (frontend/focus-watch.js).
@@ -938,15 +1015,16 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             # Live mode only. Browser executed a function call
                             # and is returning the result so the model can
                             # continue talking.
-                            await session.send_tool_response(
-                                function_responses=[
-                                    {
-                                        "id": parsed.get("id"),
-                                        "name": parsed.get("name"),
-                                        "response": parsed.get("response") or {},
-                                    }
-                                ]
-                            )
+                            fr = {
+                                "id": parsed.get("id"),
+                                "name": parsed.get("name"),
+                                "response": parsed.get("response") or {},
+                            }
+                            if reader is not None and fr["name"] == "lookAtPaper" and look_seq is not None:
+                                spawn(answer_look(fr, look_seq))
+                                look_seq = None
+                            else:
+                                await session.send_tool_response(function_responses=[fr])
                         elif msg_type == "debate_response":
                             # Debate mode: learner submitted a widget answer.
                             # Forward as a user turn so the model can react.
@@ -973,6 +1051,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 pass
             finally:
                 relay_task.cancel()
+                for task in list(paper_tasks):
+                    task.cancel()
+                if reader is not None:
+                    reader.close()
                 try:
                     await relay_task
                 except (asyncio.CancelledError, Exception):

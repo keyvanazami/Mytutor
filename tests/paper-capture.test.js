@@ -21,6 +21,9 @@ import {
   applyHomography,
   pageSize,
   warpPage,
+  autoLevels,
+  READ_MAX_SIDE,
+  DEFAULT_MAX_SIDE,
 } from "../frontend/paper-capture.js";
 import { LIVE_TOOL_NAMES } from "../frontend/live-mode.js";
 
@@ -213,4 +216,35 @@ test("warpPage undoes a mirror when corners are given left-right swapped", () =>
   assert.equal(out[0], 70);
   assert.equal(out[(0 * 8 + 7) * 4], 0);
   assert.equal(out[(5 * 8 + 0) * 4 + 1], 50);
+});
+
+// RGBA pixels from grey levels.
+function greyPixels(levels) {
+  const data = new Uint8ClampedArray(levels.length * 4);
+  levels.forEach((v, i) => data.set([v, v, v, 255], i * 4));
+  return data;
+}
+
+test("autoLevels turns a washed-out page white with dark pencil", () => {
+  // 90% grey paper at 170, 10% pencil at 110: a dim night-vision frame.
+  const levels = [...Array(90).fill(170), ...Array(10).fill(110)];
+  const data = greyPixels(levels);
+  assert.deepEqual(autoLevels(data, { high: 0.5 }), { lo: 110, hi: 170 });
+  assert.equal(data[0], 255); // paper
+  assert.equal(data[90 * 4], 0); // pencil
+  assert.equal(data[3], 255); // alpha untouched
+});
+
+test("autoLevels leaves contrasty and blank frames alone", () => {
+  const crisp = greyPixels([...Array(80).fill(250), ...Array(20).fill(5)]);
+  const before = crisp.slice();
+  assert.equal(autoLevels(crisp), null);
+  assert.deepEqual(crisp, before);
+  const blank = greyPixels(Array(100).fill(30)); // covered lens
+  assert.equal(autoLevels(blank), null);
+  assert.equal(blank[0], 30);
+});
+
+test("the reading copy is sharper than the live frame", () => {
+  assert.ok(READ_MAX_SIDE > DEFAULT_MAX_SIDE);
 });

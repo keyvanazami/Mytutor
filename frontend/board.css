@@ -271,7 +271,7 @@ button {
 
 .transcript li[data-who="user"]::before { content: "You: "; color: var(--accent); }
 .transcript li[data-who="tutor"]::before { content: "Tutor: "; color: var(--live); }
-.transcript li[data-who="tool"] { color: var(--muted); font-family: ui-monospace, monospace; font-size: 11px; }
+.transcript li[data-who="tool"] { color: var(--muted); font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; }
 
 .debug-link {
   color: var(--muted);

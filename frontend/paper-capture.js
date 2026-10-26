@@ -46,6 +46,48 @@ export function openaiPaperTool() {
 export const DEFAULT_MAX_SIDE = 1024;
 export const DEFAULT_JPEG_QUALITY = 0.85;
 
+// Sharper copy for the server's page reader (python_backend/paper_reader.py).
+// The live model looks at photos at low resolution; a full vision call on
+// this copy reads the exact digits and signs and hands the tutor text.
+export const READ_MAX_SIDE = 2048;
+
+// Stretch contrast so the paper is near white and pencil near black.
+// Cheap cameras (and night-vision boards in B/W mode) give grey, washed
+// out pages. Levels come from the brightness histogram: `low` of pixels
+// end up black, `high` sets the white point. The same stretch goes on
+// every channel so colours keep their hue. Edits RGBA `data` in place;
+// returns { lo, hi }, or null when the image is already contrasty or
+// flat (a blank or covered lens) and is left alone.
+export function autoLevels(data, { low = 0.01, high = 0.9, minRange = 48, maxRange = 230 } = {}) {
+  const n = data.length >> 2;
+  if (!n) return null;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < data.length; i += 4) {
+    hist[(data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8] += 1;
+  }
+  const level = (frac) => {
+    const target = frac * n;
+    let acc = 0;
+    for (let v = 0; v < 256; v++) {
+      acc += hist[v];
+      if (acc > target) return v;
+    }
+    return 255;
+  };
+  const lo = level(low);
+  const hi = level(high);
+  const range = hi - lo;
+  if (range < minRange || range > maxRange) return null;
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = ((v - lo) * 255) / range;
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = lut[data[i]];
+    data[i + 1] = lut[data[i + 1]];
+    data[i + 2] = lut[data[i + 2]];
+  }
+  return { lo, hi };
+}
+
 // Fit (w, h) into maxSide on the long edge, never upscaling.
 export function fitWithin(width, height, maxSide = DEFAULT_MAX_SIDE) {
   if (!(width > 0) || !(height > 0)) return { width: 0, height: 0 };
@@ -267,11 +309,17 @@ export async function listPaperCameras() {
     .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Camera ${i + 1}` }));
 }
 
+function enhanceCanvas(canvas) {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  if (autoLevels(img.data)) ctx.putImageData(img, 0, 0);
+}
+
 // Owns the overhead camera stream and a hidden <video> to grab stills
 // from. open() asks for camera permission, so call it from a user
 // gesture (e.g. "Go live") rather than mid-conversation.
 export class PaperCamera {
-  constructor({ deviceId, labelMatch, crop, corners, flip, maxSide, quality, preview } = {}) {
+  constructor({ deviceId, labelMatch, crop, corners, flip, maxSide, readSide, enhance, quality, preview } = {}) {
     this.opts = { deviceId, labelMatch };
     this.crop = crop ?? null;
     // corners (see parseCorners) flatten a slanted, mirrored view; flip
@@ -279,6 +327,9 @@ export class PaperCamera {
     this.corners = corners ?? null;
     this.flip = !!flip;
     this.maxSide = maxSide ?? DEFAULT_MAX_SIDE;
+    // 0 turns the sharper reading copy off.
+    this.readSide = readSide ?? READ_MAX_SIDE;
+    this.enhance = enhance ?? true;
     this.quality = quality ?? DEFAULT_JPEG_QUALITY;
     this.preview = preview ?? null; // optional <img> showing the last snap
     this.stream = null;
@@ -331,19 +382,35 @@ export class PaperCamera {
   }
 
   // Grab one still. Returns { base64, width, height } or null if the
-  // camera isn't open or hasn't produced a frame yet.
+  // camera isn't open or hasn't produced a frame yet. When the camera
+  // gives more pixels than maxSide, also `hires` (base64 JPEG up to
+  // readSide) for the server's page reader.
   snap() {
     const v = this.video;
     if (!v || !v.videoWidth) return null;
-    const canvas = this.corners ? this.flattenFrame(v) : this.cropFrame(v);
+    const grab = (side) => {
+      const canvas = this.corners ? this.flattenFrame(v, side) : this.cropFrame(v, side);
+      if (this.enhance) enhanceCanvas(canvas);
+      return canvas;
+    };
+    const canvas = grab(this.maxSide);
     const dataUrl = canvas.toDataURL("image/jpeg", this.quality);
     if (this.preview) this.preview.src = dataUrl;
-    return { base64: dataUrlToBase64(dataUrl), width: canvas.width, height: canvas.height };
+    const out = { base64: dataUrlToBase64(dataUrl), width: canvas.width, height: canvas.height };
+    if (this.readSide > this.maxSide) {
+      const big = grab(this.readSide);
+      if (big.width > canvas.width) {
+        out.hires = dataUrlToBase64(big.toDataURL("image/jpeg", 0.9));
+        out.hiresWidth = big.width;
+        out.hiresHeight = big.height;
+      }
+    }
+    return out;
   }
 
-  cropFrame(v) {
+  cropFrame(v, maxSide = this.maxSide) {
     const { sx, sy, sw, sh } = cropRect(v.videoWidth, v.videoHeight, this.crop);
-    const { width, height } = fitWithin(sw, sh, this.maxSide);
+    const { width, height } = fitWithin(sw, sh, maxSide);
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -356,7 +423,7 @@ export class PaperCamera {
     return canvas;
   }
 
-  flattenFrame(v) {
+  flattenFrame(v, maxSide = this.maxSide) {
     const fw = v.videoWidth;
     const fh = v.videoHeight;
     const full = document.createElement("canvas");
@@ -365,7 +432,14 @@ export class PaperCamera {
     const fctx = full.getContext("2d", { willReadFrequently: true });
     fctx.drawImage(v, 0, 0);
     const src = fctx.getImageData(0, 0, fw, fh);
-    const { width, height } = pageSize(this.maxSide);
+    // Never stretch past the pixels the camera actually has on the page.
+    const pagePx = Math.max(
+      ...this.corners.map((p, i) => {
+        const q = this.corners[(i + 1) % 4];
+        return Math.hypot((q.x - p.x) * fw, (q.y - p.y) * fh);
+      }),
+    );
+    const { width, height } = pageSize(Math.min(maxSide, Math.max(this.maxSide, Math.round(pagePx))));
     const px = this.corners.map((p) => ({ x: p.x * fw, y: p.y * fh }));
     const canvas = document.createElement("canvas");
     canvas.width = width;

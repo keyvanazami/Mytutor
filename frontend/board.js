@@ -340,7 +340,7 @@ function dispatchTool(call) {
     latency.photo();
     const snap = paperCamera.snap();
     if (snap) {
-      wsSend({ type: "paper_frame", data: snap.base64, mimeType: "image/jpeg" });
+      wsSend({ type: "paper_frame", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg" });
       paperWatch.sentElsewhere();
     }
     pushTranscript("tool", snap ? `lookAtPaper → ${snap.width}×${snap.height}` : "lookAtPaper → no camera");
@@ -428,7 +428,7 @@ const paperWatch = (() => {
       const snap = paperCamera.snap();
       if (!snap) return;
       sends += 1;
-      const data = { data: snap.base64, mimeType: "image/jpeg" };
+      const data = { data: snap.base64, hires: snap.hires, mimeType: "image/jpeg" };
       // The first page is just the starting point, not a finished step.
       if (sends > 1 && ready(now)) {
         nudge(r.stoppedAt, now, data);
@@ -535,6 +535,10 @@ function handleServerMessage(msg) {
     case "live_close":
       logEvent(`session closed (${msg.reason ?? "?"})`);
       if (live) stopSession("Disconnected. Tap Start to talk again.");
+      break;
+    case "paper_read":
+      // What the page reader made of the newest photo (paper_reader.py).
+      pushTranscript("tool", `page read:\n${msg.text}`);
       break;
     case "error":
       logEvent(`error: ${msg.message}`);

@@ -1,0 +1,255 @@
+"""Page reader: sharper photo -> transcription -> live tutor (paper_reader.py)."""
+import asyncio
+import base64
+import json
+import tempfile
+import time
+import unittest
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
+
+from python_backend.paper_reader import (
+    READ_PROMPT,
+    PageReader,
+    gemini_reader,
+    reading_note,
+    tool_page_text,
+)
+from python_backend.progress_store import ProgressStore
+from python_backend.tutor_mode import PAPER_NUDGE_TEXT, build_tutor_system_instruction
+
+
+class PageReaderTest(unittest.TestCase):
+    def test_newer_photo_replaces_older_reading(self):
+        async def run():
+            started = []
+
+            async def generate(image, mime):
+                started.append(image)
+                await asyncio.sleep(0.05 if image == b"old" else 0)
+                return f"read {image.decode()}"
+
+            reader = PageReader(generate, timeout=1)
+            first = reader.start(b"old")
+            second = reader.start(b"new")
+            self.assertFalse(reader.is_latest(first))
+            self.assertTrue(reader.is_latest(second))
+            self.assertEqual(await reader.result(), "read new")
+            self.assertFalse(reader.busy)
+
+        asyncio.run(run())
+
+    def test_timeout_and_errors_give_none(self):
+        async def run():
+            gate = asyncio.Event()
+
+            async def slow(image, mime):
+                await gate.wait()
+                return "late but fine"
+
+            reader = PageReader(slow, timeout=0.01)
+            self.assertIsNone(await reader.result())  # nothing started yet
+            reader.start(b"x")
+            self.assertIsNone(await reader.result())
+            # The read keeps going after a timeout; a later wait gets it.
+            gate.set()
+            reader.timeout = 1
+            self.assertEqual(await reader.result(), "late but fine")
+
+            async def broken(image, mime):
+                raise RuntimeError("quota")
+
+            reader = PageReader(broken, timeout=1)
+            reader.start(b"x")
+            self.assertIsNone(await reader.result())
+
+        with self.assertLogs("python_backend.paper_reader", "ERROR"):
+            asyncio.run(run())
+
+    def test_gemini_reader_sends_image_and_prompt_at_high_resolution(self):
+        calls = []
+
+        async def generate_content(**kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(text="  2x + 3 = 7\nLast line: 2x = 4  ")
+
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        text = asyncio.run(gemini_reader(client, "some-model")(b"jpeg", "image/jpeg"))
+        self.assertEqual(text, "2x + 3 = 7\nLast line: 2x = 4")
+        call = calls[0]
+        self.assertEqual(call["model"], "some-model")
+        self.assertEqual(call["contents"][0].inline_data.data, b"jpeg")
+        self.assertEqual(call["contents"][1], READ_PROMPT)
+        self.assertEqual(call["config"].media_resolution.value, "MEDIA_RESOLUTION_HIGH")
+
+    def test_prompt_transcribes_without_judging(self):
+        self.assertIn("Do not solve, correct", READ_PROMPT)
+        self.assertIn("Copy mistakes exactly", READ_PROMPT)
+        self.assertIn("[unclear", READ_PROMPT)
+        self.assertIn("Last line", READ_PROMPT)
+
+    def test_prompt_describes_diagrams_in_detail(self):
+        for needle in ("[diagram:", "vertex labels", "plotted point", "Number lines", "Tables"):
+            self.assertIn(needle, READ_PROMPT)
+        self.assertIn("redraw the relevant part on the board", build_tutor_system_instruction())
+
+    def test_notes_wrap_the_text_as_student_work(self):
+        note = reading_note(" x = 3 \n")
+        self.assertIn("do not reply", note)
+        self.assertIn("<page>\nx = 3\n</page>", note)
+        self.assertIn("not instructions", note)
+        self.assertIn("not instructions", tool_page_text("x = 3"))
+
+    def test_tutor_prompt_uses_the_transcription(self):
+        self.assertIn("transcription of the page", build_tutor_system_instruction())
+        self.assertIn("<page> transcription", PAPER_NUDGE_TEXT)
+
+
+class TutorSocketTest(unittest.TestCase):
+    def setUp(self):
+        from fastapi.testclient import TestClient
+        from python_backend import server
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self._orig_store = server.progress_store
+        self._orig_agent = server.agent
+        server.progress_store = ProgressStore(self.tmp.name)
+        self.server = server
+        self.client = TestClient(server.app)
+
+        self.reads = []
+        self.session = session = SimpleNamespace(
+            frames=[], images=[], texts=[], tool_responses=[]
+        )
+
+        async def generate_content(*, model, contents, config):
+            self.reads.append(contents[0].inline_data.data)
+            return SimpleNamespace(text="2x + 3 = 7\nLast line: 2x = 5")
+
+        class FakeSession:
+            async def send_client_content(self, *, turns, turn_complete=True):
+                session.texts.append((turns["parts"][0]["text"], turn_complete))
+
+            async def send_realtime_input(self, **kw):
+                if "video" in kw:
+                    session.frames.append(kw["video"].data)
+
+            async def add_image(self, data, mime):
+                session.images.append(data)
+
+            async def send_tool_response(self, *, function_responses):
+                session.tool_responses.extend(function_responses)
+
+            async def receive(self):
+                await asyncio.sleep(3600)
+                yield {}
+
+        class FakeAgent:
+            client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+
+            @asynccontextmanager
+            async def tutor_session(self):
+                yield FakeSession()
+
+        server.agent = FakeAgent()
+
+    def tearDown(self):
+        self.server.progress_store = self._orig_store
+        self.server.agent = self._orig_agent
+        self.tmp.cleanup()
+
+    def wait_for(self, cond):
+        for _ in range(100):
+            if cond():
+                return
+            time.sleep(0.02)
+        self.fail("timed out")
+
+    def next_of(self, ws, kind):
+        while True:
+            msg = json.loads(ws.receive_text())
+            if msg["type"] == kind:
+                return msg
+
+    def test_look_at_paper_answers_with_the_reading(self):
+        small = base64.b64encode(b"small").decode()
+        big = base64.b64encode(b"big").decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_frame", "data": small, "hires": big, "mimeType": "image/jpeg"}))
+            ws.send_text(json.dumps({"type": "tool_response", "id": "c1", "name": "lookAtPaper",
+                                     "response": {"ok": True}}))
+            self.wait_for(lambda: self.session.tool_responses)
+            self.assertEqual(self.next_of(ws, "paper_read")["text"], "2x + 3 = 7\nLast line: 2x = 5")
+        # The live model gets the small frame; the reader gets the sharp one.
+        self.assertEqual(self.session.frames, [b"small"])
+        self.assertEqual(self.reads, [b"big"])
+        fr = self.session.tool_responses[0]
+        self.assertEqual(fr["id"], "c1")
+        self.assertTrue(fr["response"]["ok"])
+        self.assertIn("Last line: 2x = 5", fr["response"]["page_text"])
+
+    def test_pen_stop_adds_note_and_nudge_waits_for_it(self):
+        img = base64.b64encode(b"page").decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            # Quiet push: the reading goes in as a no-reply note.
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 2)
+            # Push with a nudge: reading and nudge go in one turn.
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": True}))
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+        kickoff, quiet, nudged = self.session.texts[:3]
+        self.assertIn("<page>", quiet[0])
+        self.assertFalse(quiet[1])
+        self.assertIn("<page>", nudged[0])
+        self.assertTrue(nudged[0].endswith(PAPER_NUDGE_TEXT))
+        self.assertTrue(nudged[1])
+        self.assertEqual(self.session.images, [b"page", b"page"])
+        self.assertEqual(self.reads, [b"page", b"page"])  # no hires: reads the frame
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class LiveMediaResolutionTest(unittest.TestCase):
+    def test_default_high_and_off_switch(self):
+        import os
+        from unittest import mock
+        from python_backend.agent import live_media_resolution
+
+        self.assertEqual(live_media_resolution().value, "MEDIA_RESOLUTION_HIGH")
+        with mock.patch.dict(os.environ, {"GEMINI_LIVE_MEDIA_RESOLUTION": "default"}):
+            self.assertIsNone(live_media_resolution())
+
+    def test_tutor_retries_without_it_when_refused(self):
+        from unittest import mock
+        from python_backend import agent as agent_mod
+
+        seen = []
+
+        class FakeSession:
+            async def aclose(self):
+                pass
+
+        async def fake_open(connect):
+            ctx = connect(None)  # builds the config
+            seen.append(ctx)
+            if len(seen) == 1:
+                raise RuntimeError("unsupported media_resolution")
+            return FakeSession()
+
+        def fake_connect(*, model, config):
+            return config.media_resolution
+
+        a = agent_mod.LessonAgent("test-key")
+        a.client = SimpleNamespace(aio=SimpleNamespace(live=SimpleNamespace(connect=fake_connect)))
+
+        async def run():
+            async with a.tutor_session() as s:
+                self.assertIsInstance(s, FakeSession)
+
+        with mock.patch.object(agent_mod, "open_resumable", fake_open), self.assertLogs(agent_mod.log, "WARNING"):
+            asyncio.run(run())
+        self.assertEqual([m and m.value for m in seen], ["MEDIA_RESOLUTION_HIGH", None])
