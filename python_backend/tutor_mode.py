@@ -16,6 +16,19 @@ from google.genai import types
 from .live_tools import build_live_tool_declarations
 
 BOARD_KINDS = ("text", "math", "svg")
+# Must match MANIPULATIVE_KINDS / _VARIANTS in frontend/manipulatives.js.
+MANIPULATIVE_KINDS = (
+    "algebra_tiles",
+    "base_ten",
+    "fraction_bars",
+    "fraction_circles",
+    "counters",
+    "number_line",
+    "balance",
+    "ten_frame",
+    "area_model",
+)
+MANIPULATIVE_VARIANTS = ("plain", "zero_pairs", "frame_only", "show_products")
 
 
 def _paper_tool() -> types.FunctionDeclaration:
@@ -28,6 +41,64 @@ def _paper_tool() -> types.FunctionDeclaration:
 
 
 ANIMATION_TOOL_NAME = "explainWithAnimation"
+
+
+def _manipulative_tool() -> types.FunctionDeclaration:
+    # Drawn instantly in the browser (frontend/manipulatives.js).
+    return types.FunctionDeclaration(
+        name="showManipulative",
+        description=(
+            "Put virtual manipulatives on the blackboard, drawn exactly to "
+            "the value you give (replaces what is there). Use them to make an "
+            "idea concrete: a hint, the student's own setup, or a similar "
+            "example. Never show the answer or the finished next step of their "
+            "problem. Kinds and value formats:\n"
+            "- algebra_tiles: an expression in x ('x^2 + 3x - 2'; negatives "
+            "show red), an equation mat ('2x + 3 = x - 4'), or a factored "
+            "rectangle '(x+2)(x+3)'. variant 'frame_only' shows only the "
+            "sides of the rectangle so the student works out the inside; "
+            "'zero_pairs' prompts them to find + and - pairs.\n"
+            "- base_ten: a number up to 9999 ('347'), two numbers to add or "
+            "subtract ('47 + 38'), or place counts for regrouping "
+            "('2 hundreds 13 tens 5 ones').\n"
+            "- fraction_bars / fraction_circles: up to 6 fractions, "
+            "denominators up to 24 ('1/2, 2/3', '7/4', '1 1/2').\n"
+            "- counters: two-color integer chips ('5, -3' or '5 + (-3)'); "
+            "variant 'zero_pairs' circles the + and - pairs.\n"
+            "- number_line: '-5..5', optionally '; step 1/4', "
+            "'; points -1, 3' and '; jumps from 2: +3, -4'.\n"
+            "- balance: a balance scale for an equation with no negatives "
+            "('2x + 3 = 7').\n"
+            "- ten_frame: '7' or '8 + 5' (up to 40 dots).\n"
+            "- area_model: '23 x 14' split by place value; the parts show '?' "
+            "unless variant 'show_products'.\n"
+            "If the value can't be drawn, the error says why; fix it and try again."
+        ),
+        parameters=types.Schema(
+            type="OBJECT",
+            properties={
+                "kind": types.Schema(
+                    type="STRING",
+                    enum=list(MANIPULATIVE_KINDS),
+                    description="Which manipulative.",
+                ),
+                "value": types.Schema(
+                    type="STRING",
+                    description="What to show, in the format for that kind.",
+                ),
+                "variant": types.Schema(
+                    type="STRING",
+                    enum=list(MANIPULATIVE_VARIANTS),
+                    description="Optional; plain unless the kind's notes say otherwise.",
+                ),
+                "caption": types.Schema(
+                    type="STRING",
+                    description="Optional one-line caption, e.g. a guiding question.",
+                ),
+            },
+            required=["kind", "value"],
+        ),
+    )
 
 
 def _animation_tool() -> types.FunctionDeclaration:
@@ -118,6 +189,7 @@ def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Too
                         required=["kind", "content"],
                     ),
                 ),
+                _manipulative_tool(),
                 types.FunctionDeclaration(
                     name="clearBoard",
                     description="Wipe the blackboard clean.",
@@ -261,6 +333,16 @@ def build_tutor_system_instruction(*, animations: bool = False) -> str:
         "problem you are asking about, a hint, a number line, a diagram, a short "
         "animation of an idea. Keep each board simple and readable from a distance. "
         "Call showOnBoard right before you talk about what it shows.\n"
+        "- Manipulatives (showManipulative) make an idea concrete: algebra tiles "
+        "for combining like terms, solving equations and factoring, base-ten "
+        "blocks for place value and regrouping, fraction bars or circles to "
+        "compare and add fractions, counters for adding and subtracting "
+        "integers, a number line for jumps, a balance for 'do the same to both "
+        "sides', ten frames for making ten, an area model for multiplication. "
+        "Reach for them on hint rungs (b) to (d), or when the student seems "
+        "unsure what the symbols mean. Show their setup or a similar example, "
+        "then ask a question about it ('How many zero pairs can you make?'); "
+        "never lay out the finished answer.\n"
         "- If you are unsure what the problem is, ask the student to read it out or "
         "call lookAtPaper.\n"
         "- Older parts of a long session get dropped from your memory. If you are "

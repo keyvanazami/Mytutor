@@ -194,6 +194,21 @@ refuses. Each reading shows in the Debug panel
 transcript as "page read:". This works with OpenAI Realtime too, as long as
 `GEMINI_API_KEY` is set.
 
+### Manipulatives on the board
+
+The tutor's `showManipulative` tool puts virtual manipulatives on the
+blackboard: algebra tiles (expressions, equation mats, factored rectangles,
+with a "frame only" version so the student works out the inside), base-ten
+blocks (including regrouping like "2 hundreds 13 tens 5 ones"), fraction
+bars and circles, two-color counters with zero pairs, number lines with
+jumps and fraction steps, a balance scale, ten frames and area models. The
+model gives a kind and a short value (`x^2 + 3x - 2`, `47 + 38`, `1/2, 3/4`);
+`frontend/manipulatives.js` draws the exact pieces as SVG in the browser, so
+they appear instantly and are always the right count. A value it can't draw
+goes back to the model as an error to fix. The prompt has the tutor use them
+on the middle hint rungs and ask a question about them, never lay out the
+answer.
+
 ### Math animations for a stuck student (Manim)
 
 When a student is really stuck on an idea (they have tried, the tutor has
