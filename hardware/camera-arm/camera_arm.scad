@@ -13,7 +13,7 @@
 // Render one printable part with e.g.
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" (with seg = 0, 1, ...) | "riser"
-//      | "arm" | "lid" | "diffuser" | "cut_guide"
+//      | "arm" | "pod" | "lid" | "diffuser" | "cut_guide"
 // camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
 //        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
@@ -29,9 +29,15 @@ frame_margin = 15;     // desk visible around the page, each side
 cam_hfov = is_b0205 ? 100 : 105;  // horizontal field of view of the lens
 cam_aspect = 16 / 9;   // sensor aspect (1080p modules are 16:9)
 lens_drop = 8;         // how far the lens front sits below the head
-// The board seats on a sloped set of bosses so the lens leans this many
-// degrees away from the column, toward the student. 0 points straight down.
-cam_tilt = 10;
+lid_t = 1.6;
+// pivot = true: the camera pod is a separate part that hangs off the end
+// of the arm on a printed snap hinge, so the student can tilt it by hand;
+// friction in the hinge holds the angle. pivot = false: the older one-piece
+// arm, where the board sits on sloped bosses leaning cam_tilt degrees
+// toward the student.
+pivot = true;
+cam_tilt = pivot ? 0 : 10;
+view_tilt = 15;        // tilt shown in the assembly preview (pivot only)
 
 /* [Camera board] */
 // Square hole pattern range the slots accept: 38 mm boards use 34,
@@ -61,6 +67,41 @@ ir_win_y = 11;         // and this far either side of it
 // room, whichever way round the board goes.
 ldr_w = 7;
 ldr_y = 20;
+
+/* [Hinge] */
+// A knuckle on the back of the pod drops between two prongs at the end of
+// the arm. A cone on the inside of each prong snaps into a socket in the
+// knuckle, guided by a ramp from the top. A small bump on each prong
+// clicks into a ring of dimples on the knuckle every detent_step degrees,
+// and between dimples it rides on the face and holds by friction.
+hinge_r = 7;           // knuckle radius
+hinge_w = 14;          // knuckle width
+hinge_back = 8;        // hinge axis behind the pod's back wall
+hinge_z = 13;          // hinge axis above the arm's underside
+hinge_grip = 0.3;      // prongs sit this much closer than the knuckle is wide
+prong_t = 3.6;
+prong_len = 26;        // free length of each prong (sets how springy it is)
+pin_h = 1.2;           // snap cone height
+pin_d = 5;
+detent_step = 10;      // degrees between clicks
+detent_r = 4.5;        // bump distance from the axis
+detent_d = 1.4;
+detent_h = 0.4;
+tilt_range = 40;       // dimples run this far either way
+// Cable notch at the bottom of the pod's back wall, beside the knuckle.
+notch_x = 9;
+notch_w = 11;
+notch_h = 7;
+
+/* [Light switch] */
+// A KCD11-size mini rocker snaps into the top of the arm, just in front of
+// the column, and breaks the LED strips' 5 V lead. Cut-outs vary a little
+// between makers; measure yours.
+light_switch = true;
+sw_w = 10;             // panel cut-out, across the arm
+sw_l = 15;             // and along it
+sw_panel = 2;          // arm skin the switch's clips snap under
+sw_y = 30;             // switch centre, from the column axis
 
 /* [LED strips] */
 led_w = 10;            // strip width (10 mm is the common 5V USB strip)
@@ -98,18 +139,18 @@ arm_w0 = col_w + 6;    // arm section at the column
 arm_h0 = 22;
 arm_w1 = 20;           // arm section where it meets the pod
 arm_h1 = 14;
-pod = 50;              // camera pod, square
 // The camera seat slopes up toward the front; the pod grows to keep room
 // above the raised front edge of the board.
 seat_r = 20;           // seat is boss_h high this far behind the lens axis
 seat_rise = seat_r * tan(cam_tilt);
+pod = 50;              // camera pod, square
+wall = 3.5;
+head_t = 4;            // pod floor
 pod_h = 21 + ceil(2 * seat_rise);
 pod_r = 8;
-head_t = 4;            // pod floor
-wing_w = 170;          // LED wings, tip to tip
+wing_w = pod + 2 * (led_len + 8);   // LED wings, tip to tip
 wing_d = 30;
 wing_t = 7;
-lid_t = 1.6;
 
 $fn = 48;
 eps = 0.01;
@@ -134,10 +175,21 @@ pod_back = reach - pod / 2;
 
 // Height of the board's lens-side face on the lens axis, pod coordinates.
 seat_z = head_t + boss_h + seat_rise;
+sock_y = col_d / 2 + fit + 3;
+// Hinge axis, arm coordinates.
+hinge_y = pod_back - hinge_back;
+slot_w = hinge_w - hinge_grip;
+// The arm stops short of the pod and ends in the hinge prongs.
+arm_end = pivot ? hinge_y - prong_len : pod_back + 6;
+function arm_top(y) = arm_h0 + (arm_h1 - arm_h0) * (y - sock_y) / (arm_end - sock_y);
 
 echo(str("lens height above desk: ", round(lens_h), " mm"));
-echo(str("camera tilt ", cam_tilt, " deg moves the centre of view ",
-         round(lens_h * tan(cam_tilt)), " mm further from the column"));
+if (pivot)
+  echo(str("hinged pod: each 5 deg of tilt moves the centre of view about ",
+           round(lens_h * tan(5)), " mm"));
+else
+  echo(str("camera tilt ", cam_tilt, " deg moves the centre of view ",
+           round(lens_h * tan(cam_tilt)), " mm further from the column"));
 echo(str("column: ", n_seg, " piece(s) of ", round(seg_len * 10) / 10,
          " mm (+", joint_len, " mm spigot on upper pieces)"));
 
@@ -230,23 +282,92 @@ module arm_slice(y, w, h) {
 }
 
 module arm() {
-  sock_y = col_d / 2 + fit + 3;
   difference() {
     union() {
       hull() {
         arm_slice(-sock_y, arm_w0, arm_h0);
         arm_slice(sock_y, arm_w0, arm_h0);
-        arm_slice(pod_back + 6, arm_w1, arm_h1);
+        if (pivot) arm_slice(arm_end, slot_w + 2 * prong_t, hinge_z + hinge_r);
+        else arm_slice(pod_back + 6, arm_w1, arm_h1);
       }
-      head();
+      if (pivot) prongs(); else head();
     }
     // Column socket underneath.
     translate([0, 0, -eps]) linear_extrude(sock_depth) col_profile(fit);
     // Cable tunnel from the socket to the pod.
     translate([-bore_w / 2, -bore_d / 2, head_t])
-      cube([bore_w, pod_back + 8 + bore_d / 2, 7]);
+      cube([bore_w, (pivot ? arm_end + 1 : pod_back + 8) + bore_d / 2, 7]);
     translate([0, 0, -eps]) linear_extrude(head_t + 7) bore_profile();
+    if (!pivot) head_cuts();
+    if (light_switch) switch_cuts();
+  }
+}
+
+// Snap-in mini rocker on top of the arm. A through cut-out the size of the
+// switch body under a thin skin, and a wider pocket below that opens into
+// the cable tunnel, leaves room for the clips, the tabs and the cables
+// passing beside it.
+module switch_cuts() {
+  top = arm_top(sw_y);
+  translate([-sw_w / 2, sw_y - sw_l / 2, top - sw_panel - 1]) cube([sw_w, sw_l, sw_panel + 6]);
+  translate([-9, sw_y - 11, 2]) cube([18, 22, top - sw_panel - 2]);
+}
+
+// The two hinge prongs at the end of the arm, each with a snap cone on its
+// inside face. Their undersides slope up to the knuckle so they print
+// without support. The gap between them is where the cables leave the arm.
+module prongs() {
+  for (s = [-1, 1]) {
+    x0 = s > 0 ? slot_w / 2 : -slot_w / 2 - prong_t;
+    hull() {
+      translate([x0, arm_end - 1, 0]) cube([prong_t, 1, hinge_z + hinge_r]);
+      translate([x0, hinge_y, hinge_z]) rotate([0, 90, 0]) cylinder(r = hinge_r, h = prong_t);
+    }
+    translate([s * slot_w / 2, hinge_y, hinge_z]) rotate([0, -s * 90, 0])
+      cylinder(d1 = pin_d, d2 = pin_d - 2 * pin_h, h = pin_h + eps, $fn = 32);
+    // Detent bump, behind the pin.
+    translate([s * slot_w / 2, hinge_y - detent_r, hinge_z])
+      scale([2 * detent_h / detent_d, 1, 1]) sphere(d = detent_d, $fn = 16);
+  }
+}
+
+// The camera pod as its own part, arm coordinates: the old pod and LED
+// wings with a hinge knuckle on the back. Each knuckle face has a conical
+// socket for the prong's cone and a shallow ramp from the top that guides
+// the cone in when the pod is pushed down between the prongs.
+module pod_part() {
+  difference() {
+    union() {
+      head();
+      hull() {
+        translate([-hinge_w / 2, hinge_y, hinge_z]) rotate([0, 90, 0]) cylinder(r = hinge_r, h = hinge_w);
+        translate([-hinge_w / 2, pod_back, 0]) cube([hinge_w, 2, hinge_z + hinge_r]);
+      }
+    }
     head_cuts();
+    for (s = [-1, 1]) {
+      translate([s * (hinge_w / 2 + eps), hinge_y, hinge_z]) rotate([0, -s * 90, 0])
+        cylinder(d1 = pin_d + 0.4, d2 = pin_d + 0.4 - 2 * (pin_h + 0.3), h = pin_h + 0.3, $fn = 32);
+      translate([s > 0 ? hinge_w / 2 - 0.7 : -hinge_w / 2 - 1, hinge_y - 1.9, hinge_z + 1.5])
+        cube([1.7, 3.8, hinge_r + 2]);
+      // Dimples the bump clicks into, one per detent_step of tilt.
+      for (a = [-tilt_range : detent_step : tilt_range])
+        translate([s * hinge_w / 2, hinge_y - detent_r * cos(a), hinge_z + detent_r * sin(a)])
+          scale([2 * (detent_h + 0.1) / (detent_d + 0.2), 1, 1]) sphere(d = detent_d + 0.2, $fn = 16);
+    }
+    // Cable notch beside the knuckle: camera cable and LED leads in.
+    translate([notch_x, pod_back - 1, -eps]) cube([notch_w, wall + 3, notch_h]);
+  }
+}
+
+// LED pockets under the wings, with a shallow step for the diffuser.
+module led_pockets() {
+  for (s = [-1, 1]) {
+    x = s * (pod / 2 + 2 + led_len / 2);
+    translate([x - led_len / 2 - 0.3, -(led_w + 0.6) / 2, -eps])
+      cube([led_len + 0.6, led_w + 0.6, led_depth + diffuser_t]);
+    translate([x - led_len / 2 - 2, -(led_w + 4) / 2, -eps])
+      cube([led_len + 4, led_w + 4, diffuser_t + 0.1]);
   }
 }
 
@@ -274,19 +395,12 @@ module head_cuts() {
     translate([-lens_hole / 2, -lens_hole / 2, -eps])
       cube([lens_hole, lens_hole, head_t + 1]);
     // Windows beside it for the board's IR LEDs.
-    if (ir_leds)
+    if (ir_leds || pivot)
       ir_cuts(-eps, head_t + 1, 0, seat_z * tan(cam_tilt));
     // Screw slots through boss and floor (nut goes under the floor).
     for (a = [45 : 90 : 315]) rotate(a)
       translate([0, 0, -eps]) board_slot(board_screw_d, pod_h);
-    // LED pockets under the wings, with a shallow step for the diffuser.
-    for (s = [-1, 1]) {
-      x = s * (pod / 2 + 2 + led_len / 2);
-      translate([x - led_len / 2 - 0.3, -(led_w + 0.6) / 2, -eps])
-        cube([led_len + 0.6, led_w + 0.6, led_depth + diffuser_t]);
-      translate([x - led_len / 2 - 2, -(led_w + 4) / 2, -eps])
-        cube([led_len + 4, led_w + 4, diffuser_t + 0.1]);
-    }
+    led_pockets();
     // Wire channel from each pocket to under the pod.
     cy = -pod / 2 + 2;
     for (s = [-1, 1])
@@ -386,6 +500,16 @@ module page_dummy() {
     translate([-page_w / 2, base_front, 0]) cube([page_w, page_h, 0.3]);
 }
 
+// The pod and everything it carries, arm coordinates.
+module pod_group() {
+  color([0.93, 0.93, 0.91]) if (pivot) pod_part(); else children();
+  color([0.25, 0.25, 0.27]) translate([0, reach, pod_h - lid_t]) lid();
+  translate([0, reach, 0]) if (ir_leds || pivot) ir_board_dummy(); else camera_dummy();
+  color([1, 0.95, 0.75]) for (s = [-1, 1])
+    translate([s * (pod / 2 + 2 + led_len / 2) - led_len / 2, reach - led_w / 2, -0.4])
+      cube([led_len, led_w, 0.8]);
+}
+
 module assembly() {
   c = [0.93, 0.93, 0.91];   // matte white PLA look
   color(c) base();
@@ -393,12 +517,15 @@ module assembly() {
     color(c) translate([0, 0, col_bottom + i * seg_len]) post(i);
   translate([0, 0, arm_z]) {
     color(c) arm();
-    color([0.25, 0.25, 0.27]) translate([0, reach, pod_h - lid_t]) lid();
-    if (ir_leds) translate([0, reach, 0]) ir_board_dummy();
-    else translate([0, reach, 0]) camera_dummy();
-    color([1, 0.95, 0.75]) for (s = [-1, 1])
-      translate([s * (pod / 2 + 2 + led_len / 2) - led_len / 2, reach - led_w / 2, -0.4])
-        cube([led_len, led_w, 0.8]);
+    if (pivot)
+      translate([0, hinge_y, hinge_z]) rotate([view_tilt, 0, 0]) translate([0, -hinge_y, -hinge_z])
+        pod_group();
+    else pod_group();
+    if (light_switch) color([0.15, 0.15, 0.17])
+      translate([-7.5, sw_y - 10.5, arm_top(sw_y)]) hull() {
+        cube([15, 21, 1.5]);
+        translate([2.5, 3, 0]) cube([10, 15, 4]);
+      }
   }
   page_dummy();
 }
@@ -411,6 +538,7 @@ else if (part == "post")
   else post(seg);
 else if (part == "riser") translate([0, 0, riser_len]) rotate([180, 0, 0]) riser();
 else if (part == "arm") arm();
+else if (part == "pod") translate([0, -reach, 0]) pod_part();
 else if (part == "lid") lid();
 else if (part == "diffuser") diffuser();
 // The guide prints upside down, key pointing up.
