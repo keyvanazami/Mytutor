@@ -456,7 +456,7 @@ class LessonAgent:
             yield session
 
     @asynccontextmanager
-    async def tutor_session(self) -> AsyncIterator[Any]:
+    async def tutor_session(self, *, animations: bool = False) -> AsyncIterator[Any]:
         """Gemini Live session for the blackboard homework tutor.
 
         Same live config as ``live_session_full`` but with no lesson: the
@@ -479,9 +479,9 @@ class LessonAgent:
                 input_audio_transcription=types.AudioTranscriptionConfig(),
                 context_window_compression=live_context_compression(),
                 session_resumption=types.SessionResumptionConfig(handle=handle),
-                tools=build_tutor_tool_declarations(),
+                tools=build_tutor_tool_declarations(animations=animations),
                 system_instruction=types.Content(
-                    parts=[types.Part(text=build_tutor_system_instruction())]
+                    parts=[types.Part(text=build_tutor_system_instruction(animations=animations))]
                 ),
             )
             return self.client.aio.live.connect(model=self.live_model, config=config)

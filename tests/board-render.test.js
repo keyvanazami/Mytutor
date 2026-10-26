@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mathSource, normalizeBoardArgs, svgSrcdoc } from "../frontend/board-render.js";
+import { animationBoard, mathSource, normalizeBoardArgs, svgSrcdoc } from "../frontend/board-render.js";
 
 test("accepts text, math and svg", () => {
   assert.deepEqual(normalizeBoardArgs({ kind: "text", content: " 2x + 3 = 7 " }), {
@@ -39,4 +39,17 @@ test("multi-line math is wrapped so line breaks render", () => {
   assert.equal(mathSource("x^2"), "x^2");
   const aligned = "\\begin{aligned}a &= b \\\\ c &= d\\end{aligned}";
   assert.equal(mathSource(aligned), aligned);
+});
+
+test("animation boards only play our own animation URLs", () => {
+  assert.deepEqual(animationBoard({ url: "/api/animations/0123456789abcdef.mp4", concept: " halves " }), {
+    kind: "video",
+    src: "/api/animations/0123456789abcdef.mp4",
+    caption: "halves",
+  });
+  assert.equal(animationBoard({ url: "https://evil.example/x.mp4" }), null);
+  assert.equal(animationBoard({ url: "/api/animations/../x.mp4" }), null);
+  assert.equal(animationBoard(undefined), null);
+  // The model can't put a video on the board through showOnBoard.
+  assert.equal(normalizeBoardArgs({ kind: "video", content: "/x.mp4" }).ok, false);
 });

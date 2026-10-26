@@ -1,8 +1,10 @@
 // frontend/board-render.js
 //
-// Blackboard content for the tutor's showOnBoard / clearBoard tools.
-// normalizeBoardArgs, mathSource and svgSrcdoc are pure (unit tested); renderBoard
-// touches the DOM.
+// Blackboard content for the tutor's showOnBoard / clearBoard tools, and
+// the Manim videos explainWithAnimation draws (kind "video", board only:
+// the model can't pick it in showOnBoard).
+// normalizeBoardArgs, animationBoard, mathSource and svgSrcdoc are pure
+// (unit tested); renderBoard touches the DOM.
 //
 // Model-written SVG goes into a sandboxed iframe with no allow-scripts,
 // so SMIL / CSS animation plays but nothing in it can run code or reach
@@ -27,6 +29,15 @@ export function normalizeBoardArgs(args) {
   }
   const caption = args?.caption == null ? "" : String(args.caption).trim().slice(0, 300);
   return { ok: true, kind, content, caption };
+}
+
+// Board for a finished animation (server "animation_ready"), or null if
+// the URL isn't one of ours.
+const ANIMATION_URL = /^\/api\/animations\/[0-9a-f]{16}\.mp4$/;
+export function animationBoard(msg) {
+  const src = String(msg?.url ?? "");
+  if (!ANIMATION_URL.test(src)) return null;
+  return { kind: "video", src, caption: String(msg?.concept ?? "").trim().slice(0, 300) };
 }
 
 // KaTeX ignores \\ in display mode unless it sits inside an environment,
@@ -82,6 +93,17 @@ export function renderBoard(container, board, { katex } = {}) {
       frame.setAttribute("title", board.caption || "Tutor drawing");
       frame.srcdoc = svgSrcdoc(board.content);
       next.appendChild(frame);
+    } else if (board.kind === "video") {
+      // Muted + playsinline so iPad Safari autoplays it in place.
+      const video = document.createElement("video");
+      video.className = "board-video";
+      video.muted = true;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.controls = true;
+      video.setAttribute("playsinline", "");
+      video.src = board.src;
+      next.appendChild(video);
     }
     if (board.caption) {
       const cap = document.createElement("p");

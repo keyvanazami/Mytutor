@@ -216,7 +216,7 @@ class ApiTest(unittest.TestCase):
 
         class FakeAgent:
             @asynccontextmanager
-            async def tutor_session(self):
+            async def tutor_session(self, **_kw):
                 yield FakeSession()
 
             async def generate(self, model, prompt):

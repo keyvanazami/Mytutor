@@ -165,6 +165,14 @@ button {
   background: transparent;
 }
 
+.board-video {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: transparent;
+}
+
 .board-caption {
   margin: 0;
   font-family: "Caveat", cursive;
@@ -183,6 +191,28 @@ button {
   position: absolute;
   right: 16px;
   bottom: 16px;
+}
+
+/* explainWithAnimation is being drawn; the tutor keeps talking. */
+.anim-badge {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.35);
+  color: var(--chalk);
+  font-family: "Caveat", cursive;
+  font-size: 22px;
+  animation: anim-pulse 1.6s ease-in-out infinite;
+}
+
+.anim-badge[hidden] {
+  display: none;
+}
+
+@keyframes anim-pulse {
+  50% { opacity: 0.55; }
 }
 
 /* ---------- Debug panel ---------- */

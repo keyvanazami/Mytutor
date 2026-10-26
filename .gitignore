@@ -15,3 +15,5 @@ progress-reports/
 data/captures/
 # Local HTTPS certificates (scripts/make-cert.sh).
 certs/
+# Tutor Manim animations (animations.py). Override via ANIMATION_DIR.
+data/animations/

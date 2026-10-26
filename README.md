@@ -194,6 +194,60 @@ refuses. Each reading shows in the Debug panel
 transcript as "page read:". This works with OpenAI Realtime too, as long as
 `GEMINI_API_KEY` is set.
 
+### Math animations for a stuck student (Manim)
+
+When a student is really stuck on an idea (they have tried, the tutor has
+already given at least two hints on it, and they still don't get it), the
+tutor can call `explainWithAnimation` with the idea, a sentence on what to
+show, and the numbers of the student's own problem to keep out. The call is
+answered at once and the tutor keeps talking while the server
+(`python_backend/animations.py`) has `GEMINI_ANIMATION_MODEL` (default
+`gemini-flash-latest`) write a ~30 second [Manim](https://www.manim.community)
+scene and renders it. When the MP4 is ready (typically 10 to 60 seconds) it
+plays on the blackboard and the tutor is told to talk it through. A
+"Drawing an animation…" badge shows on the board meanwhile. The animation
+teaches the general idea with its own example and never shows the
+student's problem or answer. Videos are cached in `data/animations/` by
+idea, so the same idea plays instantly next time. One animation at a time
+per session, at most `ANIMATIONS_PER_SESSION` (default 4).
+
+The tool is only offered to the tutor when the server finds Manim, so
+without it nothing changes. To turn it on, install Manim's system libraries
+and Manim itself, in the same venv as the server:
+
+```bash
+# macOS
+brew install cairo pango pkg-config ffmpeg
+# Debian/Ubuntu
+sudo apt install libcairo2-dev libpango1.0-dev pkg-config ffmpeg
+
+pip install manim
+manim --version          # check it runs
+```
+
+LaTeX is optional. Without it scenes write formulas with plain text (×, ÷,
+², √); with it they can use proper math typesetting (`MathTex`). To add it:
+`brew install --cask mactex-no-gui` on macOS (large but complete; the
+smaller `basictex` needs the extra packages listed in Manim's install docs),
+`sudo apt install texlive texlive-latex-extra dvisvgm` on Linux. Restart the
+server after installing; the log says `[animations] on: ... LaTeX yes`.
+
+Knobs (`.env`): `ANIMATIONS=0` turns it off, `MANIM_CMD` points at a manim
+outside the server's venv, `ANIMATION_QUALITY` `l`/`m`/`h` (480p/720p/1080p,
+default `m`), `ANIMATION_RENDER_TIMEOUT` (seconds, default 120),
+`ANIMATION_DIR`, `ANIMATIONS_PER_SESSION`.
+
+Safety: the scene code is written by a model from text the tutor passes on,
+so treat it as untrusted. Before it runs it must pass a check that only
+allows imports from manim, numpy and math and blocks file, process and
+network access, `eval`/`getattr`, dunder attributes and image/SVG loading.
+It then runs in its own process with a temp working directory, no API keys
+in its environment, CPU and file-size limits and a timeout. That is a
+filter, not a full sandbox: run the server in a container if it is reachable
+by people you don't trust. If a render fails, the error goes back to the
+model once for a fix; the generated code is saved next to each video
+(`<key>.py`) for debugging.
+
 ### Parent progress reports
 
 `/parent.html` (also linked from the board's Debug panel) is a PIN-protected
@@ -375,6 +429,7 @@ live-test/
 | POST   | `/api/saved-lessons/:id`                        | Persist the lesson currently in the in-memory cache                           |
 | GET    | `/api/saved-lessons/:id`                        | Load a saved lesson (also restores it into the in-memory cache)               |
 | DELETE | `/api/saved-lessons/:id`                        | Delete a saved lesson                                                         |
+| GET    | `/api/animations/:key.mp4`                      | A rendered Manim animation for the tutor's board                              |
 | GET    | `/api/parent/status`                            | Whether a parent PIN is set and reports are on                                |
 | POST   | `/api/parent/setup` / `/api/parent/login`       | Set the first PIN / log in with it; returns a bearer token                    |
 | GET/PUT| `/api/parent/settings`                          | Reports on/off, student name, PIN change (token required)                     |

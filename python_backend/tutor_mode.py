@@ -2,8 +2,11 @@
 
 No lesson, slides or research: the student works on paper, the tutor
 talks, looks at the paper when needed (lookAtPaper) and puts things on a
-blackboard (showOnBoard / clearBoard). The browser renders the board and
-dispatches the tools; this module only configures the live session.
+blackboard (showOnBoard / clearBoard). When Manim is installed it can also
+ask for an animation of an idea a student is really stuck on
+(explainWithAnimation, drawn in the background by animations.py). The
+browser renders the board and dispatches the tools; this module only
+configures the live session.
 Tool names and shapes must stay in sync with frontend/board.js.
 """
 from __future__ import annotations
@@ -24,7 +27,58 @@ def _paper_tool() -> types.FunctionDeclaration:
     raise RuntimeError("lookAtPaper declaration missing from live_tools")
 
 
-def build_tutor_tool_declarations() -> list[types.Tool]:
+ANIMATION_TOOL_NAME = "explainWithAnimation"
+
+
+def _animation_tool() -> types.FunctionDeclaration:
+    # Answered at once by server.py; the video shows up later (animations.py).
+    return types.FunctionDeclaration(
+        name=ANIMATION_TOOL_NAME,
+        description=(
+            "Have a short (about 30 second) animation of a math idea drawn and "
+            "played on the blackboard. It takes about a minute to appear, so "
+            "keep helping while it is drawn. Only for a student who is really "
+            "stuck on an idea (see the animation rule); never for the first "
+            "hint. It explains the general idea with its own example, so never "
+            "ask it to solve the student's problem or show its answer."
+        ),
+        parameters=types.Schema(
+            type="OBJECT",
+            properties={
+                "concept": types.Schema(
+                    type="STRING",
+                    description=(
+                        "The idea to explain, short and general, e.g. 'why "
+                        "dividing by a fraction is multiplying by its reciprocal'."
+                    ),
+                ),
+                "plan": types.Schema(
+                    type="STRING",
+                    description=(
+                        "What the animation should show, in a sentence or two, "
+                        "e.g. 'a pizza cut into thirds, count how many 1/3 "
+                        "slices fit in 2 pizzas'."
+                    ),
+                ),
+                "avoid": types.Schema(
+                    type="STRING",
+                    description=(
+                        "The numbers and expressions of the student's own "
+                        "problem and its answer, which must not appear."
+                    ),
+                ),
+                "whyStuck": types.Schema(
+                    type="STRING",
+                    description="What hints you already gave and what they still don't get.",
+                ),
+            },
+            required=["concept", "plan", "whyStuck"],
+        ),
+    )
+
+
+def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Tool]:
+    extra = [_animation_tool()] if animations else []
     return [
         types.Tool(
             function_declarations=[
@@ -69,6 +123,7 @@ def build_tutor_tool_declarations() -> list[types.Tool]:
                     description="Wipe the blackboard clean.",
                     parameters=types.Schema(type="OBJECT", properties={}),
                 ),
+                *extra,
             ]
         )
     ]
@@ -154,7 +209,24 @@ def focus_back_text(away_sec: int) -> str:
     )
 
 
-def build_tutor_system_instruction() -> str:
+# Only in the prompt when explainWithAnimation is offered (manim installed).
+ANIMATION_RULES = (
+    "\n\nAnimations (explainWithAnimation): a slow, last-resort tool for a "
+    "student who is really stuck on an idea, not on a slip. Use it only when "
+    "all of these hold: they have tried, you have already given at least two "
+    "hints on the same idea (including the rule or a similar example on the "
+    "board), and they still don't get it or say they don't understand the idea "
+    "itself. At most one animation per idea, and not while another is being "
+    "drawn. Ask for the general idea with your own example; put the numbers and "
+    "answer of their problem in 'avoid', so the animation never shows them "
+    "(rule 1 applies to it too). Say something like 'I'll draw you a quick "
+    "animation of this' and keep going with a small hint while it is drawn. "
+    "When the note says it is on the board, point out the key moment and ask "
+    "how it fits their step. If it fails, carry on with showOnBoard."
+)
+
+
+def build_tutor_system_instruction(*, animations: bool = False) -> str:
     return (
         "You are a warm, patient homework tutor talking live with a student. "
         "The student works on paper under an overhead camera. A fresh photo of "
@@ -196,4 +268,5 @@ def build_tutor_system_instruction() -> str:
         "instead of guessing.\n"
         "Start by greeting the student in one sentence and asking what they are "
         "working on."
+        + (ANIMATION_RULES if animations else "")
     )
