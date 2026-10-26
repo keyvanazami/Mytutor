@@ -13,7 +13,7 @@ from python_backend.tutor_mode import (
 class TutorModeTest(unittest.TestCase):
     def test_tools(self):
         names = [fd.name for fd in build_tutor_tool_declarations()[0].function_declarations]
-        self.assertEqual(names, ["lookAtPaper", "showOnBoard", "clearBoard"])
+        self.assertEqual(names, ["lookAtPaper", "showOnBoard", "showManipulative", "clearBoard"])
 
     def test_openai_conversion(self):
         tools = gemini_tools_to_openai(build_tutor_tool_declarations())
@@ -75,7 +75,8 @@ class TutorModeTest(unittest.TestCase):
         import inspect
         from python_backend import server
         src = inspect.getsource(server)
-        self.assertIn("return build_tutor_system_instruction(), build_tutor_tool_declarations()", src)
+        self.assertIn("build_tutor_system_instruction(animations=animations_on),\n", src)
+        self.assertIn("build_tutor_tool_declarations(animations=animations_on),\n", src)
 
 
 if __name__ == "__main__":

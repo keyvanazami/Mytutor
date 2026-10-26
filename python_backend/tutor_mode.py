@@ -2,8 +2,11 @@
 
 No lesson, slides or research: the student works on paper, the tutor
 talks, looks at the paper when needed (lookAtPaper) and puts things on a
-blackboard (showOnBoard / clearBoard). The browser renders the board and
-dispatches the tools; this module only configures the live session.
+blackboard (showOnBoard / clearBoard). When Manim is installed it can also
+ask for an animation of an idea a student is really stuck on
+(explainWithAnimation, drawn in the background by animations.py). The
+browser renders the board and dispatches the tools; this module only
+configures the live session.
 Tool names and shapes must stay in sync with frontend/board.js.
 """
 from __future__ import annotations
@@ -13,6 +16,19 @@ from google.genai import types
 from .live_tools import build_live_tool_declarations
 
 BOARD_KINDS = ("text", "math", "svg")
+# Must match MANIPULATIVE_KINDS / _VARIANTS in frontend/manipulatives.js.
+MANIPULATIVE_KINDS = (
+    "algebra_tiles",
+    "base_ten",
+    "fraction_bars",
+    "fraction_circles",
+    "counters",
+    "number_line",
+    "balance",
+    "ten_frame",
+    "area_model",
+)
+MANIPULATIVE_VARIANTS = ("plain", "zero_pairs", "frame_only", "show_products")
 
 
 def _paper_tool() -> types.FunctionDeclaration:
@@ -24,7 +40,116 @@ def _paper_tool() -> types.FunctionDeclaration:
     raise RuntimeError("lookAtPaper declaration missing from live_tools")
 
 
-def build_tutor_tool_declarations() -> list[types.Tool]:
+ANIMATION_TOOL_NAME = "explainWithAnimation"
+
+
+def _manipulative_tool() -> types.FunctionDeclaration:
+    # Drawn instantly in the browser (frontend/manipulatives.js).
+    return types.FunctionDeclaration(
+        name="showManipulative",
+        description=(
+            "Put virtual manipulatives on the blackboard, drawn exactly to "
+            "the value you give (replaces what is there). Use them to make an "
+            "idea concrete: a hint, the student's own setup, or a similar "
+            "example. Never show the answer or the finished next step of their "
+            "problem. Kinds and value formats:\n"
+            "- algebra_tiles: an expression in x ('x^2 + 3x - 2'; negatives "
+            "show red), an equation mat ('2x + 3 = x - 4'), or a factored "
+            "rectangle '(x+2)(x+3)'. variant 'frame_only' shows only the "
+            "sides of the rectangle so the student works out the inside; "
+            "'zero_pairs' prompts them to find + and - pairs.\n"
+            "- base_ten: a number up to 9999 ('347'), two numbers to add or "
+            "subtract ('47 + 38'), or place counts for regrouping "
+            "('2 hundreds 13 tens 5 ones').\n"
+            "- fraction_bars / fraction_circles: up to 6 fractions, "
+            "denominators up to 24 ('1/2, 2/3', '7/4', '1 1/2').\n"
+            "- counters: two-color integer chips ('5, -3' or '5 + (-3)'); "
+            "variant 'zero_pairs' circles the + and - pairs.\n"
+            "- number_line: '-5..5', optionally '; step 1/4', "
+            "'; points -1, 3' and '; jumps from 2: +3, -4'.\n"
+            "- balance: a balance scale for an equation with no negatives "
+            "('2x + 3 = 7').\n"
+            "- ten_frame: '7' or '8 + 5' (up to 40 dots).\n"
+            "- area_model: '23 x 14' split by place value; the parts show '?' "
+            "unless variant 'show_products'.\n"
+            "If the value can't be drawn, the error says why; fix it and try again."
+        ),
+        parameters=types.Schema(
+            type="OBJECT",
+            properties={
+                "kind": types.Schema(
+                    type="STRING",
+                    enum=list(MANIPULATIVE_KINDS),
+                    description="Which manipulative.",
+                ),
+                "value": types.Schema(
+                    type="STRING",
+                    description="What to show, in the format for that kind.",
+                ),
+                "variant": types.Schema(
+                    type="STRING",
+                    enum=list(MANIPULATIVE_VARIANTS),
+                    description="Optional; plain unless the kind's notes say otherwise.",
+                ),
+                "caption": types.Schema(
+                    type="STRING",
+                    description="Optional one-line caption, e.g. a guiding question.",
+                ),
+            },
+            required=["kind", "value"],
+        ),
+    )
+
+
+def _animation_tool() -> types.FunctionDeclaration:
+    # Answered at once by server.py; the video shows up later (animations.py).
+    return types.FunctionDeclaration(
+        name=ANIMATION_TOOL_NAME,
+        description=(
+            "Have a short (about 30 second) animation of a math idea drawn and "
+            "played on the blackboard. It takes about a minute to appear, so "
+            "keep helping while it is drawn. Only for a student who is really "
+            "stuck on an idea (see the animation rule); never for the first "
+            "hint. It explains the general idea with its own example, so never "
+            "ask it to solve the student's problem or show its answer."
+        ),
+        parameters=types.Schema(
+            type="OBJECT",
+            properties={
+                "concept": types.Schema(
+                    type="STRING",
+                    description=(
+                        "The idea to explain, short and general, e.g. 'why "
+                        "dividing by a fraction is multiplying by its reciprocal'."
+                    ),
+                ),
+                "plan": types.Schema(
+                    type="STRING",
+                    description=(
+                        "What the animation should show, in a sentence or two, "
+                        "e.g. 'a pizza cut into thirds, count how many 1/3 "
+                        "slices fit in 2 pizzas'."
+                    ),
+                ),
+                "avoid": types.Schema(
+                    type="STRING",
+                    description=(
+                        "The numbers and expressions of the student's own "
+                        "problem and its answer, which must not appear."
+                    ),
+                ),
+                "whyStuck": types.Schema(
+                    type="STRING",
+                    description="What hints you already gave and what they still don't get.",
+                ),
+            },
+            required=["concept", "plan", "whyStuck"],
+        ),
+    )
+
+
+def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Tool]:
+    extra = [_animation_tool()] if animations else []
     return [
         types.Tool(
             function_declarations=[
@@ -64,11 +189,13 @@ def build_tutor_tool_declarations() -> list[types.Tool]:
                         required=["kind", "content"],
                     ),
                 ),
+                _manipulative_tool(),
                 types.FunctionDeclaration(
                     name="clearBoard",
                     description="Wipe the blackboard clean.",
                     parameters=types.Schema(type="OBJECT", properties={}),
                 ),
+                *extra,
             ]
         )
     ]
@@ -154,7 +281,24 @@ def focus_back_text(away_sec: int) -> str:
     )
 
 
-def build_tutor_system_instruction() -> str:
+# Only in the prompt when explainWithAnimation is offered (manim installed).
+ANIMATION_RULES = (
+    "\n\nAnimations (explainWithAnimation): a slow, last-resort tool for a "
+    "student who is really stuck on an idea, not on a slip. Use it only when "
+    "all of these hold: they have tried, you have already given at least two "
+    "hints on the same idea (including the rule or a similar example on the "
+    "board), and they still don't get it or say they don't understand the idea "
+    "itself. At most one animation per idea, and not while another is being "
+    "drawn. Ask for the general idea with your own example; put the numbers and "
+    "answer of their problem in 'avoid', so the animation never shows them "
+    "(rule 1 applies to it too). Say something like 'I'll draw you a quick "
+    "animation of this' and keep going with a small hint while it is drawn. "
+    "When the note says it is on the board, point out the key moment and ask "
+    "how it fits their step. If it fails, carry on with showOnBoard."
+)
+
+
+def build_tutor_system_instruction(*, animations: bool = False) -> str:
     return (
         "You are a warm, patient homework tutor talking live with a student. "
         "The student works on paper under an overhead camera. A fresh photo of "
@@ -189,6 +333,16 @@ def build_tutor_system_instruction() -> str:
         "problem you are asking about, a hint, a number line, a diagram, a short "
         "animation of an idea. Keep each board simple and readable from a distance. "
         "Call showOnBoard right before you talk about what it shows.\n"
+        "- Manipulatives (showManipulative) make an idea concrete: algebra tiles "
+        "for combining like terms, solving equations and factoring, base-ten "
+        "blocks for place value and regrouping, fraction bars or circles to "
+        "compare and add fractions, counters for adding and subtracting "
+        "integers, a number line for jumps, a balance for 'do the same to both "
+        "sides', ten frames for making ten, an area model for multiplication. "
+        "Reach for them on hint rungs (b) to (d), or when the student seems "
+        "unsure what the symbols mean. Show their setup or a similar example, "
+        "then ask a question about it ('How many zero pairs can you make?'); "
+        "never lay out the finished answer.\n"
         "- If you are unsure what the problem is, ask the student to read it out or "
         "call lookAtPaper.\n"
         "- Older parts of a long session get dropped from your memory. If you are "
@@ -196,4 +350,5 @@ def build_tutor_system_instruction() -> str:
         "instead of guessing.\n"
         "Start by greeting the student in one sentence and asking what they are "
         "working on."
+        + (ANIMATION_RULES if animations else "")
     )

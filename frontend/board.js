@@ -3,7 +3,11 @@
 // Blackboard homework tutor (index.html). One button starts a live voice
 // session (/ws?mode=tutor on Gemini Live or OpenAI Realtime); the tutor
 // talks, looks at the student's paper through the overhead camera
-// (lookAtPaper) and draws on the blackboard (showOnBoard / clearBoard).
+// (lookAtPaper) and draws on the blackboard (showOnBoard / showManipulative
+// / clearBoard).
+// When the student is really stuck it can ask for a Manim animation
+// (explainWithAnimation): the server draws it in the background and the
+// board plays it when it is ready.
 // Everything else (transcript, event log, camera, voice model) lives in
 // the debug panel. The old lesson UI is still at /classic.html.
 
@@ -17,7 +21,8 @@ import {
   listPaperCameras,
 } from "/paper-capture.js";
 import { extractToolCalls } from "/live-mode.js";
-import { normalizeBoardArgs, renderBoard } from "/board-render.js";
+import { animationBoard, normalizeBoardArgs, renderBoard } from "/board-render.js";
+import { buildManipulative } from "/manipulatives.js";
 import { WATCH_DEFAULTS, createPaperWatcher, shouldNudge } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
 
@@ -37,6 +42,7 @@ const thinkingBrain = $("thinking-brain");
 const thinkingText = $("thinking-text");
 const captureStatus = $("capture-status");
 const captureDownload = $("capture-download");
+const animBadge = $("anim-badge");
 let boardContent = $("board-content");
 
 const params = new URLSearchParams(location.search);
@@ -356,6 +362,23 @@ function dispatchTool(call) {
     pushTranscript("tool", `showOnBoard(${board.kind})`);
     return { id: call.id, name: call.name, response: { ok: true } };
   }
+  if (call.name === "showManipulative") {
+    const m = buildManipulative(call.args);
+    if (!m.ok) {
+      pushTranscript("tool", `showManipulative → ${m.error}`);
+      return { id: call.id, name: call.name, response: { ok: false, error: m.error } };
+    }
+    showBoard({ kind: "svg", content: m.svg, caption: m.caption });
+    pushTranscript("tool", `showManipulative(${m.kind}: ${call.args?.value ?? ""})`);
+    return { id: call.id, name: call.name, response: { ok: true } };
+  }
+  if (call.name === "explainWithAnimation") {
+    // The server answers this call itself (right away) and draws the
+    // animation in the background; see animation_* messages below.
+    wsSend({ type: "animation_request", id: call.id, name: call.name, args: call.args ?? {} });
+    pushTranscript("tool", `explainWithAnimation(${call.args?.concept ?? ""})`);
+    return null;
+  }
   if (call.name === "clearBoard") {
     showBoard(null);
     pushTranscript("tool", "clearBoard");
@@ -540,6 +563,24 @@ function handleServerMessage(msg) {
       // What the page reader made of the newest photo (paper_reader.py).
       pushTranscript("tool", `page read:\n${msg.text}`);
       break;
+    case "animation_status":
+      animBadge.hidden = msg.state !== "drawing";
+      logEvent(`animation ${msg.state}: ${msg.concept}${msg.error ? ` (${msg.error})` : ""}`);
+      if (msg.state === "failed") pushTranscript("tool", `animation failed: ${msg.error ?? "?"}`);
+      break;
+    case "animation_ready": {
+      animBadge.hidden = true;
+      const board = animationBoard(msg);
+      if (!board) break;
+      showBoard(board);
+      logEvent(`animation ready${msg.cached ? " (cached)" : ""}: ${msg.concept}`);
+      pushTranscript("tool", `animation on the board: ${msg.concept}`);
+      // Have the tutor talk it through now unless someone is mid-sentence.
+      const nudge = !(activeSources.length > 0 || thinking.thinking || gate.isOpen);
+      if (nudge) thinking.expectReply();
+      wsSend({ type: "animation_shown", concept: msg.concept, nudge });
+      break;
+    }
     case "error":
       logEvent(`error: ${msg.message}`);
       setStatus(`Error: ${msg.message}`, "error");
@@ -561,7 +602,8 @@ function handleServerMessage(msg) {
       for (const call of extractToolCalls(msg.payload)) {
         thinking.toolStarted();
         try {
-          wsSend({ type: "tool_response", ...dispatchTool(call) });
+          const res = dispatchTool(call);
+          if (res) wsSend({ type: "tool_response", ...res });
         } finally {
           thinking.toolFinished();
         }
@@ -609,6 +651,7 @@ function stopSession(boardText = "Tap Start and say hi.") {
   thinking.reset();
   paperCamera.close();
   paperStatus.textContent = "off";
+  animBadge.hidden = true;
   if (captureId) captureStatus.textContent = `saved ${captureId}`;
   captureId = null;
   if (ws) {

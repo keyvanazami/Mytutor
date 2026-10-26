@@ -148,7 +148,7 @@ class TutorSocketTest(unittest.TestCase):
             client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
 
             @asynccontextmanager
-            async def tutor_session(self):
+            async def tutor_session(self, **_kw):
                 yield FakeSession()
 
         server.agent = FakeAgent()

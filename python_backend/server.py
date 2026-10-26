@@ -12,6 +12,7 @@ Routes:
                                                    &capture=1 → session_capture)
   GET  /api/captures                            — captured debug sessions
   GET  /api/captures/:id.jsonl | :id.zip        — one capture (zip adds photos)
+  GET  /api/animations/:key.mp4                 — tutor's Manim animations (animations.py)
   /api/parent/*                                 — PIN-protected progress reports
                                                   (parent.html)
   GET  /                                        — static frontend
@@ -40,6 +41,16 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 
 from .agent import DEFAULT_LIVE_MODEL, LessonAgent
+from .animations import (
+    ANIMATIONS_PER_SESSION,
+    AnimationStudio,
+    build_studio,
+    failed_note,
+    is_valid_key,
+    shown_note,
+    shown_text,
+    started_message,
+)
 from .lesson import DEFAULT_LESSON_MODEL, normalize_level
 from .lesson_store import create_lesson_store
 from .live_tools import (
@@ -61,6 +72,7 @@ from .progress_store import ProgressStore
 from .tutor_transcript import TutorTranscript
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
 from .tutor_mode import (
+    ANIMATION_TOOL_NAME,
     PAPER_NUDGE_TEXT,
     focus_away_text,
     focus_back_text,
@@ -137,6 +149,8 @@ lesson_store = create_lesson_store()
 progress_store = ProgressStore()
 # Report builds run after the tutor WS closes; hold refs so they aren't GC'd.
 _report_tasks: set[asyncio.Task] = set()
+# Manim animations for the tutor (None when manim isn't installed).
+studio: AnimationStudio | None = None
 
 
 def _evict_if_needed() -> None:
@@ -164,9 +178,10 @@ async def _broadcast_progress(phase: str, message: str, extra: dict[str, Any] | 
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
-    global agent
+    global agent, studio
     if API_KEY:
         agent = LessonAgent(API_KEY)
+    studio = build_studio(getattr(agent, "client", None))
     log.info("[server] http://localhost:%s", os.environ.get("PORT", "3000"))
     log.info("[server] live model: %s", DEFAULT_LIVE_MODEL)
     log.info(
@@ -196,6 +211,7 @@ async def healthz() -> dict:
         "hasKey": bool(API_KEY),
         "openaiModel": DEFAULT_OPENAI_REALTIME_MODEL,
         "hasOpenAIKey": bool(OPENAI_API_KEY),
+        "animations": studio is not None,
         "backend": "python",
     }
 
@@ -561,6 +577,16 @@ async def api_capture_zip(session_id: str) -> Response:
 
 # ---------- /ws — Live API relay ----------
 
+@app.get("/api/animations/{key}.mp4")
+async def api_animation(key: str) -> FileResponse:
+    if studio is None or not is_valid_key(key):
+        raise HTTPException(status_code=404, detail="not found")
+    path = studio.video_path(key)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="not found")
+    return FileResponse(path, media_type="video/mp4")
+
+
 @app.websocket("/ws")
 async def ws_endpoint(client_ws: WebSocket) -> None:
     await client_ws.accept()
@@ -598,6 +624,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         await client_ws.close(code=1011)
         live_clients.discard(client_ws)
         return
+
+    # explainWithAnimation is offered only when this server can render.
+    anim_studio = studio if mode == "tutor" else None
+    animations_on = anim_studio is not None
 
     # Tutor sessions keep a transcript for the parent progress report.
     transcript = TutorTranscript(provider=provider) if mode == "tutor" else None
@@ -663,7 +693,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     def session_prompt() -> tuple[str | None, list]:
         """System instruction + tools for this mode (None for half-duplex)."""
         if mode == "tutor":
-            return build_tutor_system_instruction(), build_tutor_tool_declarations()
+            return (
+                build_tutor_system_instruction(animations=animations_on),
+                build_tutor_tool_declarations(animations=animations_on),
+            )
         if init_payload is None:
             return None, []
         lesson = init_payload["lesson"]
@@ -696,7 +729,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 return openai_realtime_session(
                     api_key=OPENAI_API_KEY, instructions=instructions, tools=tools
                 )
-            return agent.tutor_session()
+            return agent.tutor_session(animations=animations_on)
         if provider == "openai" and init_payload is not None:
             instructions, tools = session_prompt()
             return openai_realtime_session(
@@ -747,6 +780,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     paper_tasks: set[asyncio.Task] = set()
     nudge_waiting = False  # pen-stop nudge held until the page is read
     look_seq: int | None = None  # reading for the pending lookAtPaper call
+    anim_drawing = False  # one animation in flight per session
+    anim_count = 0
 
     def spawn(coro) -> None:
         task = asyncio.create_task(coro)
@@ -801,6 +836,55 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     await session.send_tool_response(function_responses=[fr])
                 except Exception as err:  # noqa: BLE001
                     await safe_send({"type": "error", "message": f"Relay error: {err}"})
+            async def make_animation(concept: str, plan: str, avoid: str) -> None:
+                # Runs while the conversation goes on; the board plays the
+                # video when it is ready, the tutor hears back by note.
+                nonlocal anim_drawing
+                try:
+                    result = await anim_studio.make(concept, plan, avoid)
+                except Exception as err:  # noqa: BLE001
+                    log.exception("animation failed")
+                    result = None
+                    error = str(err)
+                else:
+                    error = result.error
+                anim_drawing = False
+                if result is not None and result.ok:
+                    await safe_send(
+                        {"type": "animation_ready", "url": result.url, "concept": concept, "cached": result.cached}
+                    )
+                    return  # the browser answers with animation_shown
+                await safe_send({"type": "animation_status", "state": "failed", "concept": concept, "error": error})
+                note = failed_note(concept)
+                cap("injected_text", note, source="animation_failed")
+                await session.send_client_content(
+                    turns={"role": "user", "parts": [{"text": note}]},
+                    turn_complete=False,
+                )
+
+            async def start_animation(call_id: Any, args: dict) -> None:
+                nonlocal anim_drawing, anim_count
+                concept = str(args.get("concept") or "").strip()[:300]
+                plan = str(args.get("plan") or "").strip()[:800]
+                avoid = str(args.get("avoid") or "").strip()[:400]
+                if anim_studio is None:
+                    response = {"ok": False, "error": "Animations are not available here; use showOnBoard."}
+                elif not concept:
+                    response = {"ok": False, "error": "concept is empty"}
+                elif anim_drawing:
+                    response = {"ok": False, "error": "An animation is already being drawn; wait for its note."}
+                elif anim_count >= ANIMATIONS_PER_SESSION:
+                    response = {"ok": False, "error": "No more animations this session; use showOnBoard."}
+                else:
+                    anim_drawing = True
+                    anim_count += 1
+                    response = {"ok": True, "status": "drawing", "message": started_message()}
+                    await safe_send({"type": "animation_status", "state": "drawing", "concept": concept})
+                    spawn(make_animation(concept, plan, avoid))
+                await session.send_tool_response(
+                    function_responses=[{"id": call_id, "name": ANIMATION_TOOL_NAME, "response": response}]
+                )
+
             if want_capture:
                 try:
                     instructions, tools = session_prompt()
@@ -1011,6 +1095,22 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                     turns={"role": "user", "parts": [{"text": text}]},
                                     turn_complete=reply,
                                 )
+                        elif msg_type == "animation_request" and mode == "tutor":
+                            # explainWithAnimation call, passed on by the
+                            # browser: answered here at once, drawn async.
+                            args = parsed.get("args")
+                            await start_animation(parsed.get("id"), args if isinstance(args, dict) else {})
+                        elif msg_type == "animation_shown" and mode == "tutor":
+                            # The board is playing it. Have the tutor talk it
+                            # through now, or just note it if someone is talking.
+                            concept = str(parsed.get("concept") or "").strip()[:300]
+                            reply = bool(parsed.get("nudge"))
+                            text = shown_text(concept) if reply else shown_note(concept)
+                            cap("injected_text", text, source="animation_shown")
+                            await session.send_client_content(
+                                turns={"role": "user", "parts": [{"text": text}]},
+                                turn_complete=reply,
+                            )
                         elif msg_type == "tool_response":
                             # Live mode only. Browser executed a function call
                             # and is returning the result so the model can

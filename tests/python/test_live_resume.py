@@ -230,7 +230,7 @@ class RelayThroughDropTest(unittest.TestCase):
             live_model = "fake"
 
             @asynccontextmanager
-            async def tutor_session(self):
+            async def tutor_session(self, **_kw):
                 s = ResumableLiveSession(fake.connect)
                 await s.open()
                 try:
