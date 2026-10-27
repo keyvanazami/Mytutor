@@ -42,9 +42,10 @@ with the defaults: letter page and the Arducam B0205.
 | `base.stl` | 1 | 150 × 150 mm, prints top side up |
 | `post-1.stl` | 1 | Lower column piece, ~123 mm |
 | `post-2.stl` | 1 | Upper column piece, prints upside down so its spigot points up |
-| `arm.stl` | 1 | Prints flat on its underside, 30 × 145 mm. Ends in a hollow, round-nosed tip with a printed thread in each side, and has the switch cut-out |
-| `pod.stl` | 1 | The camera pod with its LED wings and the two hinge cheeks on its back. Prints floor down, 170 × 71 mm |
-| `knob.stl` | 2 | Thumb knob with a printed thread. Prints head down, shank up. 0.12–0.16 mm layers give the smoothest thread |
+| `arm.stl` | 1 | Prints flat on its underside, 30 × 144 mm. Ends in a hollow, round-nosed tip with a printed thread in each side, and has the switch cut-out |
+| `pod.stl` | 1 | The camera pod with its LED wings and the two hinge cheeks on its back. Prints floor down, 170 × 74 mm |
+| `knob.stl` | 2 | Thumb knob with a 14 mm printed thread. Prints head down, shank up, with 100% infill (or at least 4 walls); a hollow shank can twist off. 0.12–0.16 mm layers give the smoothest thread |
+| `thread-test.stl` | 1 | Optional, about 10 minutes: a slice of the arm's threaded wall, printed the same way up. Check that a knob runs in by hand before you print the arm |
 | `lid.stl` | 1 | Pod cover. Print in a contrasting colour for the two-tone look |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
@@ -130,9 +131,17 @@ picture away from the base; each 5° is about 2 cm. The hinge clears the arm
 45° either way, but past about 25° toward the student the far side of the
 picture is mostly the room rather than the desk.
 
-If a knob is hard to start, run it in and out a few times to clear the
-printed thread, or raise `thread_clr` and reprint the arm. If it bottoms out
+A knob should turn in by hand with almost no effort until its head meets
+the cheek; only the last quarter turn tightens. If it gets stiff before
+that, stop: back it out, clean any strings or blobs out of the hole, and run
+it in and out a few times. Never force it, and don't use pliers; a printed
+shank twists off. If it is still stiff, raise `thread_clr` (0.1 at a time)
+and reprint the arm, or try it on `thread-test.stl` first. If it bottoms out
 before the pod is held, the tip is printing thin: lower `hinge_gap`.
+
+If a knob has snapped off in its hole, the broken end can be unscrewed from
+inside the hollow tip: push a small flat screwdriver into the broken face,
+or melt a hot screwdriver tip into it, and turn it out. Use a fresh knob.
 
 Focus the M12 lens once by twisting it in the holder while watching the
 preview, then lock it with the holder's set screw.
@@ -263,12 +272,13 @@ Export a part with:
 openscad -D 'part="arm"' -o stl/arm.stl camera_arm.scad
 openscad -D 'part="pod"' -o stl/pod.stl camera_arm.scad
 openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
+openscad -D 'part="thread_test"' -o stl/thread-test.stl camera_arm.scad
 openscad -D 'part="post"' -D seg=1 -o stl/post-2.stl camera_arm.scad
 openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_arm.scad
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `pod`, `knob`, `lid`, `diffuser` and `cut_guide` (fixed-tilt arm
+`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser` and `cut_guide` (fixed-tilt arm
 only). OpenSCAD prints the lens height and
 column pieces when it renders.
 

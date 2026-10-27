@@ -75,8 +75,8 @@ ldr_y = 20;
 // cheek onto the tip. The cables run through the hollow tip and straight
 // into the pod through a window in its back wall, so nothing shows at the
 // hinge. Nothing has to bend to assemble it, and nothing needs to be bought.
-hinge_r = 10;          // tip and cheek radius round the axis
-hinge_back = 11;       // hinge axis behind the pod's back wall
+hinge_r = 11;          // tip and cheek radius round the axis
+hinge_back = 13;       // hinge axis behind the pod's back wall
 hinge_z = 11;          // hinge axis above the arm's underside
 tip_w = 24;            // arm tip width
 tip_wall = 6;          // tip side walls, threaded for the knobs
@@ -84,13 +84,16 @@ tip_len = 22;          // straight run from the arm body to the axis
 cheek_t = 4;
 hinge_gap = 0.3;       // total play between the cheeks and the tip
 win_h = 16;            // cable window height, centred on the axis
-bolt_d = 10;           // printed thread, outer diameter
-bolt_pitch = 2.5;
-bolt_e = 0.55;         // thread depth is twice this
-thread_clr = 0.35;     // extra all round in the printed nut thread
-bolt_clr = 0.6;        // clearance hole through the cheeks
-knob_d = 18;
-knob_h = 6;
+// The threaded holes print lying on their side, so their tops sag a little;
+// the clearance allows for that. Print part = "thread_test" to try the fit
+// before printing the arm.
+bolt_d = 14;           // printed thread, outer diameter
+bolt_pitch = 3;
+bolt_e = 0.7;          // thread depth is twice this
+thread_clr = 0.5;      // extra all round in the printed nut thread
+bolt_clr = 0.8;        // clearance hole through the cheeks
+knob_d = 24;
+knob_h = 7;
 
 /* [Light switch] */
 // A KCD11-size mini rocker snaps into the top of the arm, just in front of
@@ -183,7 +186,7 @@ shank_len = cheek_t + tip_wall - 0.5;
 // The arm runs straight into the rounded hinge tip.
 arm_end = pivot ? hinge_y - tip_len : pod_back + 6;
 // Turn of the knobs in the assembly view that meshes their threads (preview only).
-knob_phase = 120;
+knob_phase = 210;
 function arm_top(y) = arm_h0 + (arm_h1 - arm_h0) * (y - sock_y) / (arm_end - sock_y);
 
 echo(str("lens height above desk: ", round(lens_h), " mm"));
@@ -343,6 +346,18 @@ module thread(len, grow = 0) {
     translate([bolt_e, 0]) circle(r = bolt_d / 2 - bolt_e + grow, $fn = 48);
 }
 
+// A short piece of the tip's side wall with its threaded hole, printed the
+// same way up as the arm, to check that a knob runs in freely.
+module thread_test() {
+  difference() {
+    translate([0, -12, 0]) cube([tip_wall, 24, hinge_z + hinge_r]);
+    translate([-eps, 0, hinge_z]) rotate([0, 90, 0]) {
+      thread(tip_wall + 2 * eps, thread_clr);
+      cylinder(d1 = bolt_d + 1, d2 = bolt_d - 2 * bolt_e, h = 1.5, $fn = 48);
+    }
+  }
+}
+
 // Thumb knob: a knurled head on a threaded shank. Prints head down.
 module knob() {
   difference() {
@@ -351,7 +366,7 @@ module knob() {
       translate([0, 0, 0.8]) cylinder(d = knob_d, h = knob_h - 1.6);
       translate([0, 0, knob_h - eps]) cylinder(d = knob_d - 1.6, h = eps);
     }
-    for (a = [0 : 30 : 330]) rotate(a) translate([knob_d / 2 + 0.6, 0, -1]) cylinder(d = 3, h = knob_h + 2, $fn = 16);
+    for (a = [0 : 24 : 336]) rotate(a) translate([knob_d / 2 + 0.7, 0, -1]) cylinder(d = 3.5, h = knob_h + 2, $fn = 16);
   }
   translate([0, 0, knob_h - eps]) intersection() {
     thread(shank_len);
@@ -567,6 +582,7 @@ else if (part == "riser") translate([0, 0, riser_len]) rotate([180, 0, 0]) riser
 else if (part == "arm") arm();
 else if (part == "pod") translate([0, -reach, 0]) pod_part();
 else if (part == "knob") knob();
+else if (part == "thread_test") thread_test();
 else if (part == "lid") lid();
 else if (part == "diffuser") diffuser();
 // The guide prints upside down, key pointing up.
