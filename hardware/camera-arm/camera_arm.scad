@@ -423,13 +423,15 @@ module head_cuts() {
     for (a = [45 : 90 : 315]) rotate(a)
       translate([0, 0, -eps]) board_slot(board_screw_d, pod_h);
     led_pockets();
-    // Wire channel from each pocket to under the pod.
-    cy = -pod / 2 + 2;
-    for (s = [-1, 1])
-      translate([s * (pod / 2 + 4) - 2, cy, -eps]) cube([4, -cy, 1.8]);
-    translate([-(pod / 2 + 6), cy, -eps]) cube([pod + 12, 4, 1.8]);
-    // Slot wide enough to pass a strip piece up into the pod.
-    translate([-6, cy, -eps]) cube([12, 4, head_t + 1]);
+    // A closed wire tunnel from the inner end of each pocket, through the
+    // pod wall and up into the pod, so the leads and the jumper between
+    // the strips run inside the pod, not under it.
+    for (s = [-1, 1]) mirror([s < 0 ? 1 : 0, 0, 0]) {
+      x0 = pod / 2 - wall + 0.5;   // clear of the IR LED slots
+      translate([x0, -2, 1.2]) cube([pod / 2 + 5 - x0, 4, 4]);
+      translate([x0, -2, 1.2]) cube([2, 4, 7.3]);
+      translate([x0 - 1, -2, head_t + 0.8]) cube([3, 4, 3.7]);
+    }
   }
 }
 

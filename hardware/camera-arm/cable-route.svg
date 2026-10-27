@@ -67,6 +67,6 @@
 <rect x="880" y="774" width="50" height="16" fill="#cfdcec" stroke="#5d7894"/><text x="942" y="788">camera pod (tilts on the two-knob hinge)</text>
 <text x="880" y="822" fill="#555">The cable crosses on the pivot axis, so tilting barely</text>
 <text x="880" y="846" fill="#555">moves it: leave 1-2 cm of slack inside the pod. The LED</text>
-<text x="880" y="870" fill="#555">lead goes to strip A, then a short jumper to strip B.</text>
+<text x="880" y="870" fill="#555">lead and the A-to-B jumper stay inside the pod.</text>
 </g>
 </svg>

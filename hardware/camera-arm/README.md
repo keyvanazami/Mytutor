@@ -101,9 +101,10 @@ put it together, so every part can be thick.
    the LED strip strip-end first. The USB plugs stay at the base end. If you
    are fitting the light, wire the switch now (see "The light and its
    switch" below).
-4. Stick each LED piece into its pocket under a wing, tuck the wires into
-   the channel under the pod, and press a diffuser into the step over each
-   pocket.
+4. Push each LED piece's wires up the little tunnel at the inner end of its
+   pocket, so they come out inside the pod beside the board. Stick the
+   piece into its pocket and press a diffuser into the step over it. No
+   wire shows under the pod.
 5. Screw the camera board onto the four slotted bosses in the pod, lens
    down through the floor opening, with M2 screws and nuts under the floor.
    Tall IR LEDs and the light sensor go through the slots and notches beside
@@ -166,8 +167,8 @@ The same as text ([`wiring.svg`](wiring.svg) is the editable source):
                                      switch tab 2 ── red ──┐
             black (GND) ── tapped ──────────── black ──────┤
                                                            │
-  pod: 2-core lead through the hinge, along the groove ──► strip A + / − pads
-       strip A pads ── 2-core jumper along the other groove ──► strip B + / − pads
+  pod: 2-core lead through the hinge ──► strip A wires (up its tunnel into the pod)
+       strip A wires ── 2-core jumper inside the pod ──► strip B wires (up its tunnel)
 ```
 
 1. Cut the USB plug off the LED strip and keep its two-core lead; it
@@ -184,9 +185,11 @@ The same as text ([`wiring.svg`](wiring.svg) is the editable source):
    cut-out in the arm top, with the ON side toward the pod if you want "push
    toward the light" to switch it on. Tuck the cable alongside it.
 5. Run the strip lead along the tunnel and through the hinge with the camera
-   cable, to strip A. Solder a 2-core jumper from strip A's pads to
-   strip B through the grooves under the walls. Mind the + and − marks on
-   the strip.
+   cable, into the pod. Solder it to strip A's wires, and run a 2-core
+   jumper (about 10 cm) from there across the inside of the pod, behind the
+   board, to strip B's wires. Mind the + and − marks on the strip. Each
+   strip's wires reach the inside of the pod through the tunnel at the end
+   of its pocket, so the joints and the jumper all sit under the lid.
 
 No soldering: a USB "Y" splitter cable (one plug to the computer, two
 sockets) at the base also works, with the camera and an LED strip that has
