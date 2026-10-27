@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="0 0 1500 900" font-family="DejaVu Sans, Arial, sans-serif">
+<rect width="1500" height="900" fill="#fff"/>
+<text x="40" y="50" font-size="30" font-weight="bold" fill="#222">Camera cable route through the stand (side view)</text>
+<text x="40" y="84" font-size="18" fill="#555">Feed from the base end, board plug first. The USB plug stays at the base. Hidden passages are dashed.</text>
+<polygon points="208.2,800.0 530.8,800.0 530.8,774.2 208.2,774.2" fill="#e9ebee" stroke="#7a828c" stroke-width="1.5"/>
+<polygon points="208.2,800.0 495.3,800.0 495.3,782.8 208.2,782.8" fill="#f8f8f8" stroke="#7a828c" stroke-width="1" stroke-dasharray="4 3"/>
+<polygon points="470.6,795.7 504.9,795.7 504.9,266.8 470.6,266.8" fill="#e9ebee" stroke="#7a828c" stroke-width="1.5"/>
+<polygon points="480.2,782.8 495.3,782.8 495.3,264.6 480.2,264.6" fill="#f8f8f8" stroke="#7a828c" stroke-width="1" stroke-dasharray="4 3"/>
+<polygon points="463.2,288.3 706.0,286.1 753.3,286.1 753.3,286.1 757.0,285.8 760.6,284.9 764.0,283.3 767.1,281.1 769.7,278.5 771.9,275.4 773.5,272.0 774.4,268.4 774.8,264.6 774.4,260.9 773.5,257.3 771.9,253.9 769.7,250.8 767.1,248.2 764.0,246.0 760.6,244.4 757.0,243.5 753.3,243.1 706.0,243.1 463.2,241.0" fill="#e9ebee" stroke="#7a828c" stroke-width="1.5"/>
+<polygon points="487.8,279.7 708.1,279.7 708.1,264.6 487.8,264.6" fill="#f8f8f8" stroke="#7a828c" stroke-width="1" stroke-dasharray="4 3"/>
+<polygon points="697.4,281.9 773.9,281.9 773.9,247.5 697.4,247.5" fill="#f8f8f8" stroke="#7a828c" stroke-width="1" stroke-dasharray="4 3"/>
+<polygon points="536.1,244.7 568.4,244.7 568.4,237.8 536.1,237.8" fill="#333" stroke="#111" stroke-width="1"/>
+<polygon points="776.9,288.3 884.4,288.3 884.4,243.1 776.9,243.1" fill="#cfdcec" stroke="#5d7894" stroke-width="1.5"/>
+<polygon points="784.4,279.7 876.9,279.7 876.9,242.1 784.4,242.1" fill="#f3f7fb" stroke="#5d7894" stroke-width="1"/>
+<polygon points="774.8,281.9 786.6,281.9 786.6,247.5 774.8,247.5" fill="#f3f7fb" stroke="#5d7894" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="781.2,288.3 781.2,245.3 753.3,243.1 749.5,243.5 745.9,244.4 742.5,246.0 739.5,248.2 736.8,250.8 734.7,253.9 733.1,257.3 732.1,260.9 731.8,264.6 732.1,268.4 733.1,272.0 734.7,275.4 736.8,278.5 739.5,281.1 742.5,283.3 745.9,284.9 749.5,285.8 753.3,286.1" fill="#cfdcec" stroke="#5d7894" stroke-width="1" opacity="0.55"/>
+<polygon points="782.3,246.6 879.0,246.6 879.0,243.1 782.3,243.1" fill="#444" stroke="none"/>
+<polygon points="789.8,273.2 871.5,273.2 871.5,269.8 789.8,269.8" fill="#1f2a1f" stroke="none"/>
+<polygon points="815.6,305.5 845.7,305.5 845.7,273.2 815.6,273.2" fill="#111" stroke="none"/>
+<circle cx="753.3" cy="264.6" r="19.3" fill="#333" opacity="0.28"/>
+<polyline points="552.2,262.5 565.1,267.2 692.0,267.2 715.6,267.7 786.6,267.7 790.9,273.2 790.9,276.5 810.2,276.5" fill="none" stroke="#e0a800" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round"/>
+<polyline points="111.5,795.7 206.1,791.4 483.4,791.4 487.8,778.5 487.8,272.2 500.6,269.0 692.0,269.0 715.6,264.6 788.8,264.6 801.6,261.4 827.4,260.4" fill="none" stroke="#d62828" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="90.0" y1="800.0" x2="917.75" y2="800.0" stroke="#999" stroke-width="1"/>
+<rect x="880.0" y="311.6" width="552.0" height="248.39999999999998" fill="#fff" stroke="#bbb"/>
+<clipPath id="c"><rect x="880.0" y="311.6" width="552.0" height="248.39999999999998"/></clipPath><g clip-path="url(#c)">
+<polygon points="-49.2,1544.4 640.8,1544.4 640.8,1489.2 -49.2,1489.2" fill="#e9ebee" stroke="#7a828c" stroke-width="1.5"/>
+<polygon points="-49.2,1544.4 564.9,1544.4 564.9,1507.6 -49.2,1507.6" fill="#f8f8f8" stroke="#7a828c" stroke-width="1" stroke-dasharray="4 3"/>
+<polygon points="512.0,1535.2 585.6,1535.2 585.6,403.6 512.0,403.6" fill="#e9ebee" stroke="#7a828c" stroke-width="1.5"/>
+<polygon points="532.7,1507.6 564.9,1507.6 564.9,399.0 532.7,399.0" fill="#f8f8f8" stroke="#7a828c" stroke-width="1" stroke-dasharray="4 3"/>
+<polygon points="496.4,449.6 1015.7,445.0 1116.9,445.0 1116.9,445.0 1124.9,444.3 1132.6,442.2 1139.9,438.8 1146.5,434.2 1152.1,428.6 1156.7,422.0 1160.1,414.7 1162.2,407.0 1162.9,399.0 1162.2,391.0 1160.1,383.3 1156.7,376.0 1152.1,369.4 1146.5,363.8 1139.9,359.2 1132.6,355.8 1124.9,353.7 1116.9,353.0 1015.7,353.0 496.4,348.4" fill="#e9ebee" stroke="#7a828c" stroke-width="1.5"/>
+<polygon points="548.8,431.2 1020.3,431.2 1020.3,399.0 548.8,399.0" fill="#f8f8f8" stroke="#7a828c" stroke-width="1" stroke-dasharray="4 3"/>
+<polygon points="997.3,435.8 1161.1,435.8 1161.1,362.2 997.3,362.2" fill="#f8f8f8" stroke="#7a828c" stroke-width="1" stroke-dasharray="4 3"/>
+<polygon points="652.3,356.2 721.3,356.2 721.3,341.5 652.3,341.5" fill="#333" stroke="#111" stroke-width="1"/>
+<polygon points="1167.5,449.6 1397.5,449.6 1397.5,353.0 1167.5,353.0" fill="#cfdcec" stroke="#5d7894" stroke-width="1.5"/>
+<polygon points="1183.6,431.2 1381.4,431.2 1381.4,350.7 1183.6,350.7" fill="#f3f7fb" stroke="#5d7894" stroke-width="1"/>
+<polygon points="1162.9,435.8 1188.2,435.8 1188.2,362.2 1162.9,362.2" fill="#f3f7fb" stroke="#5d7894" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="1176.7,449.6 1176.7,357.6 1116.9,353.0 1108.9,353.7 1101.2,355.8 1093.9,359.2 1087.3,363.8 1081.7,369.4 1077.1,376.0 1073.7,383.3 1071.6,391.0 1070.9,399.0 1071.6,407.0 1073.7,414.7 1077.1,422.0 1081.7,428.6 1087.3,434.2 1093.9,438.8 1101.2,442.2 1108.9,444.3 1116.9,445.0" fill="#cfdcec" stroke="#5d7894" stroke-width="1" opacity="0.55"/>
+<polygon points="1179.0,360.4 1386.0,360.4 1386.0,353.0 1179.0,353.0" fill="#444" stroke="none"/>
+<polygon points="1195.1,417.4 1369.9,417.4 1369.9,410.0 1195.1,410.0" fill="#1f2a1f" stroke="none"/>
+<polygon points="1250.3,486.4 1314.7,486.4 1314.7,417.4 1250.3,417.4" fill="#111" stroke="none"/>
+<circle cx="1116.9" cy="399.0" r="41.4" fill="#333" opacity="0.28"/>
+<polyline points="686.8,394.4 714.4,404.5 985.8,404.5 1036.4,405.4 1188.2,405.4 1197.4,417.4 1197.4,424.3 1238.8,424.3" fill="none" stroke="#e0a800" stroke-width="2.5" stroke-dasharray="7 5" stroke-linejoin="round"/>
+<polyline points="-256.2,1535.2 -53.8,1526.0 539.6,1526.0 548.8,1498.4 548.8,415.1 576.4,408.2 985.8,408.2 1036.4,399.0 1192.8,399.0 1220.4,392.1 1275.6,389.8" fill="none" stroke="#d62828" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<rect x="642.55" y="223.80000000000007" width="258.0" height="116.09999999999997" fill="none" stroke="#999" stroke-dasharray="5 4"/>
+<line x1="900.55" y1="223.80000000000007" x2="880.0" y2="311.6" stroke="#bbb" stroke-dasharray="5 4"/>
+<line x1="900.55" y1="339.90000000000003" x2="880.0" y2="560.0" stroke="#bbb" stroke-dasharray="5 4"/>
+<circle cx="294.25" cy="831.4" r="14" fill="#d62828"/><text x="294.25" y="836.4" font-size="15" font-weight="bold" fill="#fff" text-anchor="middle">1</text>
+<text x="316.25" y="836.4" font-size="16" fill="#222" text-anchor="start">Under the base, out the back</text>
+<circle cx="527.75" cy="542.0" r="14" fill="#d62828"/><text x="527.75" y="547.0" font-size="15" font-weight="bold" fill="#fff" text-anchor="middle">2</text>
+<text x="549.75" y="547.0" font-size="16" fill="#222" text-anchor="start">Up the hollow column</text>
+<circle cx="563.75" cy="194.64999999999998" r="14" fill="#d62828"/><text x="563.75" y="199.64999999999998" font-size="15" font-weight="bold" fill="#fff" text-anchor="middle">3</text>
+<text x="585.75" y="199.64999999999998" font-size="16" fill="#222" text-anchor="start">Along the arm tunnel, under the switch</text>
+<line x1="1027.2" y1="401.3" x2="905" y2="588" stroke="#d62828" stroke-width="1.2" stroke-dasharray="3 3"/>
+<circle cx="905" cy="588" r="14" fill="#d62828"/><text x="905" y="593" font-size="15" font-weight="bold" fill="#fff" text-anchor="middle">4</text>
+<text x="927" y="593" font-size="16" fill="#222" text-anchor="start">Into the hollow end of the arm</text>
+<line x1="1116.9" y1="399.0" x2="905" y2="620" stroke="#d62828" stroke-width="1.2" stroke-dasharray="3 3"/>
+<circle cx="905" cy="620" r="14" fill="#d62828"/><text x="905" y="625" font-size="15" font-weight="bold" fill="#fff" text-anchor="middle">5</text>
+<text x="927" y="625" font-size="16" fill="#222" text-anchor="start">Straight through the hinge, between the two knobs</text>
+<line x1="1176.7" y1="399.0" x2="905" y2="652" stroke="#d62828" stroke-width="1.2" stroke-dasharray="3 3"/>
+<circle cx="905" cy="652" r="14" fill="#d62828"/><text x="905" y="657" font-size="15" font-weight="bold" fill="#fff" text-anchor="middle">6</text>
+<text x="927" y="657" font-size="16" fill="#222" text-anchor="start">In through the pod's back window, to the board</text>
+<g font-size="16" fill="#222">
+<line x1="880" y1="700" x2="930" y2="700" stroke="#d62828" stroke-width="5"/><text x="942" y="706">camera USB cable</text>
+<line x1="880" y1="728" x2="930" y2="728" stroke="#e0a800" stroke-width="2.5" stroke-dasharray="7 5"/><text x="942" y="734">LED lead from the switch (same path)</text>
+<rect x="880" y="748" width="50" height="16" fill="#e9ebee" stroke="#7a828c"/><text x="942" y="762">stand (arm, column, base)</text>
+<rect x="880" y="774" width="50" height="16" fill="#cfdcec" stroke="#5d7894"/><text x="942" y="788">camera pod (tilts on the two-knob hinge)</text>
+<text x="880" y="822" fill="#555">The cable crosses on the pivot axis, so tilting barely</text>
+<text x="880" y="846" fill="#555">moves it: leave 1-2 cm of slack inside the pod. The LED</text>
+<text x="880" y="870" fill="#555">lead goes to strip A, then a short jumper to strip B.</text>
+</g>
+</svg>
