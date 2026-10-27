@@ -13,7 +13,7 @@
 // Render one printable part with e.g.
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" (with seg = 0, 1, ...) | "riser"
-//      | "arm" | "pod" | "lid" | "diffuser" | "cut_guide"
+//      | "arm" | "pod" | "knob" | "lid" | "diffuser" | "cut_guide"
 // camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
 //        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
@@ -31,8 +31,8 @@ cam_aspect = 16 / 9;   // sensor aspect (1080p modules are 16:9)
 lens_drop = 8;         // how far the lens front sits below the head
 lid_t = 1.6;
 // pivot = true: the camera pod is a separate part that hangs off the end
-// of the arm on a printed snap hinge, so the student can tilt it by hand;
-// friction in the hinge holds the angle. pivot = false: the older one-piece
+// of the arm on a hinge clamped by a printed thumb knob, so the student can
+// tilt it by hand; the clamp holds the angle. pivot = false: the older one-piece
 // arm, where the board sits on sloped bosses leaning cam_tilt degrees
 // toward the student.
 pivot = true;
@@ -69,25 +69,25 @@ ldr_w = 7;
 ldr_y = 20;
 
 /* [Hinge] */
-// A knuckle on the back of the pod drops between two prongs at the end of
-// the arm. A cone on the inside of each prong snaps into a socket in the
-// knuckle, guided by a ramp from the top. A small bump on each prong
-// clicks into a ring of dimples on the knuckle every detent_step degrees,
-// and between dimples it rides on the face and holds by friction.
-hinge_r = 7;           // knuckle radius
+// A knuckle on the back of the pod sits between two thick prongs at the end
+// of the arm, like a camera mount. A printed thumb knob passes through the
+// near prong and the knuckle and screws into a thread printed in the far
+// prong; tightening it squeezes the prongs onto the knuckle. Nothing has to
+// bend to assemble it, and nothing needs to be bought.
+hinge_r = 9;           // knuckle and prong-end radius
 hinge_w = 14;          // knuckle width
-hinge_back = 8;        // hinge axis behind the pod's back wall
-hinge_z = 13;          // hinge axis above the arm's underside
-hinge_grip = 0.3;      // prongs sit this much closer than the knuckle is wide
-prong_t = 3.6;
-prong_len = 26;        // free length of each prong (sets how springy it is)
-pin_h = 1.2;           // snap cone height
-pin_d = 5;
-detent_step = 10;      // degrees between clicks
-detent_r = 4.5;        // bump distance from the axis
-detent_d = 1.4;
-detent_h = 0.4;
-tilt_range = 40;       // dimples run this far either way
+hinge_back = 11;       // hinge axis behind the pod's back wall
+hinge_z = 12;          // hinge axis above the arm's underside
+hinge_gap = 0.3;       // slot between the prongs is this much wider than the knuckle
+prong_t = 7;
+prong_len = 26;        // prong length from the arm body to the axis
+bolt_d = 10;           // printed thread, outer diameter
+bolt_pitch = 2.5;
+bolt_e = 0.55;         // thread depth is twice this
+thread_clr = 0.35;     // extra all round in the printed nut thread
+bolt_clr = 0.6;        // clearance hole through the near prong and knuckle
+knob_d = 20;
+knob_h = 8;
 // Cable notch at the bottom of the pod's back wall, beside the knuckle.
 notch_x = 9;
 notch_w = 11;
@@ -178,7 +178,10 @@ seat_z = head_t + boss_h + seat_rise;
 sock_y = col_d / 2 + fit + 3;
 // Hinge axis, arm coordinates.
 hinge_y = pod_back - hinge_back;
-slot_w = hinge_w - hinge_grip;
+slot_w = hinge_w + hinge_gap;
+// The knob goes in from the student's right (-X) and threads into the
+// prong on their left.
+shank_len = 2 * prong_t + slot_w - 0.5;
 // The arm stops short of the pod and ends in the hinge prongs.
 arm_end = pivot ? hinge_y - prong_len : pod_back + 6;
 function arm_top(y) = arm_h0 + (arm_h1 - arm_h0) * (y - sock_y) / (arm_end - sock_y);
@@ -296,7 +299,11 @@ module arm() {
     translate([0, 0, -eps]) linear_extrude(sock_depth) col_profile(fit);
     // Cable tunnel from the socket to the pod.
     translate([-bore_w / 2, -bore_d / 2, head_t])
-      cube([bore_w, (pivot ? arm_end + 1 : pod_back + 8) + bore_d / 2, 7]);
+      cube([bore_w, (pivot ? arm_end - 2 : pod_back + 8) + bore_d / 2, 7]);
+    // Hinged arm: the cables drop out of the tunnel through the underside
+    // just before the prongs, run under them and up into the pod.
+    if (pivot) translate([-bore_w / 2, arm_end - 18, -eps]) cube([bore_w, 16, head_t + 1]);
+    if (pivot) hinge_holes();
     translate([0, 0, -eps]) linear_extrude(head_t + 7) bore_profile();
     if (!pivot) head_cuts();
     if (light_switch) switch_cuts();
@@ -313,9 +320,8 @@ module switch_cuts() {
   translate([-9, sw_y - 11, 2]) cube([18, 22, top - sw_panel - 2]);
 }
 
-// The two hinge prongs at the end of the arm, each with a snap cone on its
-// inside face. Their undersides slope up to the knuckle so they print
-// without support. The gap between them is where the cables leave the arm.
+// The two hinge prongs at the end of the arm. Their undersides slope up to
+// the round ends so they print without support.
 module prongs() {
   for (s = [-1, 1]) {
     x0 = s > 0 ? slot_w / 2 : -slot_w / 2 - prong_t;
@@ -323,18 +329,49 @@ module prongs() {
       translate([x0, arm_end - 1, 0]) cube([prong_t, 1, hinge_z + hinge_r]);
       translate([x0, hinge_y, hinge_z]) rotate([0, 90, 0]) cylinder(r = hinge_r, h = prong_t);
     }
-    translate([s * slot_w / 2, hinge_y, hinge_z]) rotate([0, -s * 90, 0])
-      cylinder(d1 = pin_d, d2 = pin_d - 2 * pin_h, h = pin_h + eps, $fn = 32);
-    // Detent bump, behind the pin.
-    translate([s * slot_w / 2, hinge_y - detent_r, hinge_z])
-      scale([2 * detent_h / detent_d, 1, 1]) sphere(d = detent_d, $fn = 16);
+  }
+}
+
+// Clearance hole through the knob-side prong, printed nut thread in the
+// other one.
+module hinge_holes() {
+  translate([-slot_w / 2 - prong_t - 1, hinge_y, hinge_z]) rotate([0, 90, 0])
+    cylinder(d = bolt_d + bolt_clr, h = prong_t + 1 + eps, $fn = 48);
+  translate([slot_w / 2 - eps, hinge_y, hinge_z]) rotate([0, 90, 0])
+    thread(prong_t + 2 * eps, thread_clr);
+  // Lead-in so the thread starts easily.
+  translate([slot_w / 2 - eps, hinge_y, hinge_z]) rotate([0, 90, 0])
+    cylinder(d1 = bolt_d + 1, d2 = bolt_d - 2 * bolt_e, h = 1.5, $fn = 48);
+}
+
+// Single-start printed thread along +Z: a circle swept round off-centre
+// makes a rounded helix that prints well at this size. grow opens it up
+// for the nut.
+module thread(len, grow = 0) {
+  linear_extrude(height = len, twist = -360 * len / bolt_pitch,
+                 slices = ceil(len / bolt_pitch * 36), convexity = 6)
+    translate([bolt_e, 0]) circle(r = bolt_d / 2 - bolt_e + grow, $fn = 48);
+}
+
+// Thumb knob: a knurled head on a threaded shank. Prints head down.
+module knob() {
+  difference() {
+    hull() {
+      cylinder(d = knob_d - 1.6, h = eps);
+      translate([0, 0, 0.8]) cylinder(d = knob_d, h = knob_h - 1.6);
+      translate([0, 0, knob_h - eps]) cylinder(d = knob_d - 1.6, h = eps);
+    }
+    for (a = [0 : 30 : 330]) rotate(a) translate([knob_d / 2 + 0.6, 0, -1]) cylinder(d = 3, h = knob_h + 2, $fn = 16);
+  }
+  translate([0, 0, knob_h - eps]) intersection() {
+    thread(shank_len);
+    // Chamfered tip.
+    cylinder(d1 = bolt_d + 2 * shank_len, d2 = bolt_d - 2 * bolt_e - 1, h = shank_len, $fn = 48);
   }
 }
 
 // The camera pod as its own part, arm coordinates: the old pod and LED
-// wings with a hinge knuckle on the back. Each knuckle face has a conical
-// socket for the prong's cone and a shallow ramp from the top that guides
-// the cone in when the pod is pushed down between the prongs.
+// wings with a hinge knuckle on the back, bored for the knob.
 module pod_part() {
   difference() {
     union() {
@@ -345,16 +382,8 @@ module pod_part() {
       }
     }
     head_cuts();
-    for (s = [-1, 1]) {
-      translate([s * (hinge_w / 2 + eps), hinge_y, hinge_z]) rotate([0, -s * 90, 0])
-        cylinder(d1 = pin_d + 0.4, d2 = pin_d + 0.4 - 2 * (pin_h + 0.3), h = pin_h + 0.3, $fn = 32);
-      translate([s > 0 ? hinge_w / 2 - 0.7 : -hinge_w / 2 - 1, hinge_y - 1.9, hinge_z + 1.5])
-        cube([1.7, 3.8, hinge_r + 2]);
-      // Dimples the bump clicks into, one per detent_step of tilt.
-      for (a = [-tilt_range : detent_step : tilt_range])
-        translate([s * hinge_w / 2, hinge_y - detent_r * cos(a), hinge_z + detent_r * sin(a)])
-          scale([2 * (detent_h + 0.1) / (detent_d + 0.2), 1, 1]) sphere(d = detent_d + 0.2, $fn = 16);
-    }
+    translate([-hinge_w / 2 - 1, hinge_y, hinge_z]) rotate([0, 90, 0])
+      cylinder(d = bolt_d + bolt_clr, h = hinge_w + 2, $fn = 48);
     // Cable notch beside the knuckle: camera cable and LED leads in.
     translate([notch_x, pod_back - 1, -eps]) cube([notch_w, wall + 3, notch_h]);
   }
@@ -521,6 +550,9 @@ module assembly() {
       translate([0, hinge_y, hinge_z]) rotate([view_tilt, 0, 0]) translate([0, -hinge_y, -hinge_z])
         pod_group();
     else pod_group();
+    if (pivot) color([0.25, 0.25, 0.27])
+      translate([-slot_w / 2 - prong_t, hinge_y, hinge_z]) rotate([0, 90, 0])
+        rotate(360 * (prong_t + slot_w) / bolt_pitch) translate([0, 0, -knob_h]) knob();
     if (light_switch) color([0.15, 0.15, 0.17])
       translate([-7.5, sw_y - 10.5, arm_top(sw_y)]) hull() {
         cube([15, 21, 1.5]);
@@ -539,6 +571,7 @@ else if (part == "post")
 else if (part == "riser") translate([0, 0, riser_len]) rotate([180, 0, 0]) riser();
 else if (part == "arm") arm();
 else if (part == "pod") translate([0, -reach, 0]) pod_part();
+else if (part == "knob") knob();
 else if (part == "lid") lid();
 else if (part == "diffuser") diffuser();
 // The guide prints upside down, key pointing up.

@@ -8,9 +8,10 @@ student's work.
 ![Assembled stand over a letter page](preview.png)
 
 The camera pod is its own part and hangs off the end of the arm on a
-printed snap hinge, with no screws. Tip it by hand until the preview shows
-the whole page; it clicks every 10° and holds by friction in between. Each
-5° moves the centre of the picture about 2 cm. The two white LED strips under the wings are optional and have their
+hinge clamped by a printed thumb knob; nothing to buy. Loosen the knob,
+tip the pod until the preview shows the whole page, and tighten it. Each
+5° moves the centre of the picture about 2 cm.
+The two white LED strips under the wings are optional and have their
 own on/off rocker switch on top of the arm.
 
 The column is slim and smooth, the arm tapers toward a small camera pod with
@@ -41,7 +42,8 @@ with the defaults: letter page and the Arducam B0205.
 | `post-1.stl` | 1 | Lower column piece, ~123 mm |
 | `post-2.stl` | 1 | Upper column piece, prints upside down so its spigot points up |
 | `arm.stl` | 1 | Prints flat on its underside, 30 × 145 mm. Ends in the two hinge prongs and has the switch cut-out |
-| `pod.stl` | 1 | The camera pod with its LED wings and hinge knuckle. Prints floor down, 170 × 65 mm |
+| `pod.stl` | 1 | The camera pod with its LED wings and hinge knuckle. Prints floor down, 170 × 70 mm |
+| `knob.stl` | 1 | Thumb knob with a printed thread. Prints head down, shank up. 0.12–0.16 mm layers give the smoothest thread |
 | `lid.stl` | 1 | Pod cover. Print in a contrasting colour for the two-tone look |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
@@ -51,15 +53,15 @@ lens and the notches for the light sensor, so there's no separate IR version.
 
 [`stl/32mm-boards/`](stl/32mm-boards/) has `arm.stl`, `pod.stl`,
 `post-1.stl` and `post-2.stl` for 32 mm boards with a ~105° lens, such as the
-Arducam UB0234. The base, lid, riser and diffusers are shared.
+Arducam UB0234. The base, knob, lid, riser and diffusers are shared.
 
 [`stl/fixed-tilt/`](stl/fixed-tilt/) keeps the earlier one-piece arm with the
 camera fixed at 10° (`arm.stl`, `arm-ir-leds.stl`, `arm-32mm.stl` and the
 `cut-guide.stl` for opening IR LED slots in it). They come from
 `camera_arm.scad` with `pivot = false`.
 
-**Upgrading a stand you already printed:** print the new arm and pod. The
-base, column, lid and diffusers don't change.
+**Upgrading a stand you already printed:** print the new arm, pod and knob.
+The base, column, lid and diffusers don't change.
 
 Matte white or light grey PLA looks best, 0.2 mm layers (0.12 mm for the
 column if you want the smoothest finish), 3 walls, 20 % infill. Nothing needs
@@ -73,13 +75,14 @@ your printer runs. If a joint won't go in, lower `grip`; if it still rocks,
 raise it (0.4 is about the most that presses in by hand) and reprint the
 posts. `fit` is the clearance of the joint itself, default 0.2 mm per side.
 
-![The pod tilted both ways, the pod dropping onto the prongs, and the inside of a prong](pivot.png)
+![The hinge parts, the clamp from above, and the pod tilted both ways](pivot.png)
 
-The hinge: a knuckle on the back of the pod fits between two springy prongs
-at the end of the arm. A small cone on the inside of each prong snaps into
-a socket in the knuckle, and a bump behind it clicks into a ring of dimples
-every 10°. The prongs are set 0.3 mm narrower than the knuckle (`hinge_grip`)
-so they squeeze it and hold any angle between the clicks too.
+The hinge works like a camera mount: a knuckle on the back of the pod sits
+between two thick prongs at the end of the arm, and the knob goes through
+the right-hand prong (the student's right) and the knuckle and screws into
+a thread printed in the left-hand prong. Tightening it squeezes the prongs
+onto the knuckle. Nothing bends to put it together, so the prongs can be
+thick, and the grip is whatever you set with the knob.
 
 ## Assembly
 
@@ -100,14 +103,13 @@ so they squeeze it and hold any angle between the clicks too.
    down through the floor opening, with M2 screws and nuts under the floor.
    Tall IR LEDs and the light sensor go through the slots and notches beside
    the lens.
-6. Bring the camera cable out of the end of the arm between the prongs, down
-   under the prong on the notch side, and in through the notch at the bottom of
-   the pod's back wall, with a loop of slack so the pod can tilt. The LED
-   leads go out the same notch. Plug the cable into the board.
-7. Hold the pod level just above the prongs and press its knuckle straight
-   down between them. The cones slide down the ramps on the knuckle and
-   snap into their sockets. To take it off again, spread the prong tips a
-   little and lift.
+6. Bring the camera cable and the LED leads out of the slot in the arm's
+   underside just before the prongs, under the prongs, and up through the
+   notch at the bottom of the pod's back wall, with a loop of slack so the
+   pod can tilt. Plug the cable into the board.
+7. Set the pod's knuckle between the prongs, line up the holes, push the
+   knob in from the student's right and screw it into the far prong until
+   the pod holds its angle.
 8. Press the lid on.
 9. Put the page with its top edge against the front of the base, or a few
    centimetres in front of it. Go live, say "look at my paper", and aim the
@@ -116,16 +118,15 @@ so they squeeze it and hold any angle between the clicks too.
 
 ## Aiming the camera
 
-Tip the pod by hand while watching the preview. It clicks every 10° and
-also holds wherever you leave it in between. Tilting the lens toward the
-student moves the picture away from the base; each 5° is about 2 cm. The
-hinge clears the arm from 40° one way to 40° the other, but past about 25°
-toward the student the far side of the picture is mostly the room rather
-than the desk.
+Loosen the knob a quarter turn, tip the pod while watching the preview, and
+tighten the knob finger-tight. Tilting the lens toward the student moves the
+picture away from the base; each 5° is about 2 cm. The hinge clears the arm
+45° either way, but past about 25° toward the student the far side of the
+picture is mostly the room rather than the desk.
 
-If the pod sags on its own, raise `hinge_grip` (try 0.5) and reprint the
-arm; if it's too stiff to tip, lower it. A layer of tape on the knuckle's
-faces is a quick fix for a loose hinge.
+If the knob is hard to start, run it in and out a few times to clear the
+printed thread, or raise `thread_clr` and reprint the arm. If it bottoms out
+before the pod is held, the knuckle is printing thin: lower `hinge_gap`.
 
 Focus the M12 lens once by twisting it in the holder while watching the
 preview, then lock it with the holder's set screw.
@@ -177,8 +178,8 @@ The same as text ([`wiring.svg`](wiring.svg) is the editable source):
 4. Push the switch up through the pocket from below and snap it into the
    cut-out in the arm top, with the ON side toward the pod if you want "push
    toward the light" to switch it on. Tuck the cable alongside it.
-5. Run the strip lead along the tunnel, out between the prongs and in
-   through the pod's back-wall notch with the camera cable, to strip A. Solder a 2-core jumper from strip A's pads to
+5. Run the strip lead along the tunnel, out of the arm's underside slot and
+   in through the pod's back-wall notch with the camera cable, to strip A. Solder a 2-core jumper from strip A's pads to
    strip B through the grooves under the walls. Mind the + and − marks on
    the strip.
 
@@ -240,9 +241,9 @@ the page fills the frame.
 - **Another camera:** set `camera = "32mm"` for 32 mm boards, then set
   `cam_hfov` to the lens's horizontal field of view. For the Arducam IMX323
   low-distortion board (83° diagonal) use `cam_hfov = 75`.
-- **Camera aim:** with the hinged pod you set it by hand. `detent_step`
-  sets the click spacing and `hinge_grip` the friction; `view_tilt` is only
-  the angle drawn in the preview. With `pivot = false` you get the older
+- **Camera aim:** with the hinged pod you set it by hand. `hinge_gap`,
+  `thread_clr` and `bolt_pitch` tune the hinge; `view_tilt` is only the
+  angle drawn in the preview. With `pivot = false` you get the older
   one-piece arm instead, leaning `cam_tilt` degrees (10° by default).
 - **No light switch:** `light_switch = false` leaves the arm top solid.
 - **A taller printer:** raise `max_seg` (default 200 mm) and the column prints
@@ -253,12 +254,13 @@ Export a part with:
 ```sh
 openscad -D 'part="arm"' -o stl/arm.stl camera_arm.scad
 openscad -D 'part="pod"' -o stl/pod.stl camera_arm.scad
+openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
 openscad -D 'part="post"' -D seg=1 -o stl/post-2.stl camera_arm.scad
 openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_arm.scad
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `pod`, `lid`, `diffuser` and `cut_guide` (fixed-tilt arm
+`riser`, `arm`, `pod`, `knob`, `lid`, `diffuser` and `cut_guide` (fixed-tilt arm
 only). OpenSCAD prints the lens height and
 column pieces when it renders.
 
