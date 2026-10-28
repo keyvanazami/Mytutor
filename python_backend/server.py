@@ -63,7 +63,9 @@ from .paper_reader import (
     DEFAULT_PAPER_MODEL,
     PAPER_READ_ENABLED,
     PageReader,
+    answer_after_read,
     gemini_reader,
+    pending_note,
     reading_note,
     tool_page_text,
 )
@@ -134,6 +136,11 @@ OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 MAX_LESSONS = 8
 TOPIC_CAP = 200
+# Page reading vs the live tutor (see after_paper_update): student words
+# this close before a pen-stop photo count as asking about it, and the
+# answer waits at most this long for the tutor's "let me look" to end.
+ASKED_JUST_BEFORE = 3.0
+READ_ANSWER_WAIT = 6.0
 
 # In-memory lesson cache. OrderedDict gives us insertion-order + O(1) move/popitem.
 lessons: "OrderedDict[str, dict]" = OrderedDict()
@@ -780,6 +787,12 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     paper_tasks: set[asyncio.Task] = set()
     nudge_waiting = False  # pen-stop nudge held until the page is read
     look_seq: int | None = None  # reading for the pending lookAtPaper call
+    # The student spoke while a page was being read: the tutor was told
+    # to only say "let me look", so the reading must ask for the answer.
+    asked_during_read = False
+    last_heard_at = -1e9  # loop time of the student's latest words
+    model_idle = asyncio.Event()  # no tutor turn in progress
+    model_idle.set()
     anim_drawing = False  # one animation in flight per session
     anim_count = 0
 
@@ -800,19 +813,52 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     turn_complete=True,
                 )
 
+            def watch_turns(payload: Any) -> None:
+                # Who is talking, from the live model's messages: the
+                # student's words (input transcription) and the tutor's
+                # turn starting and ending.
+                nonlocal asked_during_read, last_heard_at
+                sc = payload.get("serverContent") if isinstance(payload, dict) else None
+                if not isinstance(sc, dict):
+                    return
+                heard = sc.get("inputTranscription")
+                if isinstance(heard, dict) and str(heard.get("text") or "").strip():
+                    last_heard_at = asyncio.get_running_loop().time()
+                    if reader is not None and reader.busy:
+                        asked_during_read = True
+                if sc.get("modelTurn") or sc.get("outputTranscription"):
+                    model_idle.clear()
+                if sc.get("turnComplete") or sc.get("interrupted"):
+                    model_idle.set()
+
             async def after_paper_update(seq: int) -> None:
                 # Add the reading as a no-reply note; a held nudge goes in
                 # the same turn so the tutor comments on what is written.
-                nonlocal nudge_waiting
+                # If the student asked meanwhile (the tutor only said "let
+                # me look"), the reading comes with a request to answer.
+                nonlocal nudge_waiting, asked_during_read
                 try:
                     text = await reader.result()
                     if not reader.is_latest(seq):
                         return  # a newer page replaced this one
                     nudge, nudge_waiting = nudge_waiting, False
+                    asked, asked_during_read = asked_during_read, False
                     note = reading_note(text) if text else None
                     if text:
                         await safe_send({"type": "paper_read", "text": text})
-                    if nudge:
+                    if asked:
+                        # Let "let me take a look" finish before the answer.
+                        try:
+                            await asyncio.wait_for(model_idle.wait(), READ_ANSWER_WAIT)
+                        except asyncio.TimeoutError:
+                            pass
+                        follow = answer_after_read(text)
+                        cap("injected_text", follow, source="paper_read_answer")
+                        await session.send_client_content(
+                            turns={"role": "user", "parts": [{"text": follow}]},
+                            turn_complete=True,
+                        )
+                    elif nudge:
                         await send_nudge(note)
                     elif note:
                         cap("injected_text", note, source="paper_read")
@@ -827,6 +873,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             async def answer_look(fr: dict, seq: int) -> None:
                 # lookAtPaper: wait for the reading, then answer the call
                 # with it, so the tutor reads the page in this same turn.
+                nonlocal asked_during_read
                 try:
                     text = await reader.result()
                     if text and reader.is_latest(seq):
@@ -834,6 +881,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                         fr = {**fr, "response": {**fr["response"], "page_text": tool_page_text(text)}}
                         await safe_send({"type": "paper_read", "text": text})
                     await session.send_tool_response(function_responses=[fr])
+                    asked_during_read = False  # the tool answer covers it
                 except Exception as err:  # noqa: BLE001
                     await safe_send({"type": "error", "message": f"Relay error: {err}"})
             async def make_animation(concept: str, plan: str, avoid: str) -> None:
@@ -973,6 +1021,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                 # OpenAI adapter already yields Gemini-shaped
                                 # dicts with standard base64 audio.
                                 cap("server_payload", msg)
+                                watch_turns(msg)
                                 await safe_send({"type": "gemini", "payload": msg})
                                 continue
                             try:
@@ -988,6 +1037,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             # them. See _to_standard_b64 above for the why.
                             _normalize_inline_data(payload)
                             cap("server_payload", payload)
+                            watch_turns(payload)
                             await safe_send({"type": "gemini", "payload": payload})
                         # An empty receive() means the underlying WS to
                         # Gemini has closed — there's no next turn coming.
@@ -1065,8 +1115,19 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                 if reader is not None:
                                     seq = reader.start(base64.b64decode(parsed.get("hires") or data_b64), mime)
                                     nudge_waiting = nudge_waiting or nudge
-                                    spawn(after_paper_update(seq))
                                     nudge = False
+                                    # Words just before the pen stopped ("is
+                                    # this right?") count as asking about it.
+                                    if asyncio.get_running_loop().time() - last_heard_at < ASKED_JUST_BEFORE:
+                                        asked_during_read = True
+                                    # Hold judging until the reading lands.
+                                    pending = pending_note()
+                                    cap("injected_text", pending, source="paper_read_pending")
+                                    await session.send_client_content(
+                                        turns={"role": "user", "parts": [{"text": pending}]},
+                                        turn_complete=False,
+                                    )
+                                    spawn(after_paper_update(seq))
                             elif nudge and reader is not None and reader.busy:
                                 # Held nudge for a page still being read.
                                 nudge_waiting = True
