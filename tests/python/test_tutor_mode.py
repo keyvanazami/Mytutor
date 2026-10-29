@@ -14,12 +14,22 @@ from python_backend.tutor_mode import (
 class TutorModeTest(unittest.TestCase):
     def test_tools(self):
         names = [fd.name for fd in build_tutor_tool_declarations()[0].function_declarations]
-        self.assertEqual(names, ["lookAtPaper", "showOnBoard", "showManipulative", "clearBoard"])
+        self.assertEqual(names, ["lookAtPaper", "showOnBoard", "drawDiagram", "showManipulative", "clearBoard"])
 
     def test_openai_conversion(self):
         tools = gemini_tools_to_openai(build_tutor_tool_declarations())
         board = next(t for t in tools if t["name"] == "showOnBoard")
         self.assertEqual(board["parameters"]["properties"]["kind"]["enum"], ["text", "math", "svg"])
+
+    def test_diagram_tool(self):
+        # Spec format must match frontend/diagram.js.
+        fd = next(f for f in build_tutor_tool_declarations()[0].function_declarations if f.name == "drawDiagram")
+        self.assertEqual(fd.parameters.required, ["spec"])
+        for needle in ("triangle ABC AB=5", "curve y =", "highlight", "label AB"):
+            self.assertIn(needle, fd.description)
+        text = build_tutor_system_instruction()
+        self.assertIn("redraw the relevant part on the board with drawDiagram", text)
+        self.assertIn("not hand-made svg", text)
 
     def test_instruction_mentions_tools(self):
         text = build_tutor_system_instruction()

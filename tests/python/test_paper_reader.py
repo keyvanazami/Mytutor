@@ -93,7 +93,8 @@ class PageReaderTest(unittest.TestCase):
         self.assertIn("Last line", READ_PROMPT)
 
     def test_prompt_describes_diagrams_in_detail(self):
-        for needle in ("[diagram:", "vertex labels", "plotted point", "Number lines", "Tables"):
+        for needle in ("[diagram:", "vertex labels", "plotted point", "Number lines", "Tables",
+                       "which side is at the bottom", "rough proportions"):
             self.assertIn(needle, READ_PROMPT)
         self.assertIn("redraw the relevant part on the board", build_tutor_system_instruction())
 

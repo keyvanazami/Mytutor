@@ -101,6 +101,60 @@ def _manipulative_tool() -> types.FunctionDeclaration:
     )
 
 
+def _diagram_tool() -> types.FunctionDeclaration:
+    # Built instantly in the browser (frontend/diagram.js), which does the
+    # geometry so sizes, angles and orientation come out right.
+    return types.FunctionDeclaration(
+        name="drawDiagram",
+        description=(
+            "Draw an exact diagram on the blackboard (replaces what is there). "
+            "You describe the figure in short lines; the board works out the "
+            "geometry, keeps everything to scale with y pointing up, and "
+            "places the labels. Use it for every shape with lengths or angles, "
+            "any coordinate graph, and to redraw the student's diagram. The "
+            "result tells you what was drawn (all sides and angles); don't "
+            "read out values the student is meant to find. One statement per "
+            "line:\n"
+            "- triangle ABC AB=5 BC=4 CA=3 (or two sides and an angle, e.g. "
+            "AB=5 BC=7 angle B=40; or two angles and a side). Measures must "
+            "be numbers; the given ones are labelled. A is bottom-left, AB "
+            "along the bottom; base=BC puts BC at the bottom instead; flip "
+            "mirrors it; rotate=30 turns it.\n"
+            "- rectangle ABCD AB=6 BC=4 | square ABCD AB=3 | parallelogram "
+            "ABCD AB=6 AD=4 A=60 (A bottom-left, counter-clockwise).\n"
+            "- point A (2, 3) | polygon ABCD (points already given) | segment "
+            "AB | ray AB | line AB | circle O r=3 (centre O, optionally O (x, y); "
+            "add 'radius' to draw and label one).\n"
+            "- axes [x=-5..5 y=-3..8] [grid] | curve y = x^2 - 2x - 3 | line "
+            "y = 2x + 1 | line x = 3 (with axes, a coordinate plane).\n"
+            "- label AB x (side) | label A start (point) | label AB - (hide) | "
+            "angle ABC 40 (arc at B, any label, e.g. angle ABC x) | right ABC "
+            "(right-angle square at B) | ticks AB 1 (equal-side marks) | text "
+            "(x, y) \"words\".\n"
+            "Add 'highlight' to a line to draw it in orange (the part to "
+            "check), 'dashed' for dashes, color=blue|green|yellow|red. Example "
+            "for 'find x' without giving it away: 'triangle ABC AB=5 BC=12 "
+            "angle B=90' then 'label CA x'. If the spec can't be drawn (a "
+            "triangle that can't exist, sides that don't fit a right angle), "
+            "the error says why; fix it and try again."
+        ),
+        parameters=types.Schema(
+            type="OBJECT",
+            properties={
+                "spec": types.Schema(
+                    type="STRING",
+                    description="The statements, one per line.",
+                ),
+                "caption": types.Schema(
+                    type="STRING",
+                    description="Optional one-line caption, e.g. a guiding question.",
+                ),
+            },
+            required=["spec"],
+        ),
+    )
+
+
 def _animation_tool() -> types.FunctionDeclaration:
     # Answered at once by server.py; the video shows up later (animations.py).
     return types.FunctionDeclaration(
@@ -167,7 +221,10 @@ def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Too
                         "\\\\ for line breaks. kind='svg': a complete <svg> element "
                         "with a viewBox, drawn in light colors on a dark chalkboard "
                         "background; you may animate it with SMIL (<animate>) or CSS "
-                        "inside a <style> tag, but scripts will not run."
+                        "inside a <style> tag, but scripts will not run. Use svg only "
+                        "for free sketches; anything with lengths, angles, "
+                        "coordinates or a graph goes through drawDiagram, which "
+                        "gets the proportions right."
                     ),
                     parameters=types.Schema(
                         type="OBJECT",
@@ -189,6 +246,7 @@ def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Too
                         required=["kind", "content"],
                     ),
                 ),
+                _diagram_tool(),
                 _manipulative_tool(),
                 types.FunctionDeclaration(
                     name="clearBoard",
@@ -367,8 +425,13 @@ def build_tutor_system_instruction(*, animations: bool = False) -> str:
         "their labels and values. Use them with the photo to check a drawing "
         "(a mislabelled side, a point plotted in the wrong place). To talk "
         "about their diagram, redraw the relevant part on the board with "
-        "showOnBoard (svg), copying their labels, then point to the part to "
-        "check. Never draw the finished answer into it.\n"
+        "drawDiagram, copying their labels and its orientation (which side is "
+        "at the bottom, which way it leans), then point to the part to check "
+        "with 'highlight'. Never draw the finished answer into it.\n"
+        "- Draw shapes, angles and graphs with drawDiagram, not hand-made svg: "
+        "it computes the exact geometry, so lengths, angles and slopes look "
+        "right. Its reply says what the student sees; trust it over what you "
+        "meant to draw.\n"
         "- Use the blackboard whenever seeing something helps: the part of the "
         "problem you are asking about, a hint, a number line, a diagram, a short "
         "animation of an idea. Keep each board simple and readable from a distance. "
