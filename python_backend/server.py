@@ -137,7 +137,7 @@ OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 MAX_LESSONS = 8
 TOPIC_CAP = 200
 # Page reading vs the live tutor (see after_paper_update): student words
-# this close before a pen-stop photo count as asking about it, and the
+# this close before a pushed photo count as asking about it, and the
 # answer waits at most this long for the tutor's "let me look" to end.
 ASKED_JUST_BEFORE = 3.0
 READ_ANSWER_WAIT = 6.0
@@ -785,12 +785,16 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     if mode == "tutor" and PAPER_READ_ENABLED and gemini_client is not None:
         reader = PageReader(gemini_reader(gemini_client, DEFAULT_PAPER_MODEL))
     paper_tasks: set[asyncio.Task] = set()
-    nudge_waiting = False  # pen-stop nudge held until the page is read
+    nudge_waiting = False  # paper_update nudge held until the page is read
     look_seq: int | None = None  # reading for the pending lookAtPaper call
     # The student spoke while a page was being read: the tutor was told
     # to only say "let me look", so the reading must ask for the answer.
     asked_during_read = False
     last_heard_at = -1e9  # loop time of the student's latest words
+    # Browser mic gate is open (audio_chunk .. audio_stream_end). The page
+    # is now sent as the student starts talking, so its reading often
+    # lands before they have finished.
+    student_talking = False
     model_idle = asyncio.Event()  # no tutor turn in progress
     model_idle.set()
     anim_drawing = False  # one animation in flight per session
@@ -846,6 +850,12 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     note = reading_note(text) if text else None
                     if text:
                         await safe_send({"type": "paper_read", "text": text})
+                    if asked and student_talking and model_idle.is_set():
+                        # Still mid-sentence and not answered yet: the
+                        # reading is in before their turn ends, so a quiet
+                        # note is enough; asking for an answer now would
+                        # talk over them.
+                        asked = False
                     if asked:
                         # Let "let me take a look" finish before the answer.
                         try:
@@ -1072,12 +1082,14 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                         elif msg_type == "activity_end":
                             await session.send_realtime_input(activity_end={})
                         elif msg_type == "audio_chunk":
+                            student_talking = True
                             data_b64 = parsed.get("data", "")
                             audio_bytes = base64.b64decode(data_b64) if data_b64 else b""
                             await session.send_realtime_input(
                                 audio={"data": audio_bytes, "mime_type": "audio/pcm;rate=16000"}
                             )
                         elif msg_type == "audio_stream_end":
+                            student_talking = False
                             # Browser silence gate closed (Go live / Debate):
                             # flush Gemini's buffered audio so the turn ends
                             # without streaming more silence.
@@ -1097,9 +1109,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                         base64.b64decode(parsed.get("hires") or data_b64), mime
                                     )
                         elif msg_type == "paper_update":
-                            # Tutor mode: the pen stopped (frontend/paper-watch.js),
-                            # so the browser pushed the page before anyone asked.
-                            # With nudge, also ask the tutor to glance at it.
+                            # Tutor mode: the student started a response
+                            # (frontend/paper-watch.js), so the browser pushed
+                            # the page while they talk. With nudge (no longer
+                            # sent by the board), also ask the tutor to glance at it.
                             data_b64 = parsed.get("data", "")
                             nudge = bool(parsed.get("nudge")) and mode == "tutor"
                             if data_b64:
@@ -1116,8 +1129,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                     seq = reader.start(base64.b64decode(parsed.get("hires") or data_b64), mime)
                                     nudge_waiting = nudge_waiting or nudge
                                     nudge = False
-                                    # Words just before the pen stopped ("is
-                                    # this right?") count as asking about it.
+                                    # Words just before the photo ("is this
+                                    # right?") count as asking about it.
                                     if asyncio.get_running_loop().time() - last_heard_at < ASKED_JUST_BEFORE:
                                         asked_during_read = True
                                     # Hold judging until the reading lands.

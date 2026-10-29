@@ -53,10 +53,10 @@ class TutorModeTest(unittest.TestCase):
         self.assertIn("no longer sure which problem", build_tutor_system_instruction())
 
     def test_answers_from_pushed_photo(self):
-        # frontend/paper-watch.js pushes the page when the pen stops, so the
-        # tutor should not spend a turn on lookAtPaper first.
+        # frontend/paper-watch.js pushes the page once per student response,
+        # so the tutor should not spend a turn on lookAtPaper first.
         text = build_tutor_system_instruction()
-        self.assertIn("arrives on its own each time they stop writing", text)
+        self.assertIn("arrives on its own each time they start talking", text)
         self.assertIn("answer from the newest photo", text)
 
     def test_paper_nudge_is_short_and_skips_tool(self):

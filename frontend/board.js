@@ -23,7 +23,7 @@ import {
 import { extractToolCalls } from "/live-mode.js";
 import { animationBoard, normalizeBoardArgs, renderBoard } from "/board-render.js";
 import { buildManipulative } from "/manipulatives.js";
-import { WATCH_DEFAULTS, createPaperWatcher, shouldNudge } from "/paper-watch.js";
+import { WATCH_DEFAULTS, createResponseWatcher } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
 
 const $ = (id) => document.getElementById(id);
@@ -390,16 +390,13 @@ function dispatchTool(call) {
 
 // ---------- Paper watch ----------
 //
-// Sends the page to the model as soon as the pen stops (paper-watch.js),
-// so by the time the student asks "is this right?" the tutor has already
-// seen it and can answer in one turn instead of calling lookAtPaper and
-// waiting for a second turn. With "comment when writing stops" on, it
-// also asks the tutor to glance at the new work without being asked.
+// Sends the page to the model once per student response, the moment they
+// start talking (paper-watch.js), so the page is being read while they
+// speak and the tutor can answer "is this right?" in one turn instead of
+// calling lookAtPaper and waiting for a second turn.
 
 const watchToggle = $("watch-toggle");
-const nudgeToggle = $("nudge-toggle");
 const watchStatus = $("watch-status");
-const PENDING_NUDGE_MS = 6000;
 
 function storedToggle(el, key) {
   try {
@@ -412,67 +409,37 @@ function storedToggle(el, key) {
   });
 }
 storedToggle(watchToggle, "mytutor.paperWatch");
-storedToggle(nudgeToggle, "mytutor.paperNudge");
 
 const paperWatch = (() => {
-  const watcher = createPaperWatcher();
+  const watcher = createResponseWatcher();
   let timer = null;
-  let lastNudgeAt = -Infinity;
-  let pending = null; // { stoppedAt, at }: nudge held while someone talks
   let sends = 0;
 
-  const tutorBusy = () => activeSources.length > 0 || thinking.thinking;
-
-  function nudge(stoppedAt, now, data) {
-    lastNudgeAt = now;
-    pending = null;
-    latency.writing(stoppedAt);
-    thinking.expectReply();
-    wsSend({ type: "paper_update", ...data, nudge: true });
-  }
-
   function tick() {
-    const now = performance.now();
-    if (gate.isOpen) pending = null; // the student is talking; they lead
     if (!watchToggle.checked || !paperCamera.isOpen) return;
-    const sig = paperCamera.signature();
-    if (!sig) return;
-    const r = watcher.push(sig, now);
-    watchStatus.textContent = r.moving ? "pen moving" : `still · ${sends} sent`;
-    const ready = (at) =>
-      shouldNudge({
-        enabled: nudgeToggle.checked,
-        now: at,
-        lastNudgeAt,
-        tutorBusy: tutorBusy(),
-        studentTalking: gate.isOpen,
-      });
-    if (r.send) {
-      const snap = paperCamera.snap();
-      if (!snap) return;
-      sends += 1;
-      const data = { data: snap.base64, hires: snap.hires, mimeType: "image/jpeg" };
-      // The first page is just the starting point, not a finished step.
-      if (sends > 1 && ready(now)) {
-        nudge(r.stoppedAt, now, data);
-        pushTranscript("tool", `page sent ${snap.width}×${snap.height} + comment`);
-      } else {
-        wsSend({ type: "paper_update", ...data, nudge: false });
-        if (sends > 1 && nudgeToggle.checked) pending = { stoppedAt: r.stoppedAt, at: now };
-        pushTranscript("tool", `page sent ${snap.width}×${snap.height}`);
-      }
-    } else if (pending && !r.moving) {
-      if (now - pending.at > PENDING_NUDGE_MS) pending = null;
-      else if (ready(now)) nudge(pending.stoppedAt, now, {});
+    const r = watcher.update({
+      studentTalking: gate.isOpen,
+      tutorTalking: activeSources.length > 0,
+      signature: () => paperCamera.signature(),
+    });
+    if (r.unchanged) {
+      watchStatus.textContent = `page unchanged · ${sends} sent`;
+      return;
     }
+    if (!r.send) return;
+    const snap = paperCamera.snap();
+    if (!snap) return;
+    sends += 1;
+    wsSend({ type: "paper_update", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", nudge: false });
+    watchStatus.textContent = `${sends} sent`;
+    pushTranscript("tool", `page sent ${snap.width}×${snap.height}`);
   }
 
   return {
     start() {
       watcher.reset();
-      lastNudgeAt = -Infinity;
-      pending = null;
       sends = 0;
+      watchStatus.textContent = "waiting for the student to talk";
       clearInterval(timer);
       timer = setInterval(tick, WATCH_DEFAULTS.sampleMs);
     },
@@ -483,7 +450,7 @@ const paperWatch = (() => {
     },
     // lookAtPaper just sent a photo: don't send the same page again.
     sentElsewhere() {
-      watcher.markSent(paperCamera.signature(), performance.now());
+      watcher.markSent(paperCamera.signature());
     },
   };
 })();

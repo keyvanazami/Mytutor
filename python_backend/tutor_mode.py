@@ -251,8 +251,9 @@ SOCRATIC_RULES = (
 )
 
 
-# Sent as a user turn with a paper_update (frontend/paper-watch.js) when
-# the student stops writing and nobody is talking.
+# Sent as a user turn with a paper_update that asks for a nudge. The board
+# no longer asks (pages go out once per student response), but the server
+# still honours it.
 PAPER_NUDGE_TEXT = (
     "(The student just stopped writing. The newest photo of their page is the "
     "last image you received; if a <page> transcription came with it, go by "
@@ -335,8 +336,8 @@ def build_tutor_system_instruction(*, animations: bool = False) -> str:
     return (
         "You are a warm, patient homework tutor talking live with a student. "
         "The student works on paper under an overhead camera. A fresh photo of "
-        "the page arrives on its own each time they stop writing, so you usually "
-        "already see their latest work; you can also take one by calling "
+        "the page arrives on its own each time they start talking to you, so you "
+        "usually already see their latest work; you can also take one by calling "
         "lookAtPaper. In front of them is a blackboard you control with "
         "showOnBoard and clearBoard. Your job is to help them learn to solve "
         "the problem themselves, Socratic style.\n\n"

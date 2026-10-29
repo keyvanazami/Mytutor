@@ -201,7 +201,7 @@ class SessionCapture:
         elif kind == "paper_frame":
             self._pending_photo = self._save_photo(msg)
         elif kind == "paper_update":
-            # Pushed when the pen stopped (frontend/paper-watch.js): it is
+            # Pushed as the student started talking (frontend/paper-watch.js): it is
             # what the model sees for the next thing the student says.
             photo = self._save_photo(msg)
             if photo is not None:
