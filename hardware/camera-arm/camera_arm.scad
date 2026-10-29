@@ -30,6 +30,18 @@ cam_hfov = is_b0205 ? 100 : 105;  // horizontal field of view of the lens
 cam_aspect = 16 / 9;   // sensor aspect (1080p modules are 16:9)
 lens_drop = 8;         // how far the lens front sits below the head
 lid_t = 1.6;
+// The lid snaps in: four short tabs hang from its underside along the
+// pod's left and right walls, each with a small bump that clicks into a
+// groove in the wall. The tabs are thick and the bump small, so they bend
+// well inside what PLA takes; the gap between each side's pair leaves room
+// for the LED wires. Raise lid_snap for a firmer click, lower it if the
+// lid is hard to press in.
+lid_snap = 0.35;       // how far each bump stands proud of its tab
+snap_t = 1.6;          // tab thickness (4 lines at 0.4 mm)
+snap_h = 10;           // tab length below the lid; stops beside the board
+snap_len = 12;         // tab length along the wall
+snap_y = 9;            // tab centres either side of the pod's middle
+snap_clr = 0.1;        // gap between a tab and the pod wall
 // pivot = true: the camera pod is a separate part that hangs off the end
 // of the arm on a hinge clamped by a printed thumb knob, so the student can
 // tilt it by hand; the clamp holds the angle. pivot = false: the older one-piece
@@ -428,6 +440,11 @@ module head_cuts() {
       }
     }
     translate([0, 0, pod_h - lid_t]) linear_extrude(lid_t + 1) rrect(pod - 5, pod - 5, pod_r - 2.5);
+    // Grooves for the lid's snap bumps, and a fingernail notch at the
+    // front to lift the lid back out.
+    for (s = [-1, 1]) mirror([s < 0 ? 1 : 0, 0, 0])
+      translate([(pod - 7) / 2, 0, pod_h - lid_t]) snap_groove();
+    translate([-5, (pod - 5) / 2 - eps, pod_h - lid_t]) cube([10, 1.2, lid_t + 1]);
     // Lens opening.
     translate([-lens_hole / 2, -lens_hole / 2, -eps])
       cube([lens_hole, lens_hole, head_t + 1]);
@@ -452,6 +469,41 @@ module head_cuts() {
 
 module lid() {
   soft_slab(pod - 5.4, pod - 5.4, lid_t, pod_r - 2.7, 0.6);
+  for (s = [-1, 1], y = [-snap_y, snap_y]) mirror([s < 0 ? 1 : 0, 0, 0])
+    translate([(pod - 7) / 2 - snap_clr, y, 0]) snap_tab();
+}
+
+// Bump on a snap tab: a gentle lead-in at the tip, a 45 degree catch above
+// it. Profile in (out from the tab face, height above the tab tip).
+snap_lead = 1.2;       // lead-in height
+snap_flat = 0.3;
+snap_tip = 0.6;        // straight run below the lead-in
+function snap_bump_top() = snap_tip + snap_lead + snap_flat + lid_snap;
+module snap_profile(b, grow = 0) {
+  polygon([[-1, snap_tip - grow], [0, snap_tip - grow], [b + grow, snap_tip + snap_lead],
+           [b + grow, snap_tip + snap_lead + snap_flat],
+           [0, snap_bump_top() + grow], [-1, snap_bump_top() + grow]]);
+}
+
+// One tab, outer face at x = 0, hanging down from z = 0. The lid prints
+// top face down, so the tabs point up and the 45 degree catch needs no
+// support; a small fillet at the root spreads the bending load.
+module snap_tab() {
+  translate([-snap_t, -snap_len / 2, -snap_h]) cube([snap_t, snap_len, snap_h + eps]);
+  translate([0, 0, -snap_h]) rotate([90, 0, 0])
+    linear_extrude(snap_len, center = true) snap_profile(lid_snap);
+  translate([-snap_t, 0, 0]) rotate([90, 0, 0]) linear_extrude(snap_len, center = true)
+    polygon([[0, eps], [-1, eps], [0, -1]]);
+}
+
+// Groove in the pod wall that the bump drops into, wall face at x = 0,
+// lid underside at z = 0. 45 degree faces both sides so it prints upright.
+module snap_groove() {
+  d = lid_snap + 0.25;
+  z0 = -snap_h + snap_tip + snap_lead / 2;
+  z1 = -snap_h + snap_bump_top();   // catch edge
+  translate([0, 0, 0]) rotate([90, 0, 0]) linear_extrude(2 * snap_y + snap_len + 2, center = true)
+    polygon([[-eps, z0 - d], [d, z0], [d, z1 - d], [-eps, z1]]);
 }
 
 // Drops onto the pod floor of an arm printed without the IR LED slots,
@@ -583,7 +635,8 @@ else if (part == "arm") arm();
 else if (part == "pod") translate([0, -reach, 0]) pod_part();
 else if (part == "knob") knob();
 else if (part == "thread_test") thread_test();
-else if (part == "lid") lid();
+// The lid prints top face down, tabs pointing up.
+else if (part == "lid") translate([0, 0, lid_t]) rotate([180, 0, 0]) lid();
 else if (part == "diffuser") diffuser();
 // The guide prints upside down, key pointing up.
 else if (part == "cut_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) cut_guide();

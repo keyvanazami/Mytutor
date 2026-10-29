@@ -46,7 +46,7 @@ with the defaults: letter page and the Arducam B0205.
 | `pod.stl` | 1 | The camera pod with its LED wings and the two hinge cheeks on its back. Prints floor down, 170 × 74 mm |
 | `knob.stl` | 2 | Thumb knob with a 14 mm printed thread. Prints head down, shank up, with 100% infill (or at least 4 walls); a hollow shank can twist off. 0.12–0.16 mm layers give the smoothest thread |
 | `thread-test.stl` | 1 | Optional, about 10 minutes: a slice of the arm's threaded wall, printed the same way up. Check that a knob runs in by hand before you print the arm |
-| `lid.stl` | 1 | Pod cover. Print in a contrasting colour for the two-tone look |
+| `lid.stl` | 1 | Pod cover that snaps in. Prints top face down, its four tabs pointing up, no supports. Use 4 walls (or 100% infill) so the tabs are solid. Print in a contrasting colour for the two-tone look |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
 
@@ -63,7 +63,9 @@ camera fixed at 10° (`arm.stl`, `arm-ir-leds.stl`, `arm-32mm.stl` and the
 `camera_arm.scad` with `pivot = false`.
 
 **Upgrading a stand you already printed:** print the new arm, the pod and two knobs.
-The base, column, lid and diffusers don't change.
+The base, column and diffusers don't change. The snap-in lid needs
+the grooves in the current pod; on an older pod it is a tight push fit
+instead of a click.
 
 Matte white or light grey PLA looks best, 0.2 mm layers (0.12 mm for the
 column if you want the smoothest finish), 3 walls, 20 % infill. Nothing needs
@@ -116,7 +118,8 @@ put it together, so every part can be thick.
 7. Slide the pod's cheeks over the arm tip, line up the holes, and screw a
    knob in from each side until the pod holds its angle. If the cable is in
    the way of the holes, push it to the middle.
-8. Press the lid on.
+8. Press the lid on, tabs toward the LED wings, until both sides click.
+   To open it, put a fingernail in the notch in the front of the rim and lift.
 9. Put the page with its top edge against the front of the base, or a few
    centimetres in front of it. Go live, say "look at my paper", and aim the
    pod (below). If the image is upside down, turn the camera board 180°. If
@@ -262,6 +265,9 @@ the page fills the frame.
   `thread_clr` and `bolt_pitch` tune the hinge; `view_tilt` is only the
   angle drawn in the preview. With `pivot = false` you get the older
   one-piece arm instead, leaning `cam_tilt` degrees (10° by default).
+- **Lid snap:** `lid_snap` (default 0.35 mm) is how far each tab's bump
+  stands proud. If the lid is hard to press in, lower it to 0.25; if it
+  doesn't click, raise it to 0.45. Only the lid needs reprinting.
 - **No light switch:** `light_switch = false` leaves the arm top solid.
 - **A taller printer:** raise `max_seg` (default 200 mm) and the column prints
   in one piece once it fits.
@@ -272,6 +278,7 @@ Export a part with:
 openscad -D 'part="arm"' -o stl/arm.stl camera_arm.scad
 openscad -D 'part="pod"' -o stl/pod.stl camera_arm.scad
 openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
+openscad -D 'part="lid"' -o stl/lid.stl camera_arm.scad
 openscad -D 'part="thread_test"' -o stl/thread-test.stl camera_arm.scad
 openscad -D 'part="post"' -D seg=1 -o stl/post-2.stl camera_arm.scad
 openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_arm.scad
