@@ -8,9 +8,10 @@ student's work.
 ![Assembled stand over a letter page](preview.png)
 
 The camera pod is its own part and hangs off the end of the arm on a
-hinge clamped by a printed thumb knob; nothing to buy. Loosen the knob,
-tip the pod until the preview shows the whole page, and tighten it. Each
-5° moves the centre of the picture about 2 cm.
+hinge clamped by two printed thumb knobs, one each side; nothing to buy.
+The camera cable runs through the middle of the hinge, so none of it shows.
+Loosen a knob, tip the pod until the preview shows the whole page, and
+tighten it. Each 5° moves the centre of the picture about 2 cm.
 The two white LED strips under the wings are optional and have their
 own on/off rocker switch on top of the arm.
 
@@ -41,9 +42,10 @@ with the defaults: letter page and the Arducam B0205.
 | `base.stl` | 1 | 150 × 150 mm, prints top side up |
 | `post-1.stl` | 1 | Lower column piece, ~123 mm |
 | `post-2.stl` | 1 | Upper column piece, prints upside down so its spigot points up |
-| `arm.stl` | 1 | Prints flat on its underside, 30 × 145 mm. Ends in the two hinge prongs and has the switch cut-out |
-| `pod.stl` | 1 | The camera pod with its LED wings and hinge knuckle. Prints floor down, 170 × 70 mm |
-| `knob.stl` | 1 | Thumb knob with a printed thread. Prints head down, shank up. 0.12–0.16 mm layers give the smoothest thread |
+| `arm.stl` | 1 | Prints flat on its underside, 30 × 144 mm. Ends in a hollow, round-nosed tip with a printed thread in each side, and has the switch cut-out |
+| `pod.stl` | 1 | The camera pod with its LED wings and the two hinge cheeks on its back. Prints floor down, 170 × 74 mm |
+| `knob.stl` | 2 | Thumb knob with a 14 mm printed thread. Prints head down, shank up, with 100% infill (or at least 4 walls); a hollow shank can twist off. 0.12–0.16 mm layers give the smoothest thread |
+| `thread-test.stl` | 1 | Optional, about 10 minutes: a slice of the arm's threaded wall, printed the same way up. Check that a knob runs in by hand before you print the arm |
 | `lid.stl` | 1 | Pod cover. Print in a contrasting colour for the two-tone look |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
@@ -60,7 +62,7 @@ camera fixed at 10° (`arm.stl`, `arm-ir-leds.stl`, `arm-32mm.stl` and the
 `cut-guide.stl` for opening IR LED slots in it). They come from
 `camera_arm.scad` with `pivot = false`.
 
-**Upgrading a stand you already printed:** print the new arm, pod and knob.
+**Upgrading a stand you already printed:** print the new arm, the pod and two knobs.
 The base, column, lid and diffusers don't change.
 
 Matte white or light grey PLA looks best, 0.2 mm layers (0.12 mm for the
@@ -75,14 +77,18 @@ your printer runs. If a joint won't go in, lower `grip`; if it still rocks,
 raise it (0.4 is about the most that presses in by hand) and reprint the
 posts. `fit` is the clearance of the joint itself, default 0.2 mm per side.
 
-![The hinge parts, the clamp from above, and the pod tilted both ways](pivot.png)
+![The hinge, its parts, a section with the cable through it, the knobs from above, and the pod tilted both ways](pivot.png)
 
-The hinge works like a camera mount: a knuckle on the back of the pod sits
-between two thick prongs at the end of the arm, and the knob goes through
-the right-hand prong (the student's right) and the knuckle and screws into
-a thread printed in the left-hand prong. Tightening it squeezes the prongs
-onto the knuckle. Nothing bends to put it together, so the prongs can be
-thick, and the grip is whatever you set with the knob.
+The arm ends in a hollow tip with a round nose. Two cheeks on the back of
+the pod wrap round it, and a thumb knob goes through each cheek and screws
+into a thread printed in the tip's side wall. Tightening a knob squeezes its
+cheek onto the tip. The knobs stop short of the hollow middle, so the
+camera cable and the LED lead pass straight through the hinge, between the
+knobs, and into the pod through a window in its back wall. They cross right
+on the pivot axis, so tilting the pod barely moves them. Nothing bends to
+put it together, so every part can be thick.
+
+![Camera cable route through the stand](cable-route.png)
 
 ## Assembly
 
@@ -96,20 +102,20 @@ thick, and the grip is whatever you set with the knob.
    the LED strip strip-end first. The USB plugs stay at the base end. If you
    are fitting the light, wire the switch now (see "The light and its
    switch" below).
-4. Stick each LED piece into its pocket under a wing, tuck the wires into
-   the channel under the pod, and press a diffuser into the step over each
-   pocket.
+4. Push each LED piece's wires up the little tunnel at the inner end of its
+   pocket, so they come out inside the pod beside the board. Stick the
+   piece into its pocket and press a diffuser into the step over it. No
+   wire shows under the pod.
 5. Screw the camera board onto the four slotted bosses in the pod, lens
    down through the floor opening, with M2 screws and nuts under the floor.
    Tall IR LEDs and the light sensor go through the slots and notches beside
    the lens.
-6. Bring the camera cable and the LED leads out of the slot in the arm's
-   underside just before the prongs, under the prongs, and up through the
-   notch at the bottom of the pod's back wall, with a loop of slack so the
-   pod can tilt. Plug the cable into the board.
-7. Set the pod's knuckle between the prongs, line up the holes, push the
-   knob in from the student's right and screw it into the far prong until
-   the pod holds its angle.
+6. Pull the camera cable and the LED lead out of the open end of the arm
+   tip, thread them through the window in the pod's back wall, and plug the
+   cable into the board, leaving 1-2 cm of slack inside the pod.
+7. Slide the pod's cheeks over the arm tip, line up the holes, and screw a
+   knob in from each side until the pod holds its angle. If the cable is in
+   the way of the holes, push it to the middle.
 8. Press the lid on.
 9. Put the page with its top edge against the front of the base, or a few
    centimetres in front of it. Go live, say "look at my paper", and aim the
@@ -118,15 +124,24 @@ thick, and the grip is whatever you set with the knob.
 
 ## Aiming the camera
 
-Loosen the knob a quarter turn, tip the pod while watching the preview, and
-tighten the knob finger-tight. Tilting the lens toward the student moves the
+Loosen one knob a quarter turn, tip the pod while watching the preview, and
+tighten it finger-tight. One knob is enough to hold the pod; the second
+makes it stiffer. Tilting the lens toward the student moves the
 picture away from the base; each 5° is about 2 cm. The hinge clears the arm
 45° either way, but past about 25° toward the student the far side of the
 picture is mostly the room rather than the desk.
 
-If the knob is hard to start, run it in and out a few times to clear the
-printed thread, or raise `thread_clr` and reprint the arm. If it bottoms out
-before the pod is held, the knuckle is printing thin: lower `hinge_gap`.
+A knob should turn in by hand with almost no effort until its head meets
+the cheek; only the last quarter turn tightens. If it gets stiff before
+that, stop: back it out, clean any strings or blobs out of the hole, and run
+it in and out a few times. Never force it, and don't use pliers; a printed
+shank twists off. If it is still stiff, raise `thread_clr` (0.1 at a time)
+and reprint the arm, or try it on `thread-test.stl` first. If it bottoms out
+before the pod is held, the tip is printing thin: lower `hinge_gap`.
+
+If a knob has snapped off in its hole, the broken end can be unscrewed from
+inside the hollow tip: push a small flat screwdriver into the broken face,
+or melt a hot screwdriver tip into it, and turn it out. Use a fresh knob.
 
 Focus the M12 lens once by twisting it in the holder while watching the
 preview, then lock it with the holder's set screw.
@@ -161,8 +176,8 @@ The same as text ([`wiring.svg`](wiring.svg) is the editable source):
                                      switch tab 2 ── red ──┐
             black (GND) ── tapped ──────────── black ──────┤
                                                            │
-  pod: 2-core lead down the back-wall slot, along the groove ──► strip A + / − pads
-       strip A pads ── 2-core jumper along the other groove ──► strip B + / − pads
+  pod: 2-core lead through the hinge ──► strip A wires (up its tunnel into the pod)
+       strip A wires ── 2-core jumper inside the pod ──► strip B wires (up its tunnel)
 ```
 
 1. Cut the USB plug off the LED strip and keep its two-core lead; it
@@ -178,10 +193,12 @@ The same as text ([`wiring.svg`](wiring.svg) is the editable source):
 4. Push the switch up through the pocket from below and snap it into the
    cut-out in the arm top, with the ON side toward the pod if you want "push
    toward the light" to switch it on. Tuck the cable alongside it.
-5. Run the strip lead along the tunnel, out of the arm's underside slot and
-   in through the pod's back-wall notch with the camera cable, to strip A. Solder a 2-core jumper from strip A's pads to
-   strip B through the grooves under the walls. Mind the + and − marks on
-   the strip.
+5. Run the strip lead along the tunnel and through the hinge with the camera
+   cable, into the pod. Solder it to strip A's wires, and run a 2-core
+   jumper (about 10 cm) from there across the inside of the pod, behind the
+   board, to strip B's wires. Mind the + and − marks on the strip. Each
+   strip's wires reach the inside of the pod through the tunnel at the end
+   of its pocket, so the joints and the jumper all sit under the lid.
 
 No soldering: a USB "Y" splitter cable (one plug to the computer, two
 sockets) at the base also works, with the camera and an LED strip that has
@@ -255,12 +272,13 @@ Export a part with:
 openscad -D 'part="arm"' -o stl/arm.stl camera_arm.scad
 openscad -D 'part="pod"' -o stl/pod.stl camera_arm.scad
 openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
+openscad -D 'part="thread_test"' -o stl/thread-test.stl camera_arm.scad
 openscad -D 'part="post"' -D seg=1 -o stl/post-2.stl camera_arm.scad
 openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_arm.scad
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `pod`, `knob`, `lid`, `diffuser` and `cut_guide` (fixed-tilt arm
+`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser` and `cut_guide` (fixed-tilt arm
 only). OpenSCAD prints the lens height and
 column pieces when it renders.
 
