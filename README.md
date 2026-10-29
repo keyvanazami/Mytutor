@@ -193,6 +193,24 @@ refuses. Each reading shows in the Debug panel
 transcript as "page read:". This works with OpenAI Realtime too, as long as
 `GEMINI_API_KEY` is set.
 
+### Exact diagrams on the board
+
+Live voice models are bad at writing SVG coordinates by hand: triangles
+come out with the wrong proportions, upside down, or with a graph's y axis
+pointing down. So shapes and graphs go through the `drawDiagram` tool: the
+model describes the figure in short lines (`triangle ABC AB=5 BC=12 angle
+B=90`, `label CA x`, `axes grid`, `curve y = x^2 - 3`, `angle ABC 40`,
+`segment BD highlight`) and `frontend/diagram.js` solves the geometry (law
+of cosines/sines), keeps x and y on one scale, puts y up and places the
+labels. A triangle that can't exist, or measures that contradict each other
+("right triangle 3, 4, 6"), come back to the model as an error to fix. The
+tool reply tells the model exactly what was drawn (every side and angle,
+which side is at the bottom) so it knows what the student sees without a
+slow image check. To redraw the student's own diagram it copies the labels
+and orientation from the page reading, which now describes which side is at
+the bottom and the rough proportions. `showOnBoard` svg stays for free
+sketches.
+
 ### Manipulatives on the board
 
 The tutor's `showManipulative` tool puts virtual manipulatives on the
@@ -403,6 +421,7 @@ live-test/
     index.html             Blackboard tutor: Start button, board, debug side panel
     board.js               Tutor session: audio, mic, paper camera, board tools
     board-render.js        showOnBoard rendering (text / KaTeX / sandboxed SVG)
+    diagram.js             drawDiagram: shapes and graphs from measurements, exact SVG
     thinking.js            When the buzzing brain shows (tutor:thinking event)
     classic.html           Old lesson UI: topic + level + sources; chalkboard card; quiz
     app.js                 SM wiring + Web Audio + mic + WS + live mode + quiz

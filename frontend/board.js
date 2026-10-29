@@ -3,8 +3,8 @@
 // Blackboard homework tutor (index.html). One button starts a live voice
 // session (/ws?mode=tutor on Gemini Live or OpenAI Realtime); the tutor
 // talks, looks at the student's paper through the overhead camera
-// (lookAtPaper) and draws on the blackboard (showOnBoard / showManipulative
-// / clearBoard).
+// (lookAtPaper) and draws on the blackboard (showOnBoard / drawDiagram /
+// showManipulative / clearBoard).
 // When the student is really stuck it can ask for a Manim animation
 // (explainWithAnimation): the server draws it in the background and the
 // board plays it when it is ready.
@@ -23,6 +23,7 @@ import {
 import { extractToolCalls } from "/live-mode.js";
 import { animationBoard, normalizeBoardArgs, renderBoard } from "/board-render.js";
 import { buildManipulative } from "/manipulatives.js";
+import { buildDiagram } from "/diagram.js";
 import { WATCH_DEFAULTS, createResponseWatcher } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
 
@@ -361,6 +362,17 @@ function dispatchTool(call) {
     showBoard(board);
     pushTranscript("tool", `showOnBoard(${board.kind})`);
     return { id: call.id, name: call.name, response: { ok: true } };
+  }
+  if (call.name === "drawDiagram") {
+    const dg = buildDiagram(call.args);
+    if (!dg.ok) {
+      pushTranscript("tool", `drawDiagram → ${dg.error}`);
+      return { id: call.id, name: call.name, response: { ok: false, error: dg.error } };
+    }
+    showBoard({ kind: "svg", content: dg.svg, caption: dg.caption });
+    pushTranscript("tool", `drawDiagram → ${dg.summary}`);
+    // The summary tells the model exactly what the student now sees.
+    return { id: call.id, name: call.name, response: { ok: true, drawn: dg.summary } };
   }
   if (call.name === "showManipulative") {
     const m = buildManipulative(call.args);
