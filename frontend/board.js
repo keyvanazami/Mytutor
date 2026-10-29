@@ -112,10 +112,28 @@ providerSelect.addEventListener("change", () => {
     localStorage.setItem("mytutor.provider", provider);
   } catch {}
 });
+// Debug panel: which tutor tools this server can offer, and why any are off.
+const toolsStatus = $("tools-status");
+function showTools(tools) {
+  toolsStatus.replaceChildren(
+    ...tools.map((t) => {
+      const li = document.createElement("li");
+      li.className = t.ready ? "is-ready" : "is-off";
+      li.textContent = `${t.ready ? "✓" : "✗"} ${t.name}${t.note ? ` (${t.note})` : ""}`;
+      return li;
+    }),
+  );
+}
+
 fetch("/healthz")
   .then((r) => (r.ok ? r.json() : null))
   .then((h) => {
     if (!h) return;
+    if (Array.isArray(h.tools)) {
+      showTools(h.tools);
+      const off = h.tools.filter((t) => !t.ready).map((t) => `${t.name} (${t.note})`);
+      logEvent(`tools: ${h.tools.filter((t) => t.ready).length} ready${off.length ? `; off: ${off.join(", ")}` : ""}`);
+    }
     const missing = { gemini: !h.hasKey, openai: !h.hasOpenAIKey };
     for (const opt of providerSelect.options) {
       if (missing[opt.value]) opt.textContent = `${PROVIDER_LABELS[opt.value]} (no API key)`;
@@ -519,6 +537,7 @@ function handleServerMessage(msg) {
     case "live_open":
       setStatus(`Live on ${PROVIDER_LABELS[msg.provider] ?? msg.provider}`, "live");
       logEvent(`session open (${msg.provider})`);
+      if (Array.isArray(msg.tools)) logEvent(`tutor given: ${msg.tools.join(", ")}`);
       latency.reset();
       paperWatch.start();
       focusWatch.start();

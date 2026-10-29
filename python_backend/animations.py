@@ -433,6 +433,17 @@ class AnimationStudio:
             pass
 
 
+def animations_off_reason(client: Any) -> str | None:
+    """Why explainWithAnimation is off here, or None when it can run."""
+    if not ANIMATIONS_ENABLED:
+        return "turned off (ANIMATIONS=0)"
+    if client is None:
+        return "no GEMINI_API_KEY"
+    if manim_command() is None:
+        return "manim not installed; see README"
+    return None
+
+
 def build_studio(client: Any) -> AnimationStudio | None:
     """The server's studio, or None when animations can't run here."""
     if not ANIMATIONS_ENABLED or client is None:
