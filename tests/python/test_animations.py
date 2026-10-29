@@ -313,3 +313,47 @@ class AnimationSocketTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ToolStatusTest(unittest.TestCase):
+    """Debug panel 'Tools ready' list (/healthz tools)."""
+
+    def setUp(self):
+        from python_backend import server
+        self.server = server
+        self._orig = (server.agent, server.studio)
+
+    def tearDown(self):
+        self.server.agent, self.server.studio = self._orig
+
+    def names(self, tools, ready):
+        return [t["name"] for t in tools if t["ready"] is ready]
+
+    def test_off_tools_say_why(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        self.server.agent = SimpleNamespace(client=object())
+        self.server.studio = None
+        with mock.patch("python_backend.animations.manim_command", return_value=None):
+            tools = self.server.tutor_tool_status()
+        self.assertIn("showManipulative", self.names(tools, True))
+        self.assertIn("page reader", self.names(tools, True))
+        anim = next(t for t in tools if t["name"] == ANIMATION_TOOL_NAME)
+        self.assertFalse(anim["ready"])
+        self.assertIn("manim not installed", anim["note"])
+        self.assertIn("explainWithAnimation OFF (manim not installed", self.server.tools_summary(tools))
+
+    def test_ready_when_studio_runs(self):
+        from types import SimpleNamespace
+        self.server.agent = SimpleNamespace(client=object())
+        self.server.studio = SimpleNamespace(allow_latex=False)
+        tools = self.server.tutor_tool_status()
+        self.assertIn(ANIMATION_TOOL_NAME, self.names(tools, True))
+        self.assertEqual(self.names(tools, False), [])
+
+    def test_no_key(self):
+        self.server.agent = None
+        self.server.studio = None
+        tools = self.server.tutor_tool_status()
+        off = {t["name"]: t["note"] for t in tools if not t["ready"]}
+        self.assertEqual(off, {ANIMATION_TOOL_NAME: "no GEMINI_API_KEY", "page reader": "no GEMINI_API_KEY"})

@@ -217,6 +217,24 @@ button {
 
 /* ---------- Debug panel ---------- */
 
+.debug-row.tools-row {
+  display: block;
+}
+
+.tools-status {
+  margin: 4px 0 0;
+  padding-left: 4px;
+  list-style: none;
+}
+
+.tools-status .is-ready {
+  color: var(--live);
+}
+
+.tools-status .is-off {
+  color: var(--muted);
+}
+
 .debug-panel {
   width: min(360px, 40vw);
   display: flex;

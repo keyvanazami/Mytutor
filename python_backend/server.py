@@ -44,6 +44,7 @@ from .agent import DEFAULT_LIVE_MODEL, LessonAgent
 from .animations import (
     ANIMATIONS_PER_SESSION,
     AnimationStudio,
+    animations_off_reason,
     build_studio,
     failed_note,
     is_valid_key,
@@ -190,6 +191,7 @@ async def _lifespan(_app: FastAPI):
         agent = LessonAgent(API_KEY)
     studio = build_studio(getattr(agent, "client", None))
     log.info("[server] http://localhost:%s", os.environ.get("PORT", "3000"))
+    log.info("[server] tutor tools: %s", tools_summary(tutor_tool_status()))
     log.info("[server] live model: %s", DEFAULT_LIVE_MODEL)
     log.info(
         "[server] openai realtime model: %s%s",
@@ -208,6 +210,35 @@ async def _lifespan(_app: FastAPI):
 app = FastAPI(lifespan=_lifespan)
 
 
+def tutor_tool_status() -> list[dict[str, Any]]:
+    """Which tutor tools this server offers, for the log and the Debug
+    panel: every tool the live model gets, then the ones it doesn't get
+    here (with why), then the server-side page reader."""
+    animations = studio is not None
+    out: list[dict[str, Any]] = []
+    for tool in build_tutor_tool_declarations(animations=animations):
+        for fd in tool.function_declarations or []:
+            note = "LaTeX" if fd.name == ANIMATION_TOOL_NAME and studio.allow_latex else ""
+            out.append({"name": fd.name, "ready": True, "note": note})
+    if not animations:
+        reason = animations_off_reason(getattr(agent, "client", None)) or "off"
+        out.append({"name": ANIMATION_TOOL_NAME, "ready": False, "note": reason})
+    if not PAPER_READ_ENABLED:
+        reader_note = "turned off (PAPER_READ=0)"
+    elif agent is None:
+        reader_note = "no GEMINI_API_KEY"
+    else:
+        reader_note = ""
+    out.append({"name": "page reader", "ready": not reader_note, "note": reader_note})
+    return out
+
+
+def tools_summary(tools: list[dict[str, Any]]) -> str:
+    return ", ".join(
+        t["name"] + ("" if t["ready"] else " OFF") + (f" ({t['note']})" if t["note"] else "") for t in tools
+    )
+
+
 # ---------- Health + static helpers ----------
 
 @app.get("/healthz")
@@ -219,6 +250,7 @@ async def healthz() -> dict:
         "openaiModel": DEFAULT_OPENAI_REALTIME_MODEL,
         "hasOpenAIKey": bool(OPENAI_API_KEY),
         "animations": studio is not None,
+        "tools": tutor_tool_status(),
         "backend": "python",
     }
 
@@ -807,7 +839,11 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
 
     try:
         async with open_session_ctx() as session:
-            await safe_send({"type": "live_open", "mode": mode, "provider": provider})
+            opened: dict[str, Any] = {"type": "live_open", "mode": mode, "provider": provider}
+            if mode == "tutor":
+                # What this session's model was actually given (Debug panel).
+                opened["tools"] = [fd.name for t in session_prompt()[1] for fd in t.function_declarations or []]
+            await safe_send(opened)
 
             async def send_nudge(note: str | None = None) -> None:
                 text = PAPER_NUDGE_TEXT if note is None else note + "\n\n" + PAPER_NUDGE_TEXT
