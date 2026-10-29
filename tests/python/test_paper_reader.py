@@ -265,6 +265,28 @@ class TutorSocketTest(unittest.TestCase):
         self.assertIn("<page>", answer)
         self.assertIn("answer them now", answer)
 
+    def test_reading_while_student_still_talking_is_a_quiet_note(self):
+        # The page goes out as the student starts talking, so the reading
+        # often lands mid-sentence. Asking for an answer then would talk
+        # over them; the tutor reads the note and answers when they finish.
+        img = base64.b64encode(b"page").decode()
+        audio = base64.b64encode(b"\0\0").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "audio_chunk", "data": audio}))
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 2)  # kickoff + pending
+            self.incoming.put({"serverContent": {"inputTranscription": {"text": "is this"}}})
+            self.next_of(ws, "gemini")
+            self.read_gate.set()
+            self.next_of(ws, "paper_read")
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+        note, complete = self.session.texts[2]
+        self.assertFalse(complete)
+        self.assertIn("<page>", note)
+        self.assertNotIn("answer them now", note)
+
     def test_quiet_reading_stays_a_note_when_nobody_asked(self):
         img = base64.b64encode(b"page").decode()
         with self.client.websocket_connect("/ws?mode=tutor") as ws:

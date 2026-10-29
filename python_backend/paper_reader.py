@@ -11,10 +11,10 @@ live model reads far more reliably than the frame itself.
 
 Used by the tutor WebSocket in server.py:
   * lookAtPaper: the transcription rides along in the tool response.
-  * paper_update (pen stopped): a "being read" note goes in at once,
-    then the reading as a no-reply note, and the "comment on it" nudge
-    waits for it. If the student spoke while the page was being read,
-    the reading goes in with a request to answer them now, so the tutor
+  * paper_update (the student started talking): a "being read" note
+    goes in at once, then the reading as a no-reply note. If the student
+    spoke while the page was being read and has already finished, the
+    reading goes in with a request to answer them now, so the tutor
     never judges new work from the blurry frame alone.
 
 Knobs (env): PAPER_READ=0 turns it off, GEMINI_PAPER_MODEL picks the

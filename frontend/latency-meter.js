@@ -3,8 +3,8 @@
 // Measures what the student feels, on the browser clock:
 //   speech: last voiced mic chunk -> first tutor audio of the reply turn
 //   photo:  lookAtPaper tool call  -> first tutor audio after it
-//   writing: pen stopped (paper-watch sent the page and nudged the
-//            tutor) -> first tutor audio after it
+//   writing: a nudge to comment on fresh writing -> first tutor audio
+//            after it (the board no longer sends these)
 // Samples are kept (capped) so a few sessions' worth can be summarised or
 // downloaded. Turned off from the debug panel; see app.js.
 //

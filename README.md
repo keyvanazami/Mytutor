@@ -13,11 +13,10 @@ live voice session (`/ws?mode=tutor`, Gemini Live or OpenAI Realtime).
 The student works on paper; the tutor talks, calls `lookAtPaper` to see
 the overhead camera, and puts text, LaTeX or (animated) SVG on a full-
 screen blackboard with `showOnBoard` / `clearBoard`. The page also
-watches the camera and pushes a photo as soon as the pen stops for about
-a second (`frontend/paper-watch.js`), so the tutor already has the
-latest work when asked and can glance at a finished step unprompted
-(both switchable in Debug; the latency stopwatch times pen stop to
-first word as `writing`). If the student switches to another window or
+pushes one photo of the page each time the student starts to answer
+(`frontend/paper-watch.js`; skipped if the page has not changed, and
+switchable in Debug), so the page is being read while they talk and the
+tutor already has the latest work when they finish. If the student switches to another window or
 tab for 20 s the tutor is told, and welcomes them back on return; time
 away shows in the parent report (`frontend/focus-watch.js`). A buzzing brain shows while it is thinking. **Debug** (or `?debug=1`) opens a side panel
 with the voice model picker, camera status and last photo, transcript
@@ -178,14 +177,14 @@ directly.
 
 Gemini Live looks at camera photos at low resolution, so pencil digits and
 signs on a whole page often blur together. In tutor mode every paper photo
-(lookAtPaper and the pen-stop push) is also read by a regular Gemini vision
+(lookAtPaper and the per-response push) is also read by a regular Gemini vision
 call: the browser sends a sharper copy (up to 2048 px, contrast stretched),
 the server asks `GEMINI_PAPER_MODEL` (default `gemini-flash-latest`, high
 media resolution) for a plain transcription, never a judgement, with
 diagrams, graphs, number lines and tables spelled out label by label, and hands it
 to the tutor as text. lookAtPaper waits for it and returns it as
-`page_text`; a pen-stop push adds it as a no-reply note and the "comment on
-it" nudge goes in with it. The tutor waits at most `PAPER_READ_TIMEOUT`
+`page_text`; a per-response push adds it as a no-reply note (or, if the
+student already finished asking, with a request to answer). The tutor waits at most `PAPER_READ_TIMEOUT`
 seconds (default 8) and carries on from the photo alone if the read fails.
 `PAPER_READ=0` turns it off. The tutor's live session also asks Gemini Live to look at
 photos at high media resolution (`GEMINI_LIVE_MEDIA_RESOLUTION`, default
