@@ -1254,4 +1254,16 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
 
 # StaticFiles with html=True serves index.html on `/`. Any path that doesn't
 # match a registered route will fall through to the static mount.
-app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+class RevalidatingStaticFiles(StaticFiles):
+    """Static files the browser must re-check on every load (a cheap 304
+    when unchanged). Without it Chrome guesses a cache lifetime from
+    Last-Modified, and after a pull it can mix an old board.js with a new
+    module it imports, which fails to load and leaves Start dead."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", RevalidatingStaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
