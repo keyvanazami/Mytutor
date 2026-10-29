@@ -11,24 +11,46 @@
 // `streamEnd`, which the Gemini path turns into audioStreamEnd so the
 // model flushes the buffered turn instead of waiting for more audio.
 //
+// Background noise: the bar to open rises with the room's steady noise
+// floor (fan, TV, siblings in the next room), up to a cap so a quiet
+// child is never shut out, and a lone loud chunk (a dropped pencil, a
+// door, a cough) doesn't open the gate: it takes voiced sound in
+// `minVoicedChunks` of the last `onsetWindow` chunks. Once open, any
+// voiced chunk keeps it open, so pauses mid-sentence aren't cut.
+//
 // Pure and DOM-free so it can be unit tested.
 
 export const GATE_DEFAULTS = {
-  threshold: 0.01, // RMS of a [-1, 1] float chunk; same bar openMic uses
-  preRollChunks: 2, // ~340 ms at 4096-sample chunks
+  threshold: 0.01, // minimum RMS of a [-1, 1] float chunk to count as voice
+  maxThreshold: 0.03, // the noise-raised bar never goes above this
+  noiseFactor: 2.5, // voice must be this many times the noise floor
+  noiseAlpha: 0.05, // how fast the floor follows quiet chunks
+  minVoicedChunks: 2, // ~340 ms of sound at 4096-sample 24 kHz chunks...
+  onsetWindow: 3, // ...within the last 3 chunks, to open the gate
+  preRollChunks: 3, // ~510 ms, covers the onset chunks plus one before
   hangoverMs: 1200, // > OpenAI server_vad's 500 ms silence + padding
 };
 
 export function createSilenceGate(opts = {}) {
-  const { threshold, preRollChunks, hangoverMs } = { ...GATE_DEFAULTS, ...opts };
+  const cfg = { ...GATE_DEFAULTS, ...opts };
   let open = false;
   let lastVoiceAt = -Infinity;
   let preRoll = [];
+  let recent = []; // voiced flags of the last onsetWindow chunks
+  let noiseFloor = 0;
+
+  const bar = () =>
+    Math.max(cfg.threshold, Math.min(cfg.maxThreshold, noiseFloor * cfg.noiseFactor));
 
   // Returns { send: chunks to forward now (oldest first), streamEnd }.
   function push(chunk, rms, now) {
-    if (rms > threshold) lastVoiceAt = now;
-    const voiced = now - lastVoiceAt <= hangoverMs;
+    const loud = rms > bar();
+    if (!loud) noiseFloor += (rms - noiseFloor) * cfg.noiseAlpha;
+    recent.push(loud);
+    if (recent.length > cfg.onsetWindow) recent.shift();
+    const onset = recent.filter(Boolean).length >= cfg.minVoicedChunks;
+    if (loud && (open || onset)) lastVoiceAt = now;
+    const voiced = now - lastVoiceAt <= cfg.hangoverMs;
     if (voiced) {
       const send = open ? [chunk] : [...preRoll, chunk];
       open = true;
@@ -38,7 +60,7 @@ export function createSilenceGate(opts = {}) {
     const streamEnd = open;
     open = false;
     preRoll.push(chunk);
-    if (preRoll.length > preRollChunks) preRoll.shift();
+    if (preRoll.length > cfg.preRollChunks) preRoll.shift();
     return { send: [], streamEnd };
   }
 
@@ -46,7 +68,17 @@ export function createSilenceGate(opts = {}) {
     open = false;
     lastVoiceAt = -Infinity;
     preRoll = [];
+    recent = [];
   }
 
-  return { push, reset, get isOpen() { return open; } };
+  return {
+    push,
+    reset,
+    get isOpen() {
+      return open;
+    },
+    get threshold() {
+      return bar();
+    },
+  };
 }

@@ -274,7 +274,7 @@ async function openMic() {
     if (pb > 0.005 && rms < pb * 1.5) return;
     const now = performance.now();
     const { send, streamEnd } = gate.push(new Uint8Array(i16.buffer), rms, now);
-    if (rms > 0.01 && send.length) latency.voice(now);
+    if (rms > gate.threshold && send.length) latency.voice(now);
     for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
     if (streamEnd) {
       wsSend({ type: "audio_stream_end" });
