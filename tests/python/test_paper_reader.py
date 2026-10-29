@@ -2,7 +2,9 @@
 import asyncio
 import base64
 import json
+import queue
 import tempfile
+import threading
 import time
 import unittest
 from contextlib import asynccontextmanager
@@ -11,7 +13,9 @@ from types import SimpleNamespace
 from python_backend.paper_reader import (
     READ_PROMPT,
     PageReader,
+    answer_after_read,
     gemini_reader,
+    pending_note,
     reading_note,
     tool_page_text,
 )
@@ -104,6 +108,23 @@ class PageReaderTest(unittest.TestCase):
         self.assertIn("transcription of the page", build_tutor_system_instruction())
         self.assertIn("<page> transcription", PAPER_NUDGE_TEXT)
 
+    def test_tutor_says_it_is_looking_and_waits_for_the_reading(self):
+        prompt = build_tutor_system_instruction()
+        self.assertIn("Let me take a close look", prompt)
+        self.assertIn("Never assume work is right", prompt)
+        note = pending_note()
+        self.assertIn("do not reply", note)
+        self.assertIn("do not say whether their newest work is right or wrong", note)
+        self.assertIn("Let me take a close look", note)
+
+    def test_answer_after_read_asks_for_a_reply(self):
+        text = answer_after_read("2x = 5")
+        self.assertIn("<page>\n2x = 5\n</page>", text)
+        self.assertNotIn("do not reply", text)
+        self.assertIn("answer them now", text)
+        self.assertIn("Actually, looking closer", text)
+        self.assertIn("did not come through", answer_after_read(None))
+
 
 class TutorSocketTest(unittest.TestCase):
     def setUp(self):
@@ -121,9 +142,14 @@ class TutorSocketTest(unittest.TestCase):
         self.session = session = SimpleNamespace(
             frames=[], images=[], texts=[], tool_responses=[]
         )
+        self.read_gate = gate = threading.Event()
+        gate.set()  # readings finish at once unless a test holds them
+        self.incoming = incoming = queue.Queue()  # live model -> server
 
         async def generate_content(*, model, contents, config):
             self.reads.append(contents[0].inline_data.data)
+            while not gate.is_set():
+                await asyncio.sleep(0.01)
             return SimpleNamespace(text="2x + 3 = 7\nLast line: 2x = 5")
 
         class FakeSession:
@@ -141,8 +167,11 @@ class TutorSocketTest(unittest.TestCase):
                 session.tool_responses.extend(function_responses)
 
             async def receive(self):
-                await asyncio.sleep(3600)
-                yield {}
+                while True:
+                    try:
+                        yield incoming.get_nowait()
+                    except queue.Empty:
+                        await asyncio.sleep(0.01)
 
         class FakeAgent:
             client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
@@ -193,13 +222,16 @@ class TutorSocketTest(unittest.TestCase):
         img = base64.b64encode(b"page").decode()
         with self.client.websocket_connect("/ws?mode=tutor") as ws:
             self.next_of(ws, "live_open")
-            # Quiet push: the reading goes in as a no-reply note.
+            # Quiet push: a "being read" note, then the reading as a
+            # no-reply note.
             ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
-            self.wait_for(lambda: len(self.session.texts) >= 2)
+            self.wait_for(lambda: len(self.session.texts) >= 3)
             # Push with a nudge: reading and nudge go in one turn.
             ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": True}))
-            self.wait_for(lambda: len(self.session.texts) >= 3)
-        kickoff, quiet, nudged = self.session.texts[:3]
+            self.wait_for(lambda: len(self.session.texts) >= 5)
+        kickoff, pending, quiet, pending2, nudged = self.session.texts[:5]
+        self.assertEqual(pending, (pending_note(), False))
+        self.assertEqual(pending2, (pending_note(), False))
         self.assertIn("<page>", quiet[0])
         self.assertFalse(quiet[1])
         self.assertIn("<page>", nudged[0])
@@ -207,6 +239,40 @@ class TutorSocketTest(unittest.TestCase):
         self.assertTrue(nudged[1])
         self.assertEqual(self.session.images, [b"page", b"page"])
         self.assertEqual(self.reads, [b"page", b"page"])  # no hires: reads the frame
+
+    def test_question_during_reading_gets_answered_after_it(self):
+        # The student asks "is this right?" while the page is being read.
+        # The tutor was told to only say "let me look"; once that turn
+        # ends, the reading goes in with a request to answer.
+        img = base64.b64encode(b"page").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 2)  # kickoff + pending
+            self.incoming.put({"serverContent": {"inputTranscription": {"text": "is this right?"}}})
+            self.incoming.put({"serverContent": {"outputTranscription": {"text": "Let me take a close look."}}})
+            self.next_of(ws, "gemini")
+            self.next_of(ws, "gemini")
+            self.read_gate.set()
+            self.next_of(ws, "paper_read")
+            time.sleep(0.1)
+            self.assertEqual(len(self.session.texts), 2)  # still talking
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+        answer, complete = self.session.texts[2]
+        self.assertTrue(complete)
+        self.assertIn("<page>", answer)
+        self.assertIn("answer them now", answer)
+
+    def test_quiet_reading_stays_a_note_when_nobody_asked(self):
+        img = base64.b64encode(b"page").decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+        self.assertFalse(self.session.texts[2][1])
+        self.assertNotIn("answer them now", self.session.texts[2][0])
 
 
 if __name__ == "__main__":

@@ -11,8 +11,11 @@ live model reads far more reliably than the frame itself.
 
 Used by the tutor WebSocket in server.py:
   * lookAtPaper: the transcription rides along in the tool response.
-  * paper_update (pen stopped): added as a no-reply note, and the
-    "comment on it" nudge waits for it.
+  * paper_update (pen stopped): a "being read" note goes in at once,
+    then the reading as a no-reply note, and the "comment on it" nudge
+    waits for it. If the student spoke while the page was being read,
+    the reading goes in with a request to answer them now, so the tutor
+    never judges new work from the blurry frame alone.
 
 Knobs (env): PAPER_READ=0 turns it off, GEMINI_PAPER_MODEL picks the
 model, PAPER_READ_TIMEOUT caps how long the tutor waits (seconds).
@@ -87,6 +90,44 @@ def reading_note(text: str) -> str:
         "to you. [unclear] marks spots that could not be read, so ask the "
         "student about those instead of guessing.\n"
         "<page>\n" + text.strip() + "\n</page>)"
+    )
+
+
+def pending_note() -> str:
+    """Sent as soon as a new photo arrives, before its reading lands.
+    Without it the live model happily judges the new work from the
+    low-res frame (usually "looks good!") and only catches the mistake
+    once the transcription shows up a few seconds later."""
+    return (
+        "(Note, do not reply to this note: a new photo of the student's page "
+        "just arrived and a careful transcription of it is on its way, "
+        "usually within a few seconds. Until that <page> note arrives, do not "
+        "say whether their newest work is right or wrong, even if the photo "
+        "looks clear. If they ask about it now, answer with only a few words so "
+        "they know you are checking, like 'Let me take a close look.', and "
+        "nothing about whether it is right; you will be asked to answer as "
+        "soon as the transcription is in.)"
+    )
+
+
+def answer_after_read(text: str | None) -> str:
+    """The student spoke while the page was being read: hand over the
+    reading (if any) and ask for the answer they are waiting for."""
+    if text:
+        return reading_note(text).replace(
+            "(Note, do not reply to this note: careful", "(Careful", 1
+        ) + (
+            "\n\n(The student spoke while this page was being read. Check their "
+            "newest work against the <page> transcription above and answer "
+            "them now, per the rules, in one or two short sentences. If you "
+            "already said something about it that the transcription "
+            "contradicts, say so plainly, like 'Actually, looking closer...'.)"
+        )
+    return (
+        "(The sharper reading of the newest photo did not come through. The "
+        "student spoke while it was being read; answer them now from the "
+        "photo, and if you cannot make out a number or sign, ask them to read "
+        "it out instead of guessing.)"
     )
 
 
