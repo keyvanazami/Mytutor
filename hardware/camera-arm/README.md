@@ -48,6 +48,7 @@ with the defaults: letter page and the Arducam B0205.
 | `thread-test.stl` | 1 | Optional, about 10 minutes: a slice of the arm's threaded wall, printed the same way up. Check that a knob runs in by hand before you print the arm |
 | `lid.stl` | 1 | Pod cover that snaps in. Prints top face down, its four tabs pointing up, no supports. Use 4 walls (or 100% infill) so the tabs are solid. Print in a contrasting colour for the two-tone look |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
+| `cable-clip-4mm.stl` | 3 | Holds the USB cable in the channel under the base. Measure your cable and pick the 3.5, 4, 4.5 or 5 mm version. Prints flat, about 5 minutes each |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
 
 The pod's floor already has the slots for boards with IR LEDs beside the
@@ -96,6 +97,11 @@ put it together, so every part can be thick.
 
 1. Fill the two pockets under the base with ballast and cover the whole
    underside with felt or cork. Leave the cable channel's exit at the back open.
+   Once the cable is in (step 3), snap it into the round seat of each cable
+   clip, open side up, and press the clips up into the channel until they are
+   flush with the underside: one near the back exit, one in the middle, one
+   near the column. The channel ceiling closes the seat, so the cable can't
+   pull out. A clip pries back out with a small screwdriver.
 2. Push the lower column piece into the base socket, then the upper piece onto
    it, and the arm onto the top. They are press fits; a drop of glue makes
    them permanent.
@@ -279,13 +285,14 @@ openscad -D 'part="arm"' -o stl/arm.stl camera_arm.scad
 openscad -D 'part="pod"' -o stl/pod.stl camera_arm.scad
 openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
 openscad -D 'part="lid"' -o stl/lid.stl camera_arm.scad
+openscad -D 'part="cable_clip"' -D cable_d=4 -o stl/cable-clip-4mm.stl camera_arm.scad
 openscad -D 'part="thread_test"' -o stl/thread-test.stl camera_arm.scad
 openscad -D 'part="post"' -D seg=1 -o stl/post-2.stl camera_arm.scad
 openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_arm.scad
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser` and `cut_guide` (fixed-tilt arm
+`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser`, `cable_clip` and `cut_guide` (fixed-tilt arm
 only). OpenSCAD prints the lens height and
 column pieces when it renders.
 

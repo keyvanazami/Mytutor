@@ -140,6 +140,14 @@ joint_len = 15;        // spigot length where column pieces meet
 max_seg = 200;         // tallest piece your printer can take
 riser_len = 40;        // optional extra piece if the page gets cut off
 
+/* [Cable clips] */
+// Small blocks that press into the cable channel under the base and hold
+// the USB cable in it. The cable snaps into a round seat whose open side
+// faces the channel ceiling, so once the clip is pressed in it can't
+// come out. Measure your cable and set cable_d.
+cable_d = 4;
+clip_len = 12;
+
 /* [Base] */
 base_w = 150;
 base_d = 150;
@@ -288,6 +296,36 @@ module base() {
     for (s = [-1, 1])
       translate([s * (8 + 10 + pocket / 2), y0 + 12 + (base_d - 50) / 2, -eps])
         linear_extrude(base_t - 3) rrect(pocket, base_d - 50, 6);
+  }
+}
+
+// Press-in cable clip for the base channel, built lying in its print
+// orientation: the channel section on the bed (x across the channel, y up
+// into the base), clip_len tall. The jaws flex in the layer plane, which
+// is the strong way for a print. Crush ribs on both sides hold it in the
+// channel like the column joints.
+chan_w = 16;
+chan_h = base_t - sock_depth + 6;
+module cable_clip() {
+  w = chan_w - 2 * fit;
+  h = chan_h - 0.3;            // sits flush with the underside, just short of the ceiling
+  r = cable_d / 2 + 0.15;
+  cy = h - r - 1.2;            // seat centre, height above the underside
+  difference() {
+    union() {
+      translate([-w / 2, 0, 0]) cube([w, h, clip_len]);
+      for (sx = [-1, 1], z = [2, clip_len - 3])
+        translate([sx * w / 2 - (sx < 0 ? fit + grip : 0), 0.8, z]) cube([fit + grip, h - 2.4, 1]);
+    }
+    translate([0, cy, -1]) cylinder(r = r, h = clip_len + 2, $fn = 40);
+    // Mouth of the seat: narrower than the cable so it snaps in,
+    // flared at the top so it starts easily.
+    translate([0, 0, -1]) linear_extrude(clip_len + 2)
+      polygon([[-0.43 * cable_d, cy], [0.43 * cable_d, cy], [0.43 * cable_d, h - 0.8],
+               [0.43 * cable_d + 0.8, h + eps], [-0.43 * cable_d - 0.8, h + eps], [-0.43 * cable_d, h - 0.8]]);
+    // Lead-in chamfer on the edges that go into the channel first.
+    for (sx = [-1, 1]) translate([sx * w / 2, h, -1]) rotate([0, 0, 45])
+      cube([1.4, 1.4, clip_len + 2], center = false);
   }
 }
 
@@ -638,5 +676,6 @@ else if (part == "thread_test") thread_test();
 // The lid prints top face down, tabs pointing up.
 else if (part == "lid") translate([0, 0, lid_t]) rotate([180, 0, 0]) lid();
 else if (part == "diffuser") diffuser();
+else if (part == "cable_clip") cable_clip();
 // The guide prints upside down, key pointing up.
 else if (part == "cut_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) cut_guide();
