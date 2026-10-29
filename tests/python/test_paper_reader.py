@@ -297,6 +297,40 @@ class TutorSocketTest(unittest.TestCase):
         self.assertFalse(self.session.texts[2][1])
         self.assertNotIn("answer them now", self.session.texts[2][0])
 
+    def test_board_reminder_rides_on_the_page_note(self):
+        # After a couple of tutor turns without a board tool, the next
+        # page note reminds the tutor to use the board; a board call resets it.
+        from python_backend.tutor_mode import BOARD_REMINDER
+        img = base64.b64encode(b"page").decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            for _ in range(2):
+                self.incoming.put({"serverContent": {"turnComplete": True}})
+                self.next_of(ws, "gemini")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+            self.incoming.put({"toolCall": {"functionCalls": [{"id": "b1", "name": "showOnBoard", "args": {}}]}})
+            self.next_of(ws, "gemini")
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            self.next_of(ws, "gemini")
+            self.next_of(ws, "gemini")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 5)
+            # Board used last turn: no reminder.
+            self.incoming.put({"toolCall": {"functionCalls": [{"id": "b2", "name": "drawDiagram", "args": {}}]}})
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            self.next_of(ws, "gemini")
+            self.next_of(ws, "gemini")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 7)
+        first, second, third = self.session.texts[2][0], self.session.texts[4][0], self.session.texts[6][0]
+        self.assertTrue(first.endswith(BOARD_REMINDER))
+        # showOnBoard reset the count, then two plain turns: reminded again.
+        self.assertTrue(second.endswith(BOARD_REMINDER))
+        self.assertNotIn(BOARD_REMINDER, third)
+        self.assertIn("<page>", third)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -76,6 +76,9 @@ from .tutor_transcript import TutorTranscript
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
 from .tutor_mode import (
     ANIMATION_TOOL_NAME,
+    BOARD_REMINDER,
+    BOARD_REMINDER_TURNS,
+    BOARD_TOOL_NAMES,
     PAPER_NUDGE_TEXT,
     focus_away_text,
     focus_back_text,
@@ -829,6 +832,9 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     student_talking = False
     model_idle = asyncio.Event()  # no tutor turn in progress
     model_idle.set()
+    # Tutor turns since the board last changed; the next page note
+    # carries BOARD_REMINDER once it reaches BOARD_REMINDER_TURNS.
+    turns_since_board = 0
     anim_drawing = False  # one animation in flight per session
     anim_count = 0
 
@@ -857,7 +863,13 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 # Who is talking, from the live model's messages: the
                 # student's words (input transcription) and the tutor's
                 # turn starting and ending.
-                nonlocal asked_during_read, last_heard_at
+                nonlocal asked_during_read, last_heard_at, turns_since_board
+                tc = payload.get("toolCall") if isinstance(payload, dict) else None
+                if isinstance(tc, dict) and any(
+                    isinstance(fc, dict) and fc.get("name") in BOARD_TOOL_NAMES
+                    for fc in tc.get("functionCalls") or []
+                ):
+                    turns_since_board = 0
                 sc = payload.get("serverContent") if isinstance(payload, dict) else None
                 if not isinstance(sc, dict):
                     return
@@ -868,8 +880,19 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                         asked_during_read = True
                 if sc.get("modelTurn") or sc.get("outputTranscription"):
                     model_idle.clear()
+                if sc.get("turnComplete"):
+                    turns_since_board += 1
                 if sc.get("turnComplete") or sc.get("interrupted"):
                     model_idle.set()
+
+            def board_reminder() -> str:
+                # Appended to the page note that goes with the student's
+                # next response, so it costs no extra turn.
+                nonlocal turns_since_board
+                if turns_since_board < BOARD_REMINDER_TURNS:
+                    return ""
+                turns_since_board = 0
+                return "\n\n" + BOARD_REMINDER
 
             async def after_paper_update(seq: int) -> None:
                 # Add the reading as a no-reply note; a held nudge goes in
@@ -898,7 +921,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             await asyncio.wait_for(model_idle.wait(), READ_ANSWER_WAIT)
                         except asyncio.TimeoutError:
                             pass
-                        follow = answer_after_read(text)
+                        follow = answer_after_read(text) + board_reminder()
                         cap("injected_text", follow, source="paper_read_answer")
                         await session.send_client_content(
                             turns={"role": "user", "parts": [{"text": follow}]},
@@ -907,6 +930,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     elif nudge:
                         await send_nudge(note)
                     elif note:
+                        note += board_reminder()
                         cap("injected_text", note, source="paper_read")
                         await session.send_client_content(
                             turns={"role": "user", "parts": [{"text": note}]},
