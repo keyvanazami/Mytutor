@@ -3,6 +3,7 @@ import unittest
 
 from python_backend.openai_realtime import gemini_tools_to_openai
 from python_backend.tutor_mode import (
+    NATURAL_TUTOR_VOICE,
     PAPER_NUDGE_TEXT,
     SOCRATIC_RULES,
     build_tutor_system_instruction,
@@ -40,6 +41,13 @@ class TutorModeTest(unittest.TestCase):
     def test_scope_and_safety_rule(self):
         self.assertIn("Never ask for personal details", SOCRATIC_RULES)
         self.assertIn("adult they trust", SOCRATIC_RULES)
+
+    def test_talks_like_a_natural_tutor(self):
+        text = build_tutor_system_instruction()
+        self.assertIn(NATURAL_TUTOR_VOICE, text)
+        for needle in ("one or two sentences", "Never mention tools", "Let me take a look",
+                       "Do not repeat yourself", "If they interrupt"):
+            self.assertIn(needle, NATURAL_TUTOR_VOICE)
 
     def test_relook_after_context_drops(self):
         self.assertIn("no longer sure which problem", build_tutor_system_instruction())
