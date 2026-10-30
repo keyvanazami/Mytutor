@@ -83,3 +83,19 @@ test("a loud steady room is capped so quiet speech still gets through", () => {
   for (let t = 0; t < 20_000; t += 170) g.push("noise", 0.02, 20_000 + t);
   assert.ok(g.threshold <= 0.03);
 });
+
+test("echo guard drops the tutor's voice and its tail, then lets the student in", async () => {
+  const { createEchoGuard } = await import("../frontend/silence-gate.js");
+  const e = createEchoGuard();
+  assert.equal(e.isEcho(0.05, 0.1, 0), true); // tutor speaking
+  assert.equal(e.isEcho(0.05, 0, 170), true); // gap between words / reverb
+  assert.equal(e.isEcho(0.025, 0, 340), true); // tail still echoing
+  assert.equal(e.isEcho(0.2, 0.1, 510), false); // student talks over it
+  assert.equal(e.isEcho(0.02, 0, 1500), false); // a second after: free
+});
+
+test("echo guard is idle with no playback", async () => {
+  const { createEchoGuard } = await import("../frontend/silence-gate.js");
+  const e = createEchoGuard();
+  for (let t = 0; t < 2000; t += 170) assert.equal(e.isEcho(0.02, 0, t), false);
+});

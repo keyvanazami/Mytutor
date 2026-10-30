@@ -82,3 +82,40 @@ export function createSilenceGate(opts = {}) {
     },
   };
 }
+
+// Echo guard: drops mic chunks that are mostly the tutor's own voice
+// coming back from the speakers (MacBook speakers in particular, where
+// the browser's echo canceller leaves a lot behind). The mic hears the
+// tutor a little after the page plays it, and keeps hearing the room's
+// reverb for a moment after the tutor stops or pauses between words, so
+// comparing against the playback level at this instant lets the tail
+// through. Instead it compares against a recent peak that halves every
+// `halfLifeMs`: a chunk counts as the student only if it is clearly
+// louder (`factor`) than that. The peak falls below `floor` about half a
+// second after the tutor goes quiet.
+export const ECHO_DEFAULTS = {
+  floor: 0.005, // playback RMS below this is treated as silence
+  factor: 1.5, // the student must be this much louder than the echo bar
+  halfLifeMs: 150,
+};
+
+export function createEchoGuard(opts = {}) {
+  const cfg = { ...ECHO_DEFAULTS, ...opts };
+  let peak = 0;
+  let at = -Infinity;
+
+  // playbackRms: what the page is playing now. Returns true to drop.
+  function isEcho(rms, playbackRms, now) {
+    const decayed = at === -Infinity ? 0 : peak * 0.5 ** ((now - at) / cfg.halfLifeMs);
+    peak = Math.max(decayed, playbackRms);
+    at = now;
+    return peak > cfg.floor && rms < peak * cfg.factor;
+  }
+
+  function reset() {
+    peak = 0;
+    at = -Infinity;
+  }
+
+  return { isEcho, reset };
+}
