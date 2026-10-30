@@ -353,6 +353,15 @@ BOARD_REMINDER = (
 )
 
 
+# Added to every board tool result (server.py). Gemini Live treats a tool
+# result as a cue to carry on, and without this it chains board calls and
+# talks on by itself instead of waiting for the student.
+BOARD_SHOWN_NOTE = (
+    "It is on the board now. Do not show it again. If you have not said your "
+    "sentence about it yet, say it; then stop and wait for the student."
+)
+
+
 # Only in the prompt when explainWithAnimation is offered (manim installed).
 ANIMATION_RULES = (
     "\n\nAnimations (explainWithAnimation): a slow, last-resort tool for a "
@@ -411,10 +420,12 @@ BOARD_RULES = (
     "Using the blackboard: the board is half of how you teach. Students "
     "follow much more easily when they can see what you are talking about, "
     "so put something on it almost every time you speak about the maths.\n"
-    "- Show it as you say it. Put up the thing you are about to talk about "
-    "(say a few words like 'let me put that up', call the tool, then talk "
-    "about what is on the board). Don't describe out loud something you "
-    "could show.\n"
+    "- Show it as you say it: at most one board call per turn, made as you "
+    "start talking about it, then your one or two sentences, then stop and "
+    "wait for the student. Never show the same thing twice in a row, and "
+    "never follow a board with more steps of your own; the next board comes "
+    "after the student answers. Don't describe out loud something you could "
+    "show.\n"
     "- Once you know the problem, write it on the board (showOnBoard, "
     "kind 'math' for equations and expressions, 'text' for word problems, "
     "boiled down to the key facts). Keep it there, or bring it back, while "
@@ -438,8 +449,10 @@ BOARD_RULES = (
     "on, put up the next thing; call clearBoard when you start a new "
     "problem or the board shows something no longer true.\n"
     "- Never put the answer or the finished next step of their problem on "
-    "the board (rule 1). Use their setup with a '?' or a blank, or a similar "
-    "example with different numbers.\n"
+    "the board (rule 1). Before each board, check it holds nothing they have "
+    "not said or written themselves yet; the result of the step you are "
+    "asking about is a '?' or a blank. A similar example with different "
+    "numbers can be worked out in full.\n"
     "- When they get a step right, you can put the step they just did on the "
     "board as a quick recap before the next question, so they see the path "
     "so far."

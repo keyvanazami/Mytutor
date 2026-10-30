@@ -78,6 +78,7 @@ from .tutor_mode import (
     ANIMATION_TOOL_NAME,
     BOARD_REMINDER,
     BOARD_REMINDER_TURNS,
+    BOARD_SHOWN_NOTE,
     BOARD_TOOL_NAMES,
     PAPER_NUDGE_TEXT,
     focus_away_text,
@@ -145,6 +146,9 @@ TOPIC_CAP = 200
 # answer waits at most this long for the tutor's "let me look" to end.
 ASKED_JUST_BEFORE = 3.0
 READ_ANSWER_WAIT = 6.0
+# More tutor words than this since the student spoke means it already
+# answered, not just "let me take a close look"; no second answer.
+ALREADY_ANSWERED_WORDS = 8
 
 # In-memory lesson cache. OrderedDict gives us insertion-order + O(1) move/popitem.
 lessons: "OrderedDict[str, dict]" = OrderedDict()
@@ -835,6 +839,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     # Tutor turns since the board last changed; the next page note
     # carries BOARD_REMINDER once it reaches BOARD_REMINDER_TURNS.
     turns_since_board = 0
+    # Tutor words spoken since the student's latest words. A reading that
+    # lands after the tutor has already answered must not ask again, or
+    # the tutor repeats itself.
+    tutor_words_since_heard = 0
     anim_drawing = False  # one animation in flight per session
     anim_count = 0
 
@@ -863,7 +871,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 # Who is talking, from the live model's messages: the
                 # student's words (input transcription) and the tutor's
                 # turn starting and ending.
-                nonlocal asked_during_read, last_heard_at, turns_since_board
+                nonlocal asked_during_read, last_heard_at, turns_since_board, tutor_words_since_heard
                 tc = payload.get("toolCall") if isinstance(payload, dict) else None
                 if isinstance(tc, dict) and any(
                     isinstance(fc, dict) and fc.get("name") in BOARD_TOOL_NAMES
@@ -876,10 +884,14 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 heard = sc.get("inputTranscription")
                 if isinstance(heard, dict) and str(heard.get("text") or "").strip():
                     last_heard_at = asyncio.get_running_loop().time()
+                    tutor_words_since_heard = 0
                     if reader is not None and reader.busy:
                         asked_during_read = True
                 if sc.get("modelTurn") or sc.get("outputTranscription"):
                     model_idle.clear()
+                said = sc.get("outputTranscription")
+                if isinstance(said, dict):
+                    tutor_words_since_heard += len(str(said.get("text") or "").split())
                 if sc.get("turnComplete"):
                     turns_since_board += 1
                 if sc.get("turnComplete") or sc.get("interrupted"):
@@ -909,6 +921,11 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     note = reading_note(text) if text else None
                     if text:
                         await safe_send({"type": "paper_read", "text": text})
+                    if asked and tutor_words_since_heard > ALREADY_ANSWERED_WORDS:
+                        # The tutor answered already (more than a quick
+                        # "let me take a look"); asking again makes it
+                        # repeat itself. The reading goes in quietly.
+                        asked = False
                     if asked and student_talking and model_idle.is_set():
                         # Still mid-sentence and not answered yet: the
                         # reading is in before their turn ends, so a quiet
@@ -1254,6 +1271,16 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                 "name": parsed.get("name"),
                                 "response": parsed.get("response") or {},
                             }
+                            if (
+                                fr["name"] in BOARD_TOOL_NAMES
+                                and fr["name"] != ANIMATION_TOOL_NAME
+                                and isinstance(fr["response"], dict)
+                                and fr["response"].get("ok")
+                            ):
+                                # Without this, Gemini Live takes the tool
+                                # result as its cue to start a new turn and
+                                # keeps drawing and talking on its own.
+                                fr["response"] = {**fr["response"], "note": BOARD_SHOWN_NOTE}
                             if reader is not None and fr["name"] == "lookAtPaper" and look_seq is not None:
                                 spawn(answer_look(fr, look_seq))
                                 look_seq = None
