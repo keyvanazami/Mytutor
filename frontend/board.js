@@ -537,6 +537,7 @@ function handleServerMessage(msg) {
     case "live_open":
       setStatus(`Live on ${PROVIDER_LABELS[msg.provider] ?? msg.provider}`, "live");
       logEvent(`session open (${msg.provider})`);
+      if ($("prebuild-status")) $("prebuild-status").textContent = "none yet";
       if (Array.isArray(msg.tools)) logEvent(`tutor given: ${msg.tools.join(", ")}`);
       latency.reset();
       paperWatch.start();
@@ -566,6 +567,18 @@ function handleServerMessage(msg) {
       logEvent(`animation ${msg.state}: ${msg.concept}${msg.error ? ` (${msg.error})` : ""}`);
       if (msg.state === "failed") pushTranscript("tool", `animation failed: ${msg.error ?? "?"}`);
       break;
+    case "animation_prebuild": {
+      // The problem's animation being drawn ahead of time (animation_prebuild.py).
+      const el = $("prebuild-status");
+      const label = { drawing: "drawing", paused: "paused", ready: "ready", failed: "failed", cancelled: "cancelled (problem changed)", limit: "not drawn (session limit)" }[msg.state] ?? msg.state;
+      const text = `${label}: ${msg.concept ?? "?"}${msg.error ? ` (${msg.error})` : ""}`;
+      if (el) {
+        el.textContent = text;
+        el.title = msg.problem ?? "";
+      }
+      logEvent(`prepared animation ${text}`);
+      break;
+    }
     case "animation_ready": {
       animBadge.hidden = true;
       const board = animationBoard(msg);

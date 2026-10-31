@@ -41,6 +41,12 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 
 from .agent import DEFAULT_LIVE_MODEL, LessonAgent
+from .animation_prebuild import (
+    PREBUILD_ENABLED,
+    AnimationPrebuilder,
+    gemini_problem_identifier,
+    prepared_note,
+)
 from .animations import (
     ANIMATIONS_PER_SESSION,
     AnimationStudio,
@@ -158,6 +164,10 @@ progress_store = ProgressStore()
 # Report builds run after the tutor WS closes; hold refs so they aren't GC'd.
 _report_tasks: set[asyncio.Task] = set()
 # Manim animations for the tutor (None when manim isn't installed).
+PREPARED_READY_MESSAGE = (
+    "The prepared animation is going on the board now. Say one short line "
+    "like 'Watch this' and wait for the note that it is playing."
+)
 studio: AnimationStudio | None = None
 
 
@@ -223,6 +233,16 @@ def tutor_tool_status() -> list[dict[str, Any]]:
     if not animations:
         reason = animations_off_reason(getattr(agent, "client", None)) or "off"
         out.append({"name": ANIMATION_TOOL_NAME, "ready": False, "note": reason})
+    # Drawing the problem's animation ahead of time (animation_prebuild).
+    if not animations:
+        prebuild_note = "needs explainWithAnimation"
+    elif not PREBUILD_ENABLED:
+        prebuild_note = "turned off (ANIMATION_PREBUILD=0)"
+    elif not PAPER_READ_ENABLED:
+        prebuild_note = "needs the page reader"
+    else:
+        prebuild_note = ""
+    out.append({"name": "animation prebuild", "ready": not prebuild_note, "note": prebuild_note})
     if not PAPER_READ_ENABLED:
         reader_note = "turned off (PAPER_READ=0)"
     elif agent is None:
@@ -831,6 +851,9 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     model_idle.set()
     anim_drawing = False  # one animation in flight per session
     anim_count = 0
+    # Draws the current problem's animation ahead of time (needs the
+    # page reader to know the problem); created once the session opens.
+    prebuilder: AnimationPrebuilder | None = None
 
     def spawn(coro) -> None:
         task = asyncio.create_task(coro)
@@ -881,6 +904,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     text = await reader.result()
                     if not reader.is_latest(seq):
                         return  # a newer page replaced this one
+                    if prebuilder is not None:
+                        prebuilder.see_page(text)
                     nudge, nudge_waiting = nudge_waiting, False
                     asked, asked_during_read = asked_during_read, False
                     note = reading_note(text) if text else None
@@ -916,6 +941,23 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     log.exception("paper reading relay failed")
                     await safe_send({"type": "error", "message": f"Paper reading: {err}"})
 
+            async def prepared_ready(problem: Any) -> None:
+                # Quietly let the tutor know it can offer the animation.
+                note = prepared_note(problem.concept)
+                cap("injected_text", note, source="animation_prepared")
+                await session.send_client_content(
+                    turns={"role": "user", "parts": [{"text": note}]},
+                    turn_complete=False,
+                )
+
+            if anim_studio is not None and reader is not None and PREBUILD_ENABLED:
+                prebuilder = AnimationPrebuilder(
+                    anim_studio,
+                    gemini_problem_identifier(gemini_client),
+                    status=safe_send,
+                    on_ready=prepared_ready,
+                )
+
             async def answer_look(fr: dict, seq: int) -> None:
                 # lookAtPaper: wait for the reading, then answer the call
                 # with it, so the tutor reads the page in this same turn.
@@ -923,6 +965,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 try:
                     text = await reader.result()
                     if text and reader.is_latest(seq):
+                        if prebuilder is not None:
+                            prebuilder.see_page(text)
                         cap("injected_text", tool_page_text(text), source="paper_read")
                         fr = {**fr, "response": {**fr["response"], "page_text": tool_page_text(text)}}
                         await safe_send({"type": "paper_read", "text": text})
@@ -930,18 +974,21 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     asked_during_read = False  # the tool answer covers it
                 except Exception as err:  # noqa: BLE001
                     await safe_send({"type": "error", "message": f"Relay error: {err}"})
-            async def make_animation(concept: str, plan: str, avoid: str) -> None:
+            async def make_animation(concept: str, job: Any, paused: bool = False) -> None:
                 # Runs while the conversation goes on; the board plays the
                 # video when it is ready, the tutor hears back by note.
                 nonlocal anim_drawing
                 try:
-                    result = await anim_studio.make(concept, plan, avoid)
+                    result = await job
                 except Exception as err:  # noqa: BLE001
                     log.exception("animation failed")
                     result = None
                     error = str(err)
                 else:
                     error = result.error
+                finally:
+                    if paused and prebuilder is not None:
+                        prebuilder.resume()  # the prepared one carries on
                 anim_drawing = False
                 if result is not None and result.ok:
                     await safe_send(
@@ -961,20 +1008,44 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 concept = str(args.get("concept") or "").strip()[:300]
                 plan = str(args.get("plan") or "").strip()[:800]
                 avoid = str(args.get("avoid") or "").strip()[:400]
+                # usePrepared: play the one drawn ahead for this problem.
+                prepared = None
+                if args.get("usePrepared") is True and prebuilder is not None:
+                    prepared = prebuilder.prepared()
                 if anim_studio is None:
                     response = {"ok": False, "error": "Animations are not available here; use showOnBoard."}
-                elif not concept:
+                elif prepared is not None and prepared.shown:
+                    response = {
+                        "ok": False,
+                        "error": "The prepared animation was already shown for this problem; use showOnBoard.",
+                    }
+                elif not concept and prepared is None:
                     response = {"ok": False, "error": "concept is empty"}
                 elif anim_drawing:
                     response = {"ok": False, "error": "An animation is already being drawn; wait for its note."}
                 elif anim_count >= ANIMATIONS_PER_SESSION:
                     response = {"ok": False, "error": "No more animations this session; use showOnBoard."}
+                elif prepared is not None:
+                    anim_drawing = True
+                    anim_count += 1
+                    prepared.shown = True
+                    ready = prepared.state == "ready"
+                    response = {
+                        "ok": True,
+                        "status": "ready" if ready else "drawing",
+                        "message": PREPARED_READY_MESSAGE if ready else started_message(),
+                    }
+                    if not ready:
+                        await safe_send({"type": "animation_status", "state": "drawing", "concept": prepared.concept})
+                    spawn(make_animation(prepared.concept, prebuilder.result(prepared)))
                 else:
                     anim_drawing = True
                     anim_count += 1
                     response = {"ok": True, "status": "drawing", "message": started_message()}
                     await safe_send({"type": "animation_status", "state": "drawing", "concept": concept})
-                    spawn(make_animation(concept, plan, avoid))
+                    # Don't make the student wait behind a background build.
+                    paused = prebuilder is not None and prebuilder.pause_for_live()
+                    spawn(make_animation(concept, anim_studio.make(concept, plan, avoid), paused))
                 await session.send_tool_response(
                     function_responses=[{"id": call_id, "name": ANIMATION_TOOL_NAME, "response": response}]
                 )
@@ -1265,6 +1336,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     task.cancel()
                 if reader is not None:
                     reader.close()
+                if prebuilder is not None:
+                    prebuilder.close()
                 try:
                     await relay_task
                 except (asyncio.CancelledError, Exception):
