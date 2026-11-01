@@ -17,3 +17,5 @@ data/captures/
 certs/
 # Tutor Manim animations (animations.py). Override via ANIMATION_DIR.
 data/animations/
+# Local Python virtualenv.
+.venv/

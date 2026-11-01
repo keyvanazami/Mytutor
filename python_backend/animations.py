@@ -309,10 +309,15 @@ def manim_renderer(cmd: list[str], *, quality: str = ANIMATION_QUALITY, timeout:
             )
             try:
                 output, _ = await asyncio.wait_for(proc.communicate(), timeout)
-            except (asyncio.TimeoutError, asyncio.CancelledError):
+            except asyncio.TimeoutError:
                 _kill(proc)
                 await proc.wait()
                 raise RenderError(f"render took longer than {int(timeout)} s") from None
+            except asyncio.CancelledError:
+                # A background build replaced by a new problem: stop manim.
+                _kill(proc)
+                await proc.wait()
+                raise
             text = output.decode("utf-8", "replace")
             videos = [p for p in (Path(tmp) / "media").rglob("*.mp4") if "partial_movie_files" not in p.parts]
             if proc.returncode != 0 or not videos:
@@ -383,21 +388,63 @@ class AnimationStudio:
         self.attempts = max(1, attempts)
         self._lock = asyncio.Lock()
         self._jobs: dict[str, asyncio.Task] = {}
+        # Live tool calls waiting on each job. A background (pre)build
+        # with nobody waiting may be cancelled; one a student asked for
+        # may not.
+        self._askers: dict[str, int] = {}
+        # Problem fingerprint -> video key for prepared animations, so the
+        # same homework problem in a later session plays at once.
+        self.prepared: dict[str, str] = {}
 
     def video_path(self, key: str) -> Path:
         return self.out_dir / f"{key}.mp4"
 
-    async def make(self, concept: str, plan: str = "", avoid: str = "") -> AnimationResult:
-        key = cache_key(concept, plan, avoid, allow_latex=self.allow_latex)
-        if self.video_path(key).is_file():
+    def key_for(self, concept: str, plan: str = "", avoid: str = "") -> str:
+        return cache_key(concept, plan, avoid, allow_latex=self.allow_latex)
+
+    def has_video(self, key: str) -> bool:
+        return self.video_path(key).is_file()
+
+    @property
+    def busy(self) -> bool:
+        """A scene is being written or rendered (for any session)."""
+        return self._lock.locked()
+
+    async def make(
+        self, concept: str, plan: str = "", avoid: str = "", *, background: bool = False
+    ) -> AnimationResult:
+        """Draw (or fetch) the animation. ``background`` marks a prebuild
+        that nobody is watching yet, which ``cancel`` may stop."""
+        key = self.key_for(concept, plan, avoid)
+        if self.has_video(key):
             return AnimationResult(True, key, cached=True)
         job = self._jobs.get(key)
         if job is None:
             job = asyncio.create_task(self._make(key, concept, plan, avoid))
             self._jobs[key] = job
-            job.add_done_callback(lambda _t: self._jobs.pop(key, None))
+
+            def _done(_t: asyncio.Task, key: str = key) -> None:
+                self._jobs.pop(key, None)
+                self._askers.pop(key, None)
+
+            job.add_done_callback(_done)
+        if not background:
+            self._askers[key] = self._askers.get(key, 0) + 1
         # One asker leaving (session closed) must not cancel the job for others.
-        return await asyncio.shield(job)
+        try:
+            return await asyncio.shield(job)
+        finally:
+            if not background and key in self._askers:
+                self._askers[key] -= 1
+
+    def cancel(self, key: str) -> bool:
+        """Stop a background job nobody asked for (the problem changed).
+        Returns True if it was cancelled."""
+        job = self._jobs.get(key)
+        if job is None or job.done() or self._askers.get(key, 0) > 0:
+            return False
+        job.cancel()
+        return True
 
     async def _make(self, key: str, concept: str, plan: str, avoid: str) -> AnimationResult:
         prompt = scene_prompt(concept, plan, avoid, allow_latex=self.allow_latex)

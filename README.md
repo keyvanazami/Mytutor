@@ -281,6 +281,25 @@ student's problem or answer. Videos are cached in `data/animations/` by
 idea, so the same idea plays instantly next time. One animation at a time
 per session, at most `ANIMATIONS_PER_SESSION` (default 4).
 
+**Prepared ahead of time** (`python_backend/animation_prebuild.py`). Once
+the page reader has read the student's page, a small Gemini call
+(`GEMINI_PROBLEM_MODEL`) works out which problem they are on and the
+method an animation should teach for it (its own example, with the
+student's numbers and answer listed to avoid). The server then draws it in
+the background, and the tutor gets a quiet note when it is ready. The tutor
+still only offers it when the student is really stuck (same rule as
+above) or as a recap once they have finished the problem, and plays it
+with `explainWithAnimation(usePrepared=true)`, which shows up at once. If
+the student moves to another problem, an unfinished build nobody asked for
+is cancelled and the new problem's starts; a live request for a different
+idea pauses the background build until it is done. Finished videos are
+remembered per problem, also across sessions. Debug panel: "Prepared
+animation" shows drawing / ready / cancelled / failed. Cost knobs:
+`ANIMATION_PREBUILD=0` turns it off, `ANIMATION_PREBUILDS_PER_SESSION`
+(default 3 renders), `PROBLEM_CHECKS_PER_SESSION` (default 30 calls),
+`PROBLEM_CHECK_GAP` (default 20 s between calls); readings whose printed
+problem didn't change skip the call.
+
 The tool is only offered to the tutor when the server finds Manim, so
 without it nothing changes. To turn it on, install Manim's system libraries
 and Manim itself, in the same venv as the server:
