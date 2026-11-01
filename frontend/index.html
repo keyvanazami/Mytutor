@@ -21,8 +21,10 @@
       <span class="brand">MyTutor</span>
       <span id="status-dot" class="status-dot" title="Not connected"></span>
       <span class="spacer"></span>
+      <select id="voice-select" class="voice-select" title="The tutor's voice (used from the next Start)" aria-label="Tutor's voice" hidden></select>
       <button id="start-btn" class="start-btn">Start</button>
       <button id="page-btn" class="page-btn" aria-pressed="true" aria-controls="page-pane" title="Show or hide your page">My page</button>
+      <button id="avatar-btn" class="avatar-btn" aria-pressed="true" aria-controls="tutor-bar" title="Show or hide the tutor's face">Avatar</button>
       <button id="debug-btn" class="debug-btn" aria-pressed="false" title="Show debug panel">Debug</button>
     </header>
 
@@ -115,6 +117,11 @@
         <a class="debug-link" href="/classic.html">Old lesson UI</a>
       </aside>
     </main>
+
+    <footer id="tutor-bar" class="tutor-bar">
+      <div id="avatar" class="avatar" data-mood="sleep"></div>
+      <span id="avatar-label" class="avatar-label" aria-live="polite"></span>
+    </footer>
   </div>
   <script type="module" src="/board.js"></script>
 </body>

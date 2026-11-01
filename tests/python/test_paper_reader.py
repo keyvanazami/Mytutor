@@ -86,6 +86,44 @@ class PageReaderTest(unittest.TestCase):
         self.assertEqual(call["contents"][1], READ_PROMPT)
         self.assertEqual(call["config"].media_resolution.value, "MEDIA_RESOLUTION_HIGH")
 
+    def test_gemini_reader_reads_with_minimal_thinking(self):
+        calls = []
+
+        async def generate_content(**kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(text="x")
+
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        asyncio.run(gemini_reader(client, "m")(b"jpeg", "image/jpeg"))
+        self.assertEqual(calls[0]["config"].thinking_config.thinking_level.value, "MINIMAL")
+        asyncio.run(gemini_reader(client, "m", thinking="default")(b"jpeg", "image/jpeg"))
+        self.assertIsNone(calls[1]["config"].thinking_config)
+
+    def test_gemini_reader_drops_thinking_level_a_model_refuses(self):
+        calls = []
+
+        async def generate_content(**kwargs):
+            calls.append(kwargs)
+            if kwargs["config"].thinking_config is not None:
+                raise RuntimeError("400 INVALID_ARGUMENT: thinking_level is not supported")
+            return SimpleNamespace(text="ok")
+
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        read = gemini_reader(client, "m")
+        with self.assertLogs("python_backend.paper_reader", "WARNING"):
+            self.assertEqual(asyncio.run(read(b"jpeg", "image/jpeg")), "ok")
+        # Remembered: the next page goes straight to the plain config.
+        self.assertEqual(asyncio.run(read(b"jpeg", "image/jpeg")), "ok")
+        self.assertEqual(len(calls), 3)
+
+    def test_gemini_reader_other_errors_still_fail(self):
+        async def generate_content(**kwargs):
+            raise RuntimeError("503 overloaded")
+
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        with self.assertRaises(RuntimeError):
+            asyncio.run(gemini_reader(client, "m")(b"jpeg", "image/jpeg"))
+
     def test_prompt_transcribes_without_judging(self):
         self.assertIn("Do not solve, correct", READ_PROMPT)
         self.assertIn("Copy mistakes exactly", READ_PROMPT)

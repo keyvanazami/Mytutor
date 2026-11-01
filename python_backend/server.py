@@ -73,6 +73,7 @@ from .paper_reader import (
 from .progress_report import DEFAULT_REPORT_MODEL, build_progress_report
 from .progress_store import ProgressStore
 from .tutor_transcript import TutorTranscript
+from .voices import pick_voice, voice_catalog
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
 from .tutor_mode import (
     ANIMATION_TOOL_NAME,
@@ -258,6 +259,7 @@ async def healthz() -> dict:
         "hasOpenAIKey": bool(OPENAI_API_KEY),
         "animations": studio is not None,
         "tools": tutor_tool_status(),
+        "voices": voice_catalog(),
         "backend": "python",
     }
 
@@ -658,6 +660,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     if mode in ("live", "debate", "tutor") and client_ws.query_params.get("provider") == "openai":
         provider = "openai"
 
+    # ``?voice=`` from the board's Voice menu; unknown names fall back to
+    # the provider default (voices.py).
+    voice = pick_voice(provider, client_ws.query_params.get("voice")) if mode == "tutor" else None
+
     missing_key = None
     if provider == "openai" and not OPENAI_API_KEY:
         missing_key = "OPENAI_API_KEY"
@@ -773,9 +779,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             if provider == "openai":
                 instructions, tools = session_prompt()
                 return openai_realtime_session(
-                    api_key=OPENAI_API_KEY, instructions=instructions, tools=tools
+                    api_key=OPENAI_API_KEY, instructions=instructions, tools=tools,
+                    voice=voice,
                 )
-            return agent.tutor_session(animations=animations_on)
+            return agent.tutor_session(animations=animations_on, voice=voice)
         if provider == "openai" and init_payload is not None:
             instructions, tools = session_prompt()
             return openai_realtime_session(
@@ -854,6 +861,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     try:
         async with open_session_ctx() as session:
             opened: dict[str, Any] = {"type": "live_open", "mode": mode, "provider": provider}
+            if voice:
+                opened["voice"] = voice
             if mode == "tutor":
                 # What this session's model was actually given (Debug panel).
                 opened["tools"] = [fd.name for t in session_prompt()[1] for fd in t.function_declarations or []]

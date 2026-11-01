@@ -8,6 +8,7 @@
 // When the student is really stuck it can ask for a Manim animation
 // (explainWithAnimation): the server draws it in the background and the
 // board plays it when it is ready.
+// The top bar has the tutor's voice and an optional avatar (bottom-left).
 // Everything else (transcript, event log, camera, voice model) lives in
 // the debug panel. The old lesson UI is still at /classic.html.
 
@@ -26,6 +27,7 @@ import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
 import { WATCH_DEFAULTS, createResponseWatcher } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
+import { createAvatar } from "/avatar.js";
 
 const $ = (id) => document.getElementById(id);
 const startBtn = $("start-btn");
@@ -112,7 +114,53 @@ providerSelect.addEventListener("change", () => {
   try {
     localStorage.setItem("mytutor.provider", provider);
   } catch {}
+  fillVoices();
 });
+
+// ---------- Voice (top bar) ----------
+// The voices of the active voice model come from /healthz (voices.py).
+// The pick is remembered per model on this device and sent at Start;
+// ?voice= overrides it for one visit.
+
+const voiceSelect = $("voice-select");
+const voiceKey = () => `mytutor.voice.${provider}`;
+let voiceCatalog = null;
+
+function savedVoice() {
+  if (params.get("voice")) return params.get("voice");
+  try {
+    return localStorage.getItem(voiceKey()) || "";
+  } catch {
+    return "";
+  }
+}
+
+function fillVoices() {
+  const entry = voiceCatalog?.[provider];
+  if (!entry?.voices?.length) {
+    voiceSelect.hidden = true;
+    return;
+  }
+  const def = entry.default;
+  const opts = [new Option(def ? `Voice: ${def}` : "Voice: default", "")];
+  for (const v of entry.voices) {
+    if (v.id === def) continue;
+    opts.push(new Option(`${v.id} · ${v.note}`, v.id));
+  }
+  voiceSelect.replaceChildren(...opts);
+  const want = savedVoice().toLowerCase();
+  const match = entry.voices.find((v) => v.id.toLowerCase() === want && v.id !== def);
+  voiceSelect.value = match ? match.id : "";
+  voiceSelect.hidden = false;
+}
+
+voiceSelect.addEventListener("change", () => {
+  try {
+    if (voiceSelect.value) localStorage.setItem(voiceKey(), voiceSelect.value);
+    else localStorage.removeItem(voiceKey());
+  } catch {}
+});
+
 // Debug panel: which tutor tools this server can offer, and why any are off.
 const toolsStatus = $("tools-status");
 function showTools(tools) {
@@ -135,6 +183,10 @@ fetch("/healthz")
       const off = h.tools.filter((t) => !t.ready).map((t) => `${t.name} (${t.note})`);
       logEvent(`tools: ${h.tools.filter((t) => t.ready).length} ready${off.length ? `; off: ${off.join(", ")}` : ""}`);
     }
+    if (h.voices) {
+      voiceCatalog = h.voices;
+      fillVoices();
+    }
     const missing = { gemini: !h.hasKey, openai: !h.hasOpenAIKey };
     for (const opt of providerSelect.options) {
       if (missing[opt.value]) opt.textContent = `${PROVIDER_LABELS[opt.value]} (no API key)`;
@@ -144,11 +196,15 @@ fetch("/healthz")
 
 // ---------- Thinking brain ----------
 
-const THINKING_LABELS = { tool: "Working on it" };
+const THINKING_LABELS = { tool: "Working on it", looking: "Looking at your page" };
+// lookAtPaper is out: the tutor said "let me take a look" and is now
+// waiting for the page to be read (a few seconds of quiet). Cleared when
+// it talks again.
+let lookingAtPage = false;
 const thinking = createThinkingTracker({
   onChange: (on, reason) => {
     thinkingBrain.hidden = !on;
-    if (on) thinkingText.textContent = THINKING_LABELS[reason] ?? "Thinking";
+    if (on) thinkingText.textContent = THINKING_LABELS[lookingAtPage ? "looking" : reason] ?? "Thinking";
     document.dispatchEvent(
       new CustomEvent("tutor:thinking", { detail: { thinking: on, reason } }),
     );
@@ -211,6 +267,7 @@ function playPcm(b64) {
   src.start(startAt);
   nextStartTime = startAt + buf.duration;
   activeSources.push(src);
+  lookingAtPage = false;
   thinking.audioStarted();
   src.onended = () => {
     activeSources = activeSources.filter((s) => s !== src);
@@ -419,6 +476,10 @@ function dispatchTool(call) {
       paperWatch.sentElsewhere();
     }
     pushTranscript("tool", snap ? `lookAtPaper → ${snap.width}×${snap.height}` : "lookAtPaper → no camera");
+    // The answer comes after the page is read: show that it is looking
+    // rather than leaving a silent gap.
+    lookingAtPage = true;
+    thinking.expectReply();
     return geminiPaperToolResponse(call, snap);
   }
   if (call.name === "showOnBoard") {
@@ -572,6 +633,42 @@ const focusWatch = (() => {
   };
 })();
 
+// ---------- Avatar (bottom-left) ----------
+// The tutor's face under the board (avatar.js): asleep until Start, then
+// listening / thinking / looking / talking. Optional; the Avatar button
+// hides it and that is remembered on this device (?avatar=0|1 overrides).
+
+const tutorBar = $("tutor-bar");
+const avatarBtn = $("avatar-btn");
+const avatar = createAvatar($("avatar"), $("avatar-label"));
+const AVATAR_KEY = "mytutor.avatar";
+let avatarFrame = null;
+
+function avatarTick() {
+  avatar.update({
+    live,
+    speaking: activeSources.length > 0,
+    listening: gate.isOpen,
+    thinking: thinking.thinking,
+    looking: lookingAtPage,
+    level: playbackAnalyser ? playbackRms() : 0,
+  });
+  avatarFrame = requestAnimationFrame(avatarTick);
+}
+
+function setAvatar(on) {
+  tutorBar.hidden = !on;
+  document.body.classList.toggle("has-avatar", on);
+  avatarBtn.setAttribute("aria-pressed", String(on));
+  try {
+    localStorage.setItem(AVATAR_KEY, on ? "1" : "0");
+  } catch {}
+  cancelAnimationFrame(avatarFrame);
+  avatarFrame = on ? requestAnimationFrame(avatarTick) : null;
+}
+
+avatarBtn.addEventListener("click", () => setAvatar(tutorBar.hidden));
+
 // ---------- Session ----------
 
 let ws = null;
@@ -586,7 +683,7 @@ function handleServerMessage(msg) {
   switch (msg.type) {
     case "live_open":
       setStatus(`Live on ${PROVIDER_LABELS[msg.provider] ?? msg.provider}`, "live");
-      logEvent(`session open (${msg.provider})`);
+      logEvent(`session open (${msg.provider}${msg.voice ? `, voice ${msg.voice}` : ""})`);
       if (Array.isArray(msg.tools)) logEvent(`tutor given: ${msg.tools.join(", ")}`);
       latency.reset();
       paperWatch.start();
@@ -675,7 +772,12 @@ async function startSession() {
   // Debug mode records the session server-side for prompt tuning.
   const capture = debugPanel.hidden ? "" : "&capture=1";
   captureStatus.textContent = capture ? "starting…" : "off (open Debug before Start)";
-  ws = new WebSocket(`${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}${capture}`);
+  const voice = voiceSelect.hidden ? savedVoice() : voiceSelect.value;
+  const voiceQ = voice ? `&voice=${encodeURIComponent(voice)}` : "";
+  voiceSelect.disabled = true; // a voice is fixed for the whole session
+  ws = new WebSocket(
+    `${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}${voiceQ}${capture}`,
+  );
   ws.onopen = () => {
     logEvent("ws open");
     showBoard(null);
@@ -696,7 +798,9 @@ function stopSession(boardText = "Tap Start and say hi.") {
   paperWatch.stop();
   focusWatch.stop();
   stopPlayback();
+  lookingAtPage = false;
   thinking.reset();
+  voiceSelect.disabled = false;
   paperCamera.close();
   paperStatus.textContent = "off";
   animBadge.hidden = true;
@@ -714,3 +818,10 @@ function stopSession(boardText = "Tap Start and say hi.") {
 }
 
 startBtn.addEventListener("click", () => (live ? stopSession() : startSession()));
+
+let avatarInitial = true;
+try {
+  avatarInitial = localStorage.getItem(AVATAR_KEY) !== "0";
+} catch {}
+if (params.has("avatar")) avatarInitial = params.get("avatar") !== "0";
+setAvatar(avatarInitial);

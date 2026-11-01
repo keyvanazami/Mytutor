@@ -186,7 +186,12 @@ to the tutor as text. lookAtPaper waits for it and returns it as
 `page_text`; a per-response push adds it as a no-reply note (or, if the
 student already finished asking, with a request to answer). The tutor waits at most `PAPER_READ_TIMEOUT`
 seconds (default 8) and carries on from the photo alone if the read fails.
-`PAPER_READ=0` turns it off. The tutor's live session also asks Gemini Live to look at
+`PAPER_READ=0` turns it off. The reader runs with minimal thinking
+(`GEMINI_PAPER_THINKING` minimal|low|medium|high|default), since copying a
+page needs eyes rather than reasoning and thinking was most of the wait; a
+model that refuses the setting is read without it. While the tutor waits
+for a lookAtPaper reading, the board shows "Looking at your page" (the
+avatar looks down at the page). The tutor's live session also asks Gemini Live to look at
 photos at high media resolution (`GEMINI_LIVE_MEDIA_RESOLUTION`, default
 `high`; `default` leaves it unset) and reconnects without it if the model
 refuses. Each reading shows in the Debug panel
@@ -206,6 +211,25 @@ low|high|default, `GEMINI_VAD_PREFIX_MS`). OpenAI Realtime uses server VAD
 at threshold 0.6 (`OPENAI_VAD_THRESHOLD`) with near-field noise reduction
 (`OPENAI_NOISE_REDUCTION` near_field|far_field|off). If the tutor starts
 missing quiet answers, set `GEMINI_VAD_START_SENSITIVITY=default` first.
+
+### Voice and avatar
+
+The **Voice** menu in the top bar lists the voices of the active voice
+model (Gemini Live or OpenAI Realtime, picked in Debug): the list comes
+from `/healthz` (`python_backend/voices.py`), the pick is remembered per
+model on the device and sent at Start as `?voice=`, and it is fixed for
+the session. Unknown names fall back to the default
+(`GEMINI_LIVE_VOICE`, unset = the model's own; `OPENAI_REALTIME_VOICE`,
+default `marin`). If Gemini refuses a voice, the tutor reconnects in its
+default voice.
+
+The **Avatar** button shows or hides the tutor's face in a strip under
+the board, bottom-left (`frontend/avatar.js`), so it never covers the
+board or your page. It sleeps until Start, then shows listening (the
+student is talking), thinking (waiting for an answer, with the thinking
+brain's sparks), looking (reading the page) and talking (the mouth follows
+the voice). With it on, the board's thinking brain is hidden. Remembered
+on the device; `?avatar=0` or `1` overrides.
 
 ### Exact diagrams on the board
 

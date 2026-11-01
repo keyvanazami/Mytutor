@@ -59,7 +59,8 @@ class TutorModeTest(unittest.TestCase):
         text = build_tutor_system_instruction()
         self.assertIn(NATURAL_TUTOR_VOICE, text)
         for needle in ("one or two sentences", "Never mention tools", "Let me take a look",
-                       "Do not repeat yourself", "If they interrupt"):
+                       "Do not repeat yourself", "If they interrupt",
+                       "never announce it", "not an answer", "explain the idea itself"):
             self.assertIn(needle, NATURAL_TUTOR_VOICE)
 
     def test_uses_the_board_proactively(self):

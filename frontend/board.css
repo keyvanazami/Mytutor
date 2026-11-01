@@ -279,6 +279,196 @@ button {
   color: var(--muted);
 }
 
+/* ---------- Voice menu + avatar toggle (top bar) ---------- */
+
+.voice-select {
+  max-width: 190px;
+  padding: 8px 10px;
+}
+
+.voice-select[hidden] {
+  display: none;
+}
+
+.avatar-btn[aria-pressed="true"] {
+  border-color: #6cb8f0;
+}
+
+/* ---------- Tutor avatar (bottom-left, under the board) ----------
+   Its own strip below the board and page pane, so it never covers either.
+   avatar.js sets data-mood. */
+
+.tutor-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+}
+
+.tutor-bar[hidden] {
+  display: none;
+}
+
+.avatar {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+}
+
+.avatar-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.avatar-label {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.avatar-ring {
+  fill: none;
+  stroke: #6cb8f0;
+  stroke-width: 3;
+  opacity: 0;
+  transform-origin: 50px 52px;
+  transition: opacity 200ms, stroke 200ms;
+}
+
+.avatar-body {
+  transform-origin: 50px 90px;
+  animation: avatar-breathe 4s ease-in-out infinite;
+}
+
+.avatar-face {
+  stroke: #2a6aa3;
+  stroke-width: 2;
+}
+
+.avatar-cheek {
+  fill: #f4a6c6;
+  opacity: 0.55;
+}
+
+.avatar-eye {
+  fill: #fff;
+}
+
+.avatar-eyes-open {
+  transform-origin: 50px 46px;
+  animation: avatar-blink 5s infinite;
+}
+
+.avatar-pupils {
+  transition: transform 250ms ease-out;
+}
+
+.avatar-pupil {
+  fill: #1d2b3a;
+}
+
+.avatar-glint {
+  fill: #fff;
+}
+
+.avatar-eyes-closed,
+.avatar-smile {
+  fill: none;
+  stroke: #1d2b3a;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+}
+
+.avatar-eyes-closed {
+  display: none;
+}
+
+.avatar-talk {
+  fill: #1d2b3a;
+  display: none;
+}
+
+.avatar-spark {
+  fill: none;
+  stroke: #ffd54f;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+/* sleep: not connected */
+.avatar[data-mood="sleep"] .avatar-body {
+  opacity: 0.55;
+  animation-duration: 6s;
+}
+.avatar[data-mood="sleep"] .avatar-eyes-open { display: none; }
+.avatar[data-mood="sleep"] .avatar-eyes-closed { display: inline; }
+
+/* listening: the student is talking */
+.avatar[data-mood="listening"] .avatar-ring {
+  opacity: 1;
+  stroke: var(--live);
+  animation: avatar-ring 1.2s ease-in-out infinite;
+}
+.avatar[data-mood="listening"] .avatar-eye { transform: scale(1.08); transform-box: fill-box; transform-origin: center; }
+.avatar[data-mood="listening"] .avatar-body { transform: rotate(-4deg); }
+
+/* thinking: waiting for the answer (the thinking brain's sparks) */
+.avatar[data-mood="thinking"] .avatar-pupils { transform: translate(2px, -4px); }
+.avatar[data-mood="thinking"] .avatar-ring,
+.avatar[data-mood="looking"] .avatar-ring {
+  opacity: 0.8;
+  stroke: var(--processing);
+}
+.avatar[data-mood="thinking"] .avatar-spark,
+.avatar[data-mood="looking"] .avatar-spark {
+  animation: avatar-spark 0.9s steps(1, end) infinite;
+}
+.avatar-spark.a2 { animation-delay: 0.3s !important; }
+.avatar-spark.a3 { animation-delay: 0.6s !important; }
+
+/* looking: reading the student's page */
+.avatar[data-mood="looking"] .avatar-pupils { transform: translate(0, 4px); }
+
+/* speaking: mouth follows the voice (avatar.js sets its size) */
+.avatar[data-mood="speaking"] .avatar-smile { display: none; }
+.avatar[data-mood="speaking"] .avatar-talk { display: inline; }
+.avatar[data-mood="speaking"] .avatar-ring { opacity: 0.6; }
+
+/* With the avatar on, it shows thinking itself; no brain on the board. */
+.has-avatar .board .thinking-brain {
+  display: none;
+}
+
+@keyframes avatar-breathe {
+  50% { transform: translateY(-1.5px) scale(1.01); }
+}
+
+@keyframes avatar-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  97% { transform: scaleY(0.1); }
+}
+
+@keyframes avatar-ring {
+  50% { transform: scale(1.06); opacity: 0.5; }
+}
+
+@keyframes avatar-spark {
+  0% { opacity: 1; }
+  45% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-body,
+  .avatar-eyes-open,
+  .avatar-ring,
+  .avatar-spark {
+    animation: none !important;
+  }
+}
+
 /* ---------- Debug panel ---------- */
 
 .debug-row.tools-row {
@@ -402,5 +592,15 @@ button {
   .page-pane {
     flex: 0 0 auto;
     height: 35vh;
+  }
+  .tutor-bar {
+    min-height: 48px;
+  }
+  .avatar {
+    width: 48px;
+    height: 48px;
+  }
+  .voice-select {
+    max-width: 120px;
   }
 }
