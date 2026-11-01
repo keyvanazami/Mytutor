@@ -84,6 +84,44 @@ def live_media_resolution() -> types.MediaResolution | None:
     return _MEDIA_RESOLUTIONS.get(raw)
 
 
+# Gemini's voice activity detection for the auto-VAD modes. The default
+# start sensitivity treats a lot of room noise (TV, siblings, a chair
+# scrape) as the student talking, which also cuts the tutor off mid
+# sentence. Low start sensitivity plus a short run of speech before a turn
+# counts filters that out; end sensitivity stays at the default so the
+# tutor doesn't wait longer to answer. The browser's silence gate does the
+# first pass (frontend/silence-gate.js).
+# GEMINI_VAD_START_SENSITIVITY=low|high|default, GEMINI_VAD_PREFIX_MS.
+_START_SENSITIVITIES = {
+    "low": types.StartSensitivity.START_SENSITIVITY_LOW,
+    "high": types.StartSensitivity.START_SENSITIVITY_HIGH,
+}
+LIVE_VAD_PREFIX_MS = 200
+
+
+def live_activity_detection() -> types.AutomaticActivityDetection:
+    raw = os.environ.get("GEMINI_VAD_START_SENSITIVITY", "low").strip().lower()
+    try:
+        prefix = int(os.environ.get("GEMINI_VAD_PREFIX_MS", LIVE_VAD_PREFIX_MS))
+    except ValueError:
+        prefix = LIVE_VAD_PREFIX_MS
+    return types.AutomaticActivityDetection(
+        start_of_speech_sensitivity=_START_SENSITIVITIES.get(raw),
+        prefix_padding_ms=prefix if prefix > 0 else None,
+    )
+
+
+def live_speech_config(voice: str | None) -> types.SpeechConfig | None:
+    """Prebuilt voice for a live session; None keeps the model default."""
+    if not voice:
+        return None
+    return types.SpeechConfig(
+        voice_config=types.VoiceConfig(
+            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)
+        )
+    )
+
+
 def live_context_compression() -> types.ContextWindowCompressionConfig:
     return types.ContextWindowCompressionConfig(
         trigger_tokens=LIVE_COMPRESSION_TRIGGER_TOKENS,
@@ -442,7 +480,7 @@ class LessonAgent:
         config = types.LiveConnectConfig(
             response_modalities=["AUDIO"],
             realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(),
+                automatic_activity_detection=live_activity_detection(),
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -456,7 +494,7 @@ class LessonAgent:
             yield session
 
     @asynccontextmanager
-    async def tutor_session(self, *, animations: bool = False) -> AsyncIterator[Any]:
+    async def tutor_session(self, *, animations: bool = False, voice: str | None = None) -> AsyncIterator[Any]:
         """Gemini Live session for the blackboard homework tutor.
 
         Same live config as ``live_session_full`` but with no lesson: the
@@ -464,6 +502,9 @@ class LessonAgent:
         Session resumption is on, and the yielded session reconnects by
         itself when Gemini drops the connection (about every 10 minutes),
         so a sitting isn't cut short. See live_resume.
+
+        ``voice`` is a Gemini prebuilt voice name (voices.py, the board's
+        Voice menu); None keeps the model's default voice.
         """
 
         media = live_media_resolution()
@@ -472,8 +513,9 @@ class LessonAgent:
             config = types.LiveConnectConfig(
                 media_resolution=media,
                 response_modalities=["AUDIO"],
+                speech_config=live_speech_config(voice),
                 realtime_input_config=types.RealtimeInputConfig(
-                    automatic_activity_detection=types.AutomaticActivityDetection(),
+                    automatic_activity_detection=live_activity_detection(),
                 ),
                 output_audio_transcription=types.AudioTranscriptionConfig(),
                 input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -486,14 +528,22 @@ class LessonAgent:
             )
             return self.client.aio.live.connect(model=self.live_model, config=config)
 
-        try:
-            session = await open_resumable(connect)
-        except Exception:
-            if media is None:
-                raise
-            log.warning("live model refused media_resolution=%s; retrying without it", media.value)
-            media = None
-            session = await open_resumable(connect)
+        # A voice or image setting this live model doesn't take: retry
+        # without the voice first (the default one still works), then
+        # without the image resolution.
+        while True:
+            try:
+                session = await open_resumable(connect)
+                break
+            except Exception:
+                if voice is not None:
+                    log.warning("live model refused voice=%s; retrying with the default voice", voice)
+                    voice = None
+                elif media is not None:
+                    log.warning("live model refused media_resolution=%s; retrying without it", media.value)
+                    media = None
+                else:
+                    raise
         try:
             yield session
         finally:
@@ -523,7 +573,7 @@ class LessonAgent:
         config = types.LiveConnectConfig(
             response_modalities=["AUDIO"],
             realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(),
+                automatic_activity_detection=live_activity_detection(),
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             input_audio_transcription=types.AudioTranscriptionConfig(),

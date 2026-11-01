@@ -229,3 +229,13 @@ class SilenceGateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AudioInputConfigTests(unittest.TestCase):
+    def test_noise_resistant_turn_detection(self):
+        from python_backend.openai_realtime import openai_audio_input_config
+
+        cfg = openai_audio_input_config()
+        self.assertEqual(cfg["turn_detection"]["type"], "server_vad")
+        self.assertGreater(cfg["turn_detection"]["threshold"], 0.5)
+        self.assertEqual(cfg["noise_reduction"], {"type": "near_field"})

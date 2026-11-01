@@ -315,17 +315,31 @@ function enhanceCanvas(canvas) {
   if (autoLevels(img.data)) ctx.putImageData(img, 0, 0);
 }
 
+function rotateCanvas180(src) {
+  const canvas = document.createElement("canvas");
+  canvas.width = src.width;
+  canvas.height = src.height;
+  const ctx = canvas.getContext("2d");
+  ctx.translate(src.width, src.height);
+  ctx.rotate(Math.PI);
+  ctx.drawImage(src, 0, 0);
+  return canvas;
+}
+
 // Owns the overhead camera stream and a hidden <video> to grab stills
 // from. open() asks for camera permission, so call it from a user
 // gesture (e.g. "Go live") rather than mid-conversation.
 export class PaperCamera {
-  constructor({ deviceId, labelMatch, crop, corners, flip, maxSide, readSide, enhance, quality, preview } = {}) {
+  constructor({ deviceId, labelMatch, crop, corners, flip, rotate180, maxSide, readSide, enhance, quality, preview } = {}) {
     this.opts = { deviceId, labelMatch };
     this.crop = crop ?? null;
     // corners (see parseCorners) flatten a slanted, mirrored view; flip
     // just mirrors left-right when the view is already top-down.
     this.corners = corners ?? null;
     this.flip = !!flip;
+    // A camera mounted facing the student sees the page upside down;
+    // models read upright handwriting much better.
+    this.rotate180 = !!rotate180;
     this.maxSide = maxSide ?? DEFAULT_MAX_SIDE;
     // 0 turns the sharper reading copy off.
     this.readSide = readSide ?? READ_MAX_SIDE;
@@ -389,7 +403,8 @@ export class PaperCamera {
     const v = this.video;
     if (!v || !v.videoWidth) return null;
     const grab = (side) => {
-      const canvas = this.corners ? this.flattenFrame(v, side) : this.cropFrame(v, side);
+      let canvas = this.corners ? this.flattenFrame(v, side) : this.cropFrame(v, side);
+      if (this.rotate180) canvas = rotateCanvas180(canvas);
       if (this.enhance) enhanceCanvas(canvas);
       return canvas;
     };

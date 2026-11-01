@@ -105,7 +105,7 @@ class PromptTest(unittest.TestCase):
         from python_backend import agent, server
         src = inspect.getsource(server)
         self.assertIn("build_tutor_system_instruction(animations=animations_on)", src)
-        self.assertIn("agent.tutor_session(animations=animations_on)", src)
+        self.assertIn("agent.tutor_session(animations=animations_on, voice=voice)", src)
         self.assertIn("build_tutor_tool_declarations(animations=animations)", inspect.getsource(agent))
 
 
@@ -274,7 +274,7 @@ class AnimationSocketTest(unittest.TestCase):
     def test_answers_at_once_then_plays_and_tells_the_tutor(self):
         with self.client.websocket_connect("/ws?mode=tutor") as ws:
             self.next_of(ws, "live_open")
-            self.assertEqual(self.flags, {"animations": True})
+            self.assertEqual(self.flags, {"animations": True, "voice": None})
             self.request(ws, "a1", "halves")
             self.assertEqual(self.next_of(ws, "animation_status")["state"], "drawing")
             ready = self.next_of(ws, "animation_ready")

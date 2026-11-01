@@ -146,20 +146,44 @@ def tool_page_text(text: str) -> str:
 GenerateFn = Callable[[bytes, str], Awaitable[str]]
 
 
-def gemini_reader(client: Any, model: str = DEFAULT_PAPER_MODEL) -> GenerateFn:
+# Copying a page needs eyes, not reasoning, and flash models think by
+# default, which was most of the 3-8 s the tutor sat silent after "let me
+# take a look". GEMINI_PAPER_THINKING=minimal|low|medium|high|default
+# ("default" leaves the model's own setting).
+_THINKING_LEVELS = {
+    "minimal": types.ThinkingLevel.MINIMAL,
+    "low": types.ThinkingLevel.LOW,
+    "medium": types.ThinkingLevel.MEDIUM,
+    "high": types.ThinkingLevel.HIGH,
+}
+PAPER_THINKING = os.environ.get("GEMINI_PAPER_THINKING", "minimal").strip().lower()
+
+
+def gemini_reader(client: Any, model: str = DEFAULT_PAPER_MODEL, *, thinking: str = PAPER_THINKING) -> GenerateFn:
     """generate(image, mime) -> transcription, using ``client.aio``."""
-    config = types.GenerateContentConfig(
-        media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH,
-        temperature=0,
-    )
+    base = dict(media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH, temperature=0)
+    level = _THINKING_LEVELS.get(thinking)
+    configs = [types.GenerateContentConfig(**base)]
+    if level is not None:
+        configs.insert(0, types.GenerateContentConfig(**base, thinking_config=types.ThinkingConfig(thinking_level=level)))
 
     async def generate(image: bytes, mime: str) -> str:
-        response = await client.aio.models.generate_content(
-            model=model,
-            contents=[types.Part.from_bytes(data=image, mime_type=mime), READ_PROMPT],
-            config=config,
-        )
-        return (response.text or "").strip()
+        contents = [types.Part.from_bytes(data=image, mime_type=mime), READ_PROMPT]
+        while True:
+            try:
+                response = await client.aio.models.generate_content(
+                    model=model, contents=contents, config=configs[0]
+                )
+                return (response.text or "").strip()
+            except Exception as err:
+                # A model that doesn't take a thinking level says so in a
+                # 400; from then on read without one. Anything else is a
+                # real failure.
+                if len(configs) > 1 and "think" in str(err).lower():
+                    log.warning("page reader model refused thinking_level; reading without it (%s)", err)
+                    configs.pop(0)
+                    continue
+                raise
 
     return generate
 

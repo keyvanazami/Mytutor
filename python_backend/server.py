@@ -73,9 +73,14 @@ from .paper_reader import (
 from .progress_report import DEFAULT_REPORT_MODEL, build_progress_report
 from .progress_store import ProgressStore
 from .tutor_transcript import TutorTranscript
+from .voices import pick_voice, voice_catalog
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
 from .tutor_mode import (
     ANIMATION_TOOL_NAME,
+    BOARD_REMINDER,
+    BOARD_REMINDER_TURNS,
+    BOARD_SHOWN_NOTE,
+    BOARD_TOOL_NAMES,
     PAPER_NUDGE_TEXT,
     focus_away_text,
     focus_back_text,
@@ -142,6 +147,9 @@ TOPIC_CAP = 200
 # answer waits at most this long for the tutor's "let me look" to end.
 ASKED_JUST_BEFORE = 3.0
 READ_ANSWER_WAIT = 6.0
+# More tutor words than this since the student spoke means it already
+# answered, not just "let me take a close look"; no second answer.
+ALREADY_ANSWERED_WORDS = 8
 
 # In-memory lesson cache. OrderedDict gives us insertion-order + O(1) move/popitem.
 lessons: "OrderedDict[str, dict]" = OrderedDict()
@@ -251,6 +259,7 @@ async def healthz() -> dict:
         "hasOpenAIKey": bool(OPENAI_API_KEY),
         "animations": studio is not None,
         "tools": tutor_tool_status(),
+        "voices": voice_catalog(),
         "backend": "python",
     }
 
@@ -651,6 +660,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     if mode in ("live", "debate", "tutor") and client_ws.query_params.get("provider") == "openai":
         provider = "openai"
 
+    # ``?voice=`` from the board's Voice menu; unknown names fall back to
+    # the provider default (voices.py).
+    voice = pick_voice(provider, client_ws.query_params.get("voice")) if mode == "tutor" else None
+
     missing_key = None
     if provider == "openai" and not OPENAI_API_KEY:
         missing_key = "OPENAI_API_KEY"
@@ -766,9 +779,10 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             if provider == "openai":
                 instructions, tools = session_prompt()
                 return openai_realtime_session(
-                    api_key=OPENAI_API_KEY, instructions=instructions, tools=tools
+                    api_key=OPENAI_API_KEY, instructions=instructions, tools=tools,
+                    voice=voice,
                 )
-            return agent.tutor_session(animations=animations_on)
+            return agent.tutor_session(animations=animations_on, voice=voice)
         if provider == "openai" and init_payload is not None:
             instructions, tools = session_prompt()
             return openai_realtime_session(
@@ -829,6 +843,13 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     student_talking = False
     model_idle = asyncio.Event()  # no tutor turn in progress
     model_idle.set()
+    # Tutor turns since the board last changed; the next page note
+    # carries BOARD_REMINDER once it reaches BOARD_REMINDER_TURNS.
+    turns_since_board = 0
+    # Tutor words spoken since the student's latest words. A reading that
+    # lands after the tutor has already answered must not ask again, or
+    # the tutor repeats itself.
+    tutor_words_since_heard = 0
     anim_drawing = False  # one animation in flight per session
     anim_count = 0
 
@@ -840,6 +861,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     try:
         async with open_session_ctx() as session:
             opened: dict[str, Any] = {"type": "live_open", "mode": mode, "provider": provider}
+            if voice:
+                opened["voice"] = voice
             if mode == "tutor":
                 # What this session's model was actually given (Debug panel).
                 opened["tools"] = [fd.name for t in session_prompt()[1] for fd in t.function_declarations or []]
@@ -857,19 +880,40 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 # Who is talking, from the live model's messages: the
                 # student's words (input transcription) and the tutor's
                 # turn starting and ending.
-                nonlocal asked_during_read, last_heard_at
+                nonlocal asked_during_read, last_heard_at, turns_since_board, tutor_words_since_heard
+                tc = payload.get("toolCall") if isinstance(payload, dict) else None
+                if isinstance(tc, dict) and any(
+                    isinstance(fc, dict) and fc.get("name") in BOARD_TOOL_NAMES
+                    for fc in tc.get("functionCalls") or []
+                ):
+                    turns_since_board = 0
                 sc = payload.get("serverContent") if isinstance(payload, dict) else None
                 if not isinstance(sc, dict):
                     return
                 heard = sc.get("inputTranscription")
                 if isinstance(heard, dict) and str(heard.get("text") or "").strip():
                     last_heard_at = asyncio.get_running_loop().time()
+                    tutor_words_since_heard = 0
                     if reader is not None and reader.busy:
                         asked_during_read = True
                 if sc.get("modelTurn") or sc.get("outputTranscription"):
                     model_idle.clear()
+                said = sc.get("outputTranscription")
+                if isinstance(said, dict):
+                    tutor_words_since_heard += len(str(said.get("text") or "").split())
+                if sc.get("turnComplete"):
+                    turns_since_board += 1
                 if sc.get("turnComplete") or sc.get("interrupted"):
                     model_idle.set()
+
+            def board_reminder() -> str:
+                # Appended to the page note that goes with the student's
+                # next response, so it costs no extra turn.
+                nonlocal turns_since_board
+                if turns_since_board < BOARD_REMINDER_TURNS:
+                    return ""
+                turns_since_board = 0
+                return "\n\n" + BOARD_REMINDER
 
             async def after_paper_update(seq: int) -> None:
                 # Add the reading as a no-reply note; a held nudge goes in
@@ -886,6 +930,11 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     note = reading_note(text) if text else None
                     if text:
                         await safe_send({"type": "paper_read", "text": text})
+                    if asked and tutor_words_since_heard > ALREADY_ANSWERED_WORDS:
+                        # The tutor answered already (more than a quick
+                        # "let me take a look"); asking again makes it
+                        # repeat itself. The reading goes in quietly.
+                        asked = False
                     if asked and student_talking and model_idle.is_set():
                         # Still mid-sentence and not answered yet: the
                         # reading is in before their turn ends, so a quiet
@@ -898,7 +947,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                             await asyncio.wait_for(model_idle.wait(), READ_ANSWER_WAIT)
                         except asyncio.TimeoutError:
                             pass
-                        follow = answer_after_read(text)
+                        follow = answer_after_read(text) + board_reminder()
                         cap("injected_text", follow, source="paper_read_answer")
                         await session.send_client_content(
                             turns={"role": "user", "parts": [{"text": follow}]},
@@ -907,6 +956,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     elif nudge:
                         await send_nudge(note)
                     elif note:
+                        note += board_reminder()
                         cap("injected_text", note, source="paper_read")
                         await session.send_client_content(
                             turns={"role": "user", "parts": [{"text": note}]},
@@ -1230,6 +1280,16 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                 "name": parsed.get("name"),
                                 "response": parsed.get("response") or {},
                             }
+                            if (
+                                fr["name"] in BOARD_TOOL_NAMES
+                                and fr["name"] != ANIMATION_TOOL_NAME
+                                and isinstance(fr["response"], dict)
+                                and fr["response"].get("ok")
+                            ):
+                                # Without this, Gemini Live takes the tool
+                                # result as its cue to start a new turn and
+                                # keeps drawing and talking on its own.
+                                fr["response"] = {**fr["response"], "note": BOARD_SHOWN_NOTE}
                             if reader is not None and fr["name"] == "lookAtPaper" and look_seq is not None:
                                 spawn(answer_look(fr, look_seq))
                                 look_seq = None
