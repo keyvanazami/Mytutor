@@ -11,7 +11,7 @@
 // Everything else (transcript, event log, camera, voice model) lives in
 // the debug panel. The old lesson UI is still at /classic.html.
 
-import { createSilenceGate } from "/silence-gate.js";
+import { createEchoGuard, createSilenceGate } from "/silence-gate.js";
 import { createThinkingTracker } from "/thinking.js";
 import { createLatencyPanel } from "/latency-panel.js";
 import {
@@ -37,6 +37,7 @@ const providerSelect = $("provider-select");
 const paperStatus = $("paper-status");
 const paperPreview = $("paper-preview");
 const paperCameraSelect = $("paper-camera-select");
+const rotateToggle = $("rotate-toggle");
 const transcriptEl = $("transcript");
 const eventLogEl = $("event-log");
 const thinkingBrain = $("thinking-brain");
@@ -235,6 +236,7 @@ let micStream = null;
 let micNode = null;
 let micSource = null;
 const gate = createSilenceGate();
+const echo = createEchoGuard();
 
 function playbackRms() {
   const buf = new Uint8Array(playbackAnalyser.fftSize);
@@ -257,6 +259,7 @@ async function openMic() {
   const proc = ctx.createScriptProcessor(4096, 1, 1);
   micNode = proc;
   gate.reset();
+  echo.reset();
   proc.onaudioprocess = (ev) => {
     const input = ev.inputBuffer.getChannelData(0);
     const ratio = ctx.sampleRate / 16000;
@@ -269,12 +272,12 @@ async function openMic() {
       energy += s * s;
     }
     const rms = Math.sqrt(energy / outLen);
-    // Echo gate: drop frames that are mostly the tutor's own voice.
-    const pb = playbackRms();
-    if (pb > 0.005 && rms < pb * 1.5) return;
+    // Echo gate: drop frames that are mostly the tutor's own voice,
+    // including the speaker tail just after it stops (see createEchoGuard).
     const now = performance.now();
+    if (echo.isEcho(rms, playbackRms(), now)) return;
     const { send, streamEnd } = gate.push(new Uint8Array(i16.buffer), rms, now);
-    if (rms > 0.01 && send.length) latency.voice(now);
+    if (rms > gate.threshold && send.length) latency.voice(now);
     for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
     if (streamEnd) {
       wsSend({ type: "audio_stream_end" });
@@ -308,6 +311,53 @@ const paperCamera = new PaperCamera({
   labelMatch: params.get("paperCam") || undefined,
   crop: parseCrop(params.get("paperCrop")),
   preview: paperPreview,
+});
+
+// Upside-down camera: remembered on this device; ?paperRotate=180 forces it.
+const ROTATE_KEY = "mytutor.paperRotate";
+try {
+  rotateToggle.checked = params.get("paperRotate") === "180" || localStorage.getItem(ROTATE_KEY) === "180";
+} catch {}
+paperCamera.rotate180 = rotateToggle.checked;
+rotateToggle.addEventListener("change", () => {
+  paperCamera.rotate180 = rotateToggle.checked;
+  try {
+    localStorage.setItem(ROTATE_KEY, rotateToggle.checked ? "180" : "0");
+  } catch {}
+});
+
+// ---------- Your page (side pane) ----------
+// Shows the student the last photo the tutor got, next to the board. It
+// mirrors the debug preview, so it is the same cropped (and, when the
+// camera is set up that way, turned) image the model saw: no extra capture.
+
+const pagePane = $("page-pane");
+const pageBtn = $("page-btn");
+const pageImage = $("page-image");
+const pageEmpty = $("page-empty");
+const PAGE_PANE_KEY = "mytutor.pagePane";
+
+function setPagePane(on) {
+  pagePane.hidden = !on;
+  pageBtn.setAttribute("aria-pressed", String(on));
+  try {
+    localStorage.setItem(PAGE_PANE_KEY, on ? "1" : "0");
+  } catch {}
+}
+
+let pagePaneInitial = true;
+try {
+  pagePaneInitial = localStorage.getItem(PAGE_PANE_KEY) !== "0";
+} catch {}
+if (params.has("page")) pagePaneInitial = params.get("page") !== "0";
+setPagePane(pagePaneInitial);
+pageBtn.addEventListener("click", () => setPagePane(pagePane.hidden));
+$("page-hide").addEventListener("click", () => setPagePane(false));
+
+paperPreview.addEventListener("load", () => {
+  pageImage.src = paperPreview.src;
+  pageImage.hidden = false;
+  pageEmpty.hidden = true;
 });
 
 // Debug panel camera picker. "Automatic" skips the laptop's own camera;

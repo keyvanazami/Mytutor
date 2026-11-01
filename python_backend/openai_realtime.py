@@ -42,6 +42,33 @@ OPENAI_TRANSCRIBE_MODEL = os.environ.get("OPENAI_TRANSCRIBE_MODEL", "gpt-4o-mini
 INPUT_RATE = 16000
 OPENAI_RATE = 24000
 
+# Turn detection. server_vad's default 0.5 threshold lets room noise start
+# a turn (and interrupt the tutor); 0.6 needs clearer speech. The
+# near_field noise reduction cleans the mic audio before the VAD and the
+# model hear it (laptop/iPad mic close to the student). OPENAI_VAD_THRESHOLD
+# tunes it; OPENAI_NOISE_REDUCTION=near_field|far_field|off.
+try:
+    OPENAI_VAD_THRESHOLD = float(os.environ.get("OPENAI_VAD_THRESHOLD", "0.6"))
+except ValueError:
+    OPENAI_VAD_THRESHOLD = 0.6
+OPENAI_NOISE_REDUCTION = os.environ.get("OPENAI_NOISE_REDUCTION", "near_field").strip().lower()
+
+
+def openai_audio_input_config() -> dict:
+    cfg: dict = {
+        "format": {"type": "audio/pcm", "rate": OPENAI_RATE},
+        "turn_detection": {
+            "type": "server_vad",
+            "threshold": OPENAI_VAD_THRESHOLD,
+            "prefix_padding_ms": 300,
+            "silence_duration_ms": 500,
+        },
+        "transcription": {"model": OPENAI_TRANSCRIBE_MODEL},
+    }
+    if OPENAI_NOISE_REDUCTION in ("near_field", "far_field"):
+        cfg["noise_reduction"] = {"type": OPENAI_NOISE_REDUCTION}
+    return cfg
+
 
 # ---------- Pure helpers (unit-testable without a network) ----------
 
@@ -354,11 +381,7 @@ async def openai_realtime_session(
                         "instructions": instructions,
                         "output_modalities": ["audio"],
                         "audio": {
-                            "input": {
-                                "format": {"type": "audio/pcm", "rate": OPENAI_RATE},
-                                "turn_detection": {"type": "server_vad"},
-                                "transcription": {"model": OPENAI_TRANSCRIBE_MODEL},
-                            },
+                            "input": openai_audio_input_config(),
                             "output": {
                                 "format": {"type": "audio/pcm", "rate": OPENAI_RATE},
                                 "voice": voice,

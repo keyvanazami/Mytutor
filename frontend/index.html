@@ -22,6 +22,7 @@
       <span id="status-dot" class="status-dot" title="Not connected"></span>
       <span class="spacer"></span>
       <button id="start-btn" class="start-btn">Start</button>
+      <button id="page-btn" class="page-btn" aria-pressed="true" aria-controls="page-pane" title="Show or hide your page">My page</button>
       <button id="debug-btn" class="debug-btn" aria-pressed="false" title="Show debug panel">Debug</button>
     </header>
 
@@ -51,6 +52,17 @@
         </div>
       </section>
 
+      <aside id="page-pane" class="page-pane" aria-label="Your page">
+        <div class="page-pane-head">
+          <span>Your page</span>
+          <button type="button" id="page-hide" class="page-hide" title="Hide your page" aria-label="Hide your page">&rsaquo;</button>
+        </div>
+        <div class="page-pane-body">
+          <img id="page-image" class="page-image" alt="The latest photo of your page" hidden />
+          <p id="page-empty" class="page-empty">Your page shows here once the tutor looks at it.</p>
+        </div>
+      </aside>
+
       <aside id="debug-panel" class="debug-panel" hidden>
         <div class="debug-section">
           <label class="debug-row">Voice model
@@ -68,6 +80,7 @@
               <option value="">Automatic (not the built-in one)</option>
             </select>
           </label>
+          <label class="debug-row"><input type="checkbox" id="rotate-toggle" /> Turn the photo upside down (camera faces the student)</label>
           <div class="debug-row">Camera status: <span id="paper-status">off</span></div>
           <img id="paper-preview" class="paper-preview" alt="Last photo of the paper the tutor looked at" />
         </div>

@@ -193,6 +193,20 @@ refuses. Each reading shows in the Debug panel
 transcript as "page read:". This works with OpenAI Realtime too, as long as
 `GEMINI_API_KEY` is set.
 
+### Background noise
+
+The tutor ignores most room noise in three layers. In the browser, the
+silence gate (`frontend/silence-gate.js`) learns the room's steady noise
+floor and only opens for sound clearly above it (capped, so a quiet child
+still gets through), and a single loud bump such as a dropped pencil or a
+cough doesn't open it: it takes about a third of a second of sound. Gemini
+Live then runs its own speech detection at low start sensitivity with
+200 ms of speech needed before a turn counts (`GEMINI_VAD_START_SENSITIVITY`
+low|high|default, `GEMINI_VAD_PREFIX_MS`). OpenAI Realtime uses server VAD
+at threshold 0.6 (`OPENAI_VAD_THRESHOLD`) with near-field noise reduction
+(`OPENAI_NOISE_REDUCTION` near_field|far_field|off). If the tutor starts
+missing quiet answers, set `GEMINI_VAD_START_SENSITIVITY=default` first.
+
 ### Exact diagrams on the board
 
 Live voice models are bad at writing SVG coordinates by hand: triangles

@@ -535,7 +535,7 @@ async function openMic() {
       // piles up in the session context over a long homework session.
       const now = performance.now();
       const { send, streamEnd } = micSilenceGate.push(u8, rms, now);
-      if (rms > 0.01 && send.length) latency.voice(now);
+      if (rms > micSilenceGate.threshold && send.length) latency.voice(now);
       for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
       if (streamEnd) {
         wsSend({ type: "audio_stream_end" });
