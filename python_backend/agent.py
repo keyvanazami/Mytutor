@@ -84,6 +84,33 @@ def live_media_resolution() -> types.MediaResolution | None:
     return _MEDIA_RESOLUTIONS.get(raw)
 
 
+# Gemini's voice activity detection for the auto-VAD modes. The default
+# start sensitivity treats a lot of room noise (TV, siblings, a chair
+# scrape) as the student talking, which also cuts the tutor off mid
+# sentence. Low start sensitivity plus a short run of speech before a turn
+# counts filters that out; end sensitivity stays at the default so the
+# tutor doesn't wait longer to answer. The browser's silence gate does the
+# first pass (frontend/silence-gate.js).
+# GEMINI_VAD_START_SENSITIVITY=low|high|default, GEMINI_VAD_PREFIX_MS.
+_START_SENSITIVITIES = {
+    "low": types.StartSensitivity.START_SENSITIVITY_LOW,
+    "high": types.StartSensitivity.START_SENSITIVITY_HIGH,
+}
+LIVE_VAD_PREFIX_MS = 200
+
+
+def live_activity_detection() -> types.AutomaticActivityDetection:
+    raw = os.environ.get("GEMINI_VAD_START_SENSITIVITY", "low").strip().lower()
+    try:
+        prefix = int(os.environ.get("GEMINI_VAD_PREFIX_MS", LIVE_VAD_PREFIX_MS))
+    except ValueError:
+        prefix = LIVE_VAD_PREFIX_MS
+    return types.AutomaticActivityDetection(
+        start_of_speech_sensitivity=_START_SENSITIVITIES.get(raw),
+        prefix_padding_ms=prefix if prefix > 0 else None,
+    )
+
+
 def live_context_compression() -> types.ContextWindowCompressionConfig:
     return types.ContextWindowCompressionConfig(
         trigger_tokens=LIVE_COMPRESSION_TRIGGER_TOKENS,
@@ -442,7 +469,7 @@ class LessonAgent:
         config = types.LiveConnectConfig(
             response_modalities=["AUDIO"],
             realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(),
+                automatic_activity_detection=live_activity_detection(),
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -473,7 +500,7 @@ class LessonAgent:
                 media_resolution=media,
                 response_modalities=["AUDIO"],
                 realtime_input_config=types.RealtimeInputConfig(
-                    automatic_activity_detection=types.AutomaticActivityDetection(),
+                    automatic_activity_detection=live_activity_detection(),
                 ),
                 output_audio_transcription=types.AudioTranscriptionConfig(),
                 input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -523,7 +550,7 @@ class LessonAgent:
         config = types.LiveConnectConfig(
             response_modalities=["AUDIO"],
             realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(),
+                automatic_activity_detection=live_activity_detection(),
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             input_audio_transcription=types.AudioTranscriptionConfig(),

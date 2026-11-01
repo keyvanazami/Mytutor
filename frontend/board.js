@@ -11,7 +11,7 @@
 // Everything else (transcript, event log, camera, voice model) lives in
 // the debug panel. The old lesson UI is still at /classic.html.
 
-import { createSilenceGate } from "/silence-gate.js";
+import { createEchoGuard, createSilenceGate } from "/silence-gate.js";
 import { createThinkingTracker } from "/thinking.js";
 import { createLatencyPanel } from "/latency-panel.js";
 import {
@@ -235,6 +235,7 @@ let micStream = null;
 let micNode = null;
 let micSource = null;
 const gate = createSilenceGate();
+const echo = createEchoGuard();
 
 function playbackRms() {
   const buf = new Uint8Array(playbackAnalyser.fftSize);
@@ -257,6 +258,7 @@ async function openMic() {
   const proc = ctx.createScriptProcessor(4096, 1, 1);
   micNode = proc;
   gate.reset();
+  echo.reset();
   proc.onaudioprocess = (ev) => {
     const input = ev.inputBuffer.getChannelData(0);
     const ratio = ctx.sampleRate / 16000;
@@ -269,12 +271,12 @@ async function openMic() {
       energy += s * s;
     }
     const rms = Math.sqrt(energy / outLen);
-    // Echo gate: drop frames that are mostly the tutor's own voice.
-    const pb = playbackRms();
-    if (pb > 0.005 && rms < pb * 1.5) return;
+    // Echo gate: drop frames that are mostly the tutor's own voice,
+    // including the speaker tail just after it stops (see createEchoGuard).
     const now = performance.now();
+    if (echo.isEcho(rms, playbackRms(), now)) return;
     const { send, streamEnd } = gate.push(new Uint8Array(i16.buffer), rms, now);
-    if (rms > 0.01 && send.length) latency.voice(now);
+    if (rms > gate.threshold && send.length) latency.voice(now);
     for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
     if (streamEnd) {
       wsSend({ type: "audio_stream_end" });
