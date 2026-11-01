@@ -30,6 +30,18 @@ cam_hfov = is_b0205 ? 100 : 105;  // horizontal field of view of the lens
 cam_aspect = 16 / 9;   // sensor aspect (1080p modules are 16:9)
 lens_drop = 8;         // how far the lens front sits below the head
 lid_t = 1.6;
+// The lid snaps in: four short tabs hang from its underside along the
+// pod's left and right walls, each with a small bump that clicks into a
+// groove in the wall. The tabs are thick and the bump small, so they bend
+// well inside what PLA takes; the gap between each side's pair leaves room
+// for the LED wires. Raise lid_snap for a firmer click, lower it if the
+// lid is hard to press in.
+lid_snap = 0.35;       // how far each bump stands proud of its tab
+snap_t = 1.6;          // tab thickness (4 lines at 0.4 mm)
+snap_h = 10;           // tab length below the lid; stops beside the board
+snap_len = 12;         // tab length along the wall
+snap_y = 9;            // tab centres either side of the pod's middle
+snap_clr = 0.1;        // gap between a tab and the pod wall
 // pivot = true: the camera pod is a separate part that hangs off the end
 // of the arm on a hinge clamped by a printed thumb knob, so the student can
 // tilt it by hand; the clamp holds the angle. pivot = false: the older one-piece
@@ -127,6 +139,14 @@ rib_d = 2;
 joint_len = 15;        // spigot length where column pieces meet
 max_seg = 200;         // tallest piece your printer can take
 riser_len = 40;        // optional extra piece if the page gets cut off
+
+/* [Cable clips] */
+// Small blocks that press into the cable channel under the base and hold
+// the USB cable in it. The cable snaps into a round seat whose open side
+// faces the channel ceiling, so once the clip is pressed in it can't
+// come out. Measure your cable and set cable_d.
+cable_d = 4;
+clip_len = 12;
 
 /* [Base] */
 base_w = 150;
@@ -279,6 +299,36 @@ module base() {
   }
 }
 
+// Press-in cable clip for the base channel, built lying in its print
+// orientation: the channel section on the bed (x across the channel, y up
+// into the base), clip_len tall. The jaws flex in the layer plane, which
+// is the strong way for a print. Crush ribs on both sides hold it in the
+// channel like the column joints.
+chan_w = 16;
+chan_h = base_t - sock_depth + 6;
+module cable_clip() {
+  w = chan_w - 2 * fit;
+  h = chan_h - 0.3;            // sits flush with the underside, just short of the ceiling
+  r = cable_d / 2 + 0.15;
+  cy = h - r - 1.2;            // seat centre, height above the underside
+  difference() {
+    union() {
+      translate([-w / 2, 0, 0]) cube([w, h, clip_len]);
+      for (sx = [-1, 1], z = [2, clip_len - 3])
+        translate([sx * w / 2 - (sx < 0 ? fit + grip : 0), 0.8, z]) cube([fit + grip, h - 2.4, 1]);
+    }
+    translate([0, cy, -1]) cylinder(r = r, h = clip_len + 2, $fn = 40);
+    // Mouth of the seat: narrower than the cable so it snaps in,
+    // flared at the top so it starts easily.
+    translate([0, 0, -1]) linear_extrude(clip_len + 2)
+      polygon([[-0.43 * cable_d, cy], [0.43 * cable_d, cy], [0.43 * cable_d, h - 0.8],
+               [0.43 * cable_d + 0.8, h + eps], [-0.43 * cable_d - 0.8, h + eps], [-0.43 * cable_d, h - 0.8]]);
+    // Lead-in chamfer on the edges that go into the channel first.
+    for (sx = [-1, 1]) translate([sx * w / 2, h, -1]) rotate([0, 0, 45])
+      cube([1.4, 1.4, clip_len + 2], center = false);
+  }
+}
+
 // ---------- arm and head ----------
 
 // Thin slice of the arm's rounded section at y, bottom on z = 0.
@@ -428,6 +478,11 @@ module head_cuts() {
       }
     }
     translate([0, 0, pod_h - lid_t]) linear_extrude(lid_t + 1) rrect(pod - 5, pod - 5, pod_r - 2.5);
+    // Grooves for the lid's snap bumps, and a fingernail notch at the
+    // front to lift the lid back out.
+    for (s = [-1, 1]) mirror([s < 0 ? 1 : 0, 0, 0])
+      translate([(pod - 7) / 2, 0, pod_h - lid_t]) snap_groove();
+    translate([-5, (pod - 5) / 2 - eps, pod_h - lid_t]) cube([10, 1.2, lid_t + 1]);
     // Lens opening.
     translate([-lens_hole / 2, -lens_hole / 2, -eps])
       cube([lens_hole, lens_hole, head_t + 1]);
@@ -452,6 +507,41 @@ module head_cuts() {
 
 module lid() {
   soft_slab(pod - 5.4, pod - 5.4, lid_t, pod_r - 2.7, 0.6);
+  for (s = [-1, 1], y = [-snap_y, snap_y]) mirror([s < 0 ? 1 : 0, 0, 0])
+    translate([(pod - 7) / 2 - snap_clr, y, 0]) snap_tab();
+}
+
+// Bump on a snap tab: a gentle lead-in at the tip, a 45 degree catch above
+// it. Profile in (out from the tab face, height above the tab tip).
+snap_lead = 1.2;       // lead-in height
+snap_flat = 0.3;
+snap_tip = 0.6;        // straight run below the lead-in
+function snap_bump_top() = snap_tip + snap_lead + snap_flat + lid_snap;
+module snap_profile(b, grow = 0) {
+  polygon([[-1, snap_tip - grow], [0, snap_tip - grow], [b + grow, snap_tip + snap_lead],
+           [b + grow, snap_tip + snap_lead + snap_flat],
+           [0, snap_bump_top() + grow], [-1, snap_bump_top() + grow]]);
+}
+
+// One tab, outer face at x = 0, hanging down from z = 0. The lid prints
+// top face down, so the tabs point up and the 45 degree catch needs no
+// support; a small fillet at the root spreads the bending load.
+module snap_tab() {
+  translate([-snap_t, -snap_len / 2, -snap_h]) cube([snap_t, snap_len, snap_h + eps]);
+  translate([0, 0, -snap_h]) rotate([90, 0, 0])
+    linear_extrude(snap_len, center = true) snap_profile(lid_snap);
+  translate([-snap_t, 0, 0]) rotate([90, 0, 0]) linear_extrude(snap_len, center = true)
+    polygon([[0, eps], [-1, eps], [0, -1]]);
+}
+
+// Groove in the pod wall that the bump drops into, wall face at x = 0,
+// lid underside at z = 0. 45 degree faces both sides so it prints upright.
+module snap_groove() {
+  d = lid_snap + 0.25;
+  z0 = -snap_h + snap_tip + snap_lead / 2;
+  z1 = -snap_h + snap_bump_top();   // catch edge
+  translate([0, 0, 0]) rotate([90, 0, 0]) linear_extrude(2 * snap_y + snap_len + 2, center = true)
+    polygon([[-eps, z0 - d], [d, z0], [d, z1 - d], [-eps, z1]]);
 }
 
 // Drops onto the pod floor of an arm printed without the IR LED slots,
@@ -583,7 +673,9 @@ else if (part == "arm") arm();
 else if (part == "pod") translate([0, -reach, 0]) pod_part();
 else if (part == "knob") knob();
 else if (part == "thread_test") thread_test();
-else if (part == "lid") lid();
+// The lid prints top face down, tabs pointing up.
+else if (part == "lid") translate([0, 0, lid_t]) rotate([180, 0, 0]) lid();
 else if (part == "diffuser") diffuser();
+else if (part == "cable_clip") cable_clip();
 // The guide prints upside down, key pointing up.
 else if (part == "cut_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) cut_guide();
