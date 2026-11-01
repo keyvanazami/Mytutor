@@ -37,6 +37,7 @@ const providerSelect = $("provider-select");
 const paperStatus = $("paper-status");
 const paperPreview = $("paper-preview");
 const paperCameraSelect = $("paper-camera-select");
+const rotateToggle = $("rotate-toggle");
 const transcriptEl = $("transcript");
 const eventLogEl = $("event-log");
 const thinkingBrain = $("thinking-brain");
@@ -308,6 +309,19 @@ const paperCamera = new PaperCamera({
   labelMatch: params.get("paperCam") || undefined,
   crop: parseCrop(params.get("paperCrop")),
   preview: paperPreview,
+});
+
+// Upside-down camera: remembered on this device; ?paperRotate=180 forces it.
+const ROTATE_KEY = "mytutor.paperRotate";
+try {
+  rotateToggle.checked = params.get("paperRotate") === "180" || localStorage.getItem(ROTATE_KEY) === "180";
+} catch {}
+paperCamera.rotate180 = rotateToggle.checked;
+rotateToggle.addEventListener("change", () => {
+  paperCamera.rotate180 = rotateToggle.checked;
+  try {
+    localStorage.setItem(ROTATE_KEY, rotateToggle.checked ? "180" : "0");
+  } catch {}
 });
 
 // Debug panel camera picker. "Automatic" skips the laptop's own camera;

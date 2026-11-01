@@ -297,6 +297,77 @@ class TutorSocketTest(unittest.TestCase):
         self.assertFalse(self.session.texts[2][1])
         self.assertNotIn("answer them now", self.session.texts[2][0])
 
+    def test_board_results_tell_the_tutor_to_stop(self):
+        # Gemini Live chained board calls and talked on by itself after
+        # each result; the note asks it to wait for the student.
+        from python_backend.tutor_mode import BOARD_SHOWN_NOTE
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "tool_response", "id": "b1", "name": "showOnBoard",
+                                     "response": {"ok": True}}))
+            ws.send_text(json.dumps({"type": "tool_response", "id": "b2", "name": "drawDiagram",
+                                     "response": {"ok": False, "error": "bad spec"}}))
+            self.wait_for(lambda: len(self.session.tool_responses) >= 2)
+        ok, bad = self.session.tool_responses[:2]
+        self.assertEqual(ok["response"]["note"], BOARD_SHOWN_NOTE)
+        self.assertNotIn("note", bad["response"])  # errors still ask for a fix
+
+    def test_no_second_answer_once_the_tutor_has_answered(self):
+        # The tutor ignored "just say let me look" and answered in full;
+        # a reading landing afterwards must not make it say it all again.
+        img = base64.b64encode(b"page").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 2)
+            self.incoming.put({"serverContent": {"inputTranscription": {"text": "is this right?"}}})
+            self.incoming.put({"serverContent": {"outputTranscription": {
+                "text": "Yes, you've got it right, now how could you check your answer?"}}})
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            for _ in range(3):
+                self.next_of(ws, "gemini")
+            self.read_gate.set()
+            self.next_of(ws, "paper_read")
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+        note, complete = self.session.texts[2]
+        self.assertFalse(complete)
+        self.assertNotIn("answer them now", note)
+
+    def test_board_reminder_rides_on_the_page_note(self):
+        # After a couple of tutor turns without a board tool, the next
+        # page note reminds the tutor to use the board; a board call resets it.
+        from python_backend.tutor_mode import BOARD_REMINDER
+        img = base64.b64encode(b"page").decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            for _ in range(2):
+                self.incoming.put({"serverContent": {"turnComplete": True}})
+                self.next_of(ws, "gemini")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+            self.incoming.put({"toolCall": {"functionCalls": [{"id": "b1", "name": "showOnBoard", "args": {}}]}})
+            self.next_of(ws, "gemini")
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            self.next_of(ws, "gemini")
+            self.next_of(ws, "gemini")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 5)
+            # Board used last turn: no reminder.
+            self.incoming.put({"toolCall": {"functionCalls": [{"id": "b2", "name": "drawDiagram", "args": {}}]}})
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            self.next_of(ws, "gemini")
+            self.next_of(ws, "gemini")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 7)
+        first, second, third = self.session.texts[2][0], self.session.texts[4][0], self.session.texts[6][0]
+        self.assertTrue(first.endswith(BOARD_REMINDER))
+        # showOnBoard reset the count, then two plain turns: reminded again.
+        self.assertTrue(second.endswith(BOARD_REMINDER))
+        self.assertNotIn(BOARD_REMINDER, third)
+        self.assertIn("<page>", third)
+
 
 if __name__ == "__main__":
     unittest.main()

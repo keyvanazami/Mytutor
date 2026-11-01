@@ -3,6 +3,9 @@ import unittest
 
 from python_backend.openai_realtime import gemini_tools_to_openai
 from python_backend.tutor_mode import (
+    BOARD_REMINDER,
+    BOARD_RULES,
+    BOARD_TOOL_NAMES,
     NATURAL_TUTOR_VOICE,
     PAPER_NUDGE_TEXT,
     SOCRATIC_RULES,
@@ -29,7 +32,7 @@ class TutorModeTest(unittest.TestCase):
             self.assertIn(needle, fd.description)
         text = build_tutor_system_instruction()
         self.assertIn("redraw the relevant part on the board with drawDiagram", text)
-        self.assertIn("not hand-made svg", text)
+        self.assertIn("drawDiagram for every shape", text)
 
     def test_instruction_mentions_tools(self):
         text = build_tutor_system_instruction()
@@ -58,6 +61,20 @@ class TutorModeTest(unittest.TestCase):
         for needle in ("one or two sentences", "Never mention tools", "Let me take a look",
                        "Do not repeat yourself", "If they interrupt"):
             self.assertIn(needle, NATURAL_TUTOR_VOICE)
+
+    def test_uses_the_board_proactively(self):
+        text = build_tutor_system_instruction()
+        self.assertIn(BOARD_RULES, text)
+        for needle in ("almost every time", "Show it as you say it",
+                       "write it on the board", "One idea per board", "clearBoard"):
+            self.assertIn(needle, BOARD_RULES)
+        self.assertIn("put it on the board", text)
+        # Board rules never loosen rule 1.
+        self.assertIn("Never put the answer", BOARD_RULES)
+        # Every board tool the model has counts as using the board.
+        names = {fd.name for fd in build_tutor_tool_declarations(animations=True)[0].function_declarations}
+        self.assertEqual(BOARD_TOOL_NAMES, names - {"lookAtPaper", "clearBoard"})
+        self.assertIn("board", BOARD_REMINDER)
 
     def test_relook_after_context_drops(self):
         self.assertIn("no longer sure which problem", build_tutor_system_instruction())
