@@ -310,6 +310,40 @@ const paperCamera = new PaperCamera({
   preview: paperPreview,
 });
 
+// ---------- Your page (side pane) ----------
+// Shows the student the last photo the tutor got, next to the board. It
+// mirrors the debug preview, so it is the same cropped (and, when the
+// camera is set up that way, turned) image the model saw: no extra capture.
+
+const pagePane = $("page-pane");
+const pageBtn = $("page-btn");
+const pageImage = $("page-image");
+const pageEmpty = $("page-empty");
+const PAGE_PANE_KEY = "mytutor.pagePane";
+
+function setPagePane(on) {
+  pagePane.hidden = !on;
+  pageBtn.setAttribute("aria-pressed", String(on));
+  try {
+    localStorage.setItem(PAGE_PANE_KEY, on ? "1" : "0");
+  } catch {}
+}
+
+let pagePaneInitial = true;
+try {
+  pagePaneInitial = localStorage.getItem(PAGE_PANE_KEY) !== "0";
+} catch {}
+if (params.has("page")) pagePaneInitial = params.get("page") !== "0";
+setPagePane(pagePaneInitial);
+pageBtn.addEventListener("click", () => setPagePane(pagePane.hidden));
+$("page-hide").addEventListener("click", () => setPagePane(false));
+
+paperPreview.addEventListener("load", () => {
+  pageImage.src = paperPreview.src;
+  pageImage.hidden = false;
+  pageEmpty.hidden = true;
+});
+
 // Debug panel camera picker. "Automatic" skips the laptop's own camera;
 // a pick is remembered on this device.
 async function refreshCameraPicker() {

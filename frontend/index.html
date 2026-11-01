@@ -22,6 +22,7 @@
       <span id="status-dot" class="status-dot" title="Not connected"></span>
       <span class="spacer"></span>
       <button id="start-btn" class="start-btn">Start</button>
+      <button id="page-btn" class="page-btn" aria-pressed="true" aria-controls="page-pane" title="Show or hide your page">My page</button>
       <button id="debug-btn" class="debug-btn" aria-pressed="false" title="Show debug panel">Debug</button>
     </header>
 
@@ -50,6 +51,17 @@
           <span class="thinking-label"><span id="thinking-text">Thinking</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></span>
         </div>
       </section>
+
+      <aside id="page-pane" class="page-pane" aria-label="Your page">
+        <div class="page-pane-head">
+          <span>Your page</span>
+          <button type="button" id="page-hide" class="page-hide" title="Hide your page" aria-label="Hide your page">&rsaquo;</button>
+        </div>
+        <div class="page-pane-body">
+          <img id="page-image" class="page-image" alt="The latest photo of your page" hidden />
+          <p id="page-empty" class="page-empty">Your page shows here once the tutor looks at it.</p>
+        </div>
+      </aside>
 
       <aside id="debug-panel" class="debug-panel" hidden>
         <div class="debug-section">
