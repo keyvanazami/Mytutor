@@ -356,4 +356,11 @@ class ToolStatusTest(unittest.TestCase):
         self.server.studio = None
         tools = self.server.tutor_tool_status()
         off = {t["name"]: t["note"] for t in tools if not t["ready"]}
-        self.assertEqual(off, {ANIMATION_TOOL_NAME: "no GEMINI_API_KEY", "page reader": "no GEMINI_API_KEY"})
+        self.assertEqual(
+            off,
+            {
+                ANIMATION_TOOL_NAME: "no GEMINI_API_KEY",
+                "animation prebuild": "needs explainWithAnimation",
+                "page reader": "no GEMINI_API_KEY",
+            },
+        )

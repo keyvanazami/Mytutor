@@ -196,6 +196,13 @@ def _animation_tool() -> types.FunctionDeclaration:
                     type="STRING",
                     description="What hints you already gave and what they still don't get.",
                 ),
+                "usePrepared": types.Schema(
+                    type="BOOLEAN",
+                    description=(
+                        "True to play the animation a note said was prepared "
+                        "for this problem; it appears at once."
+                    ),
+                ),
             },
             required=["concept", "plan", "whyStuck"],
         ),
@@ -376,6 +383,14 @@ ANIMATION_RULES = (
     "animation of this' and keep going with a small hint while it is drawn. "
     "When the note says it is on the board, point out the key moment and ask "
     "how it fits their step. If it fails, carry on with showOnBoard."
+    "\n\nPrepared animations: once you know the problem, an animation of its "
+    "method may be drawn ahead of time, and a note will say it is ready. Don't "
+    "mention it until it is needed. Offer it (ask, don't just play it) in two "
+    "cases only: when the student is really stuck by the rule above, or as a "
+    "short recap once they have finished the problem themselves ('Want to see "
+    "a quick animation of how this works?'). If they say yes, call "
+    "explainWithAnimation with usePrepared true; it plays at once. If they say "
+    "no, move on and don't offer it again for that problem."
 )
 
 
