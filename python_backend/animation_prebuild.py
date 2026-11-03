@@ -18,7 +18,8 @@ This module starts the work early instead:
 
 If the student moves to another problem, the unfinished build for the
 old one is cancelled (unless the tutor already asked for it) and the new
-one starts. Finished videos are kept per problem, so going back plays the
+one starts. A matching prebuilt library animation (animation_library.py)
+is used at once instead of rendering. Finished videos are kept per problem, so going back plays the
 earlier one, also in a later session for the same homework.
 
 Cost controls (env): ANIMATION_PREBUILD=0 turns it off;
@@ -276,6 +277,21 @@ class AnimationPrebuilder:
             problem.state = "ready"
             await self._send(problem)
             await self._ready(problem)
+            return
+        # A prebuilt library animation of this method: ready at once, and
+        # it doesn't count toward the renders cap.
+        lib_key = await self.studio.lookup(problem.concept, problem.plan, problem.avoid)
+        if self.problem is not problem:
+            return  # the student moved on while we looked
+        if lib_key:
+            problem.key, problem.state = lib_key, "ready"
+            self.studio.prepared[problem.fingerprint] = lib_key
+            await self._send(problem)
+            await self._ready(problem)
+            return
+        if not self.studio.can_render:
+            problem.state, problem.error = "failed", "not in the library (manim not installed)"
+            await self._send(problem)
             return
         if self.renders >= self.max_renders:
             problem.state = "limit"

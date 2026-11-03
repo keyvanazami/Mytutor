@@ -1,0 +1,297 @@
+"""Prebuilt AP animation library (animation_library.py) and its use by the
+studio and the prebuilder before anything is written or rendered."""
+import ast
+import asyncio
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from python_backend.animation_library import (
+    AnimationLibrary,
+    LibraryEntry,
+    LibraryMatcher,
+    choose_prompt,
+    parse_choice,
+    shows_avoided,
+    words,
+)
+from python_backend.animation_prebuild import AnimationPrebuilder
+from python_backend.animations import AnimationStudio, is_valid_key
+
+REPO = Path(__file__).resolve().parents[2]
+LIB = REPO / "animation_library"
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location("animation_library_script", REPO / "scripts" / "animation_library.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class IndexTest(unittest.TestCase):
+    """The committed index matches the scene files and is usable."""
+
+    def setUp(self):
+        self.index = json.loads((LIB / "index.json").read_text(encoding="utf-8"))
+        self.entries = self.index["animations"]
+
+    def test_index_is_up_to_date_with_the_scenes(self):
+        built = _script().build_index()
+        self.assertEqual(built, self.index, "run: python scripts/animation_library.py index")
+
+    def test_every_entry_points_at_a_real_scene(self):
+        ids = [e["id"] for e in self.entries]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertGreaterEqual(len(ids), 70)
+        for e in self.entries:
+            scene = LIB / e["scene_file"]
+            self.assertTrue(scene.is_file(), e["id"])
+            tree = ast.parse(scene.read_text(encoding="utf-8"))
+            classes = [n.name for n in tree.body if isinstance(n, ast.ClassDef)]
+            self.assertEqual(classes, [e["scene_class"]], e["id"])
+            self.assertEqual(e["video"], f"videos/{e['id']}.mp4")
+            self.assertTrue(e["tags"] and e["concept"] and e["description"], e["id"])
+            self.assertTrue(set(e["courses"]) <= {"AP Precalculus", "AP Calculus AB", "AP Calculus BC"}, e["id"])
+
+    def test_covers_every_course_unit(self):
+        units = {e["unit"].split(":")[0] for e in self.entries}
+        for n in range(1, 11):
+            self.assertIn(f"Calc {n}", units)
+        for n in range(1, 4):
+            self.assertIn(f"Precalc {n}", units)
+
+    def test_scenes_only_use_text_so_no_latex_is_needed(self):
+        for e in self.entries:
+            code = (LIB / e["scene_file"]).read_text(encoding="utf-8")
+            for name in ("MathTex(", "Tex(", "include_numbers=True", "add_coordinates"):
+                self.assertNotIn(name, code, e["id"])
+
+    def test_keys_are_valid_video_keys(self):
+        lib = AnimationLibrary.load(LIB)
+        keys = {e.key for e in lib.entries}
+        self.assertEqual(len(keys), len(lib.entries))
+        self.assertTrue(all(is_valid_key(k) for k in keys))
+
+
+class WordMatchTest(unittest.TestCase):
+    def setUp(self):
+        self.lib = AnimationLibrary.load(LIB)
+
+    def top(self, query):
+        return [e.id for _, e in self.lib.shortlist(query, rendered_only=False)][:3]
+
+    def test_finds_the_right_animation_by_words(self):
+        cases = {
+            "the chain rule for a composite function": "chain-rule",
+            "approximating area under a curve with left and right rectangles": "riemann-sums",
+            "why the derivative of sin x is cos x": "derivatives-sin-cos",
+            "volume of a solid of revolution with washers": "volume-disc-washer",
+            "interval of convergence of a power series": "power-series-interval",
+            "implicit differentiation of a circle": "implicit-differentiation",
+            "separating variables in dy/dt = ky": "separation-of-variables",
+            "l'hopital's rule for a 0/0 limit": "lhopitals-rule",
+            "related rates ladder sliding down a wall": "related-rates",
+        }
+        for query, want in cases.items():
+            self.assertEqual(self.top(query)[0], want, query)
+
+    def test_close_topics_are_both_shortlisted(self):
+        self.assertIn("sinusoidal-transformations", self.top("amplitude and period of a sine graph")[:2])
+
+    def test_word_match_alone_never_claims_an_unrelated_idea(self):
+        with tempfile.TemporaryDirectory() as t:
+            every = fake_library(Path(t), *[e.id for e in self.lib.entries])
+            m = LibraryMatcher(every)  # no model: word match only
+            for query in ("dividing fractions with pizza slices", "solving a two-step equation",
+                          "products of things", "graphing a line from its slope"):
+                self.assertIsNone(asyncio.run(m.find(query)), query)
+            self.assertEqual(asyncio.run(m.find("the chain rule for composite functions")).id, "chain-rule")
+
+    def test_words_are_normalised(self):
+        self.assertEqual(words("Derivatives of the Functions"), words("derivative function"))
+        self.assertIn("x2", words("x² + 1"))
+
+
+class AvoidTest(unittest.TestCase):
+    def test_skips_an_entry_showing_the_students_problem(self):
+        e = LibraryEntry(id="u", title="u-sub", concept="u-substitution", example="∫ 2x cos(x²) dx")
+        self.assertTrue(shows_avoided(e, "∫ 2x cos(x^2) dx, sin(x^2) + C"))
+        self.assertFalse(shows_avoided(e, "∫ 3x² eˣ³ dx"))
+        self.assertFalse(shows_avoided(e, ""))
+        self.assertFalse(shows_avoided(e, "x, 2"))  # single symbols don't count
+
+
+def fake_library(tmp: Path, *ids_with_video: str) -> AnimationLibrary:
+    src = json.loads((LIB / "index.json").read_text(encoding="utf-8"))
+    (tmp / "index.json").write_text(json.dumps(src), encoding="utf-8")
+    (tmp / "videos").mkdir()
+    for i in ids_with_video:
+        (tmp / "videos" / f"{i}.mp4").write_bytes(b"mp4")
+    return AnimationLibrary.load(tmp)
+
+
+class MatcherTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.lib = fake_library(Path(self.tmp.name), "chain-rule", "riemann-sums", "product-rule")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_model_picks_from_the_shortlist(self):
+        seen = {}
+
+        async def choose(request, cands):
+            seen["ids"] = [c.id for c in cands]
+            seen["prompt"] = choose_prompt(request, cands)
+            return "chain-rule"
+
+        m = LibraryMatcher(self.lib, choose)
+        e = asyncio.run(m.find("differentiating a function inside another function", "gears turning at different rates"))
+        self.assertEqual(e.id, "chain-rule")
+        self.assertIn("chain-rule", seen["ids"])
+        self.assertNotIn("limit-intuition", seen["ids"])  # not rendered here
+        self.assertIn("same idea", seen["prompt"].lower())
+
+    def test_model_can_say_none(self):
+        async def choose(request, cands):
+            return ""
+
+        self.assertIsNone(asyncio.run(LibraryMatcher(self.lib, choose).find("the chain rule")))
+
+    def test_word_match_when_the_model_fails(self):
+        async def choose(request, cands):
+            raise RuntimeError("quota")
+
+        m = LibraryMatcher(self.lib, choose)
+        self.assertEqual(asyncio.run(m.find("the chain rule for composite functions")).id, "chain-rule")
+        self.assertIsNone(asyncio.run(m.find("products of things")))  # weak words alone aren't enough
+
+    def test_nothing_rendered_nothing_found(self):
+        with tempfile.TemporaryDirectory() as t:
+            empty = fake_library(Path(t))
+            self.assertIsNone(asyncio.run(LibraryMatcher(empty).find("the chain rule")))
+
+    def test_parse_choice(self):
+        cands = [self.lib.get("chain-rule")]
+        self.assertEqual(parse_choice('{"id": "chain-rule"}', cands), "chain-rule")
+        self.assertEqual(parse_choice('{"id": "none"}', cands), "")
+        self.assertIsNone(parse_choice('{"id": "made-up"}', cands))
+        self.assertIsNone(parse_choice("nope", cands))
+
+
+class StudioUsesLibraryTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        (root / "lib").mkdir()
+        self.lib = fake_library(root / "lib", "chain-rule")
+        self.out = root / "out"
+        self.writes, self.renders, self.asks = [], [], []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def studio(self, *, render=True, choice="chain-rule"):
+        async def generate(prompt):
+            self.writes.append(prompt)
+            return "```python\nfrom manim import *\nclass MathScene(Scene):\n    def construct(self):\n        pass\n```"
+
+        async def do_render(code, out):
+            self.renders.append(code)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(b"mp4")
+
+        async def choose(request, cands):
+            self.asks.append(request)
+            return choice
+
+        return AnimationStudio(generate, do_render if render else None, out_dir=self.out,
+                               library=LibraryMatcher(self.lib, choose))
+
+    def test_library_video_plays_without_writing_or_rendering(self):
+        async def run():
+            s = self.studio()
+            r = await s.make("the chain rule", "gears", "d/dx sin(5x)")
+            self.assertTrue(r.ok and r.cached)
+            self.assertEqual(r.library_id, "chain-rule")
+            self.assertEqual(r.key, self.lib.get("chain-rule").key)
+            self.assertTrue(is_valid_key(r.key))
+            self.assertEqual(s.video_path(r.key), self.lib.video_path(self.lib.get("chain-rule")))
+            self.assertTrue(s.has_video(r.key))
+            await s.make("the chain rule", "gears", "d/dx sin(5x)")
+            self.assertEqual((self.writes, self.renders, len(self.asks)), ([], [], 1))  # lookup remembered
+
+        asyncio.run(run())
+
+    def test_falls_back_to_drawing_when_nothing_matches(self):
+        async def run():
+            s = self.studio(choice="")
+            r = await s.make("the chain rule", "a different picture")
+            self.assertTrue(r.ok)
+            self.assertEqual(r.library_id, "")
+            self.assertEqual(len(self.renders), 1)
+
+        asyncio.run(run())
+
+    def test_library_only_studio_fails_cleanly(self):
+        async def run():
+            s = self.studio(render=False, choice="")
+            self.assertFalse(s.can_render)
+            r = await s.make("dividing fractions")
+            self.assertFalse(r.ok)
+            self.assertIn("manim is not installed", r.error)
+            self.assertEqual(self.writes, [])  # no Gemini call for a scene it can't render
+            hit = await self.studio(render=False).make("the chain rule")
+            self.assertTrue(hit.ok)
+
+        asyncio.run(run())
+
+    def test_prebuilder_uses_the_library_without_counting_a_render(self):
+        async def run():
+            notes, ready = [], []
+
+            async def identify(page, current):
+                return {"problem": "Find d/dx sin(5x)", "same": False, "concept": "the chain rule",
+                        "plan": "gears", "avoid": "sin(5x), 5cos(5x)"}
+
+            async def status(msg):
+                notes.append(msg)
+
+            async def on_ready(p):
+                ready.append(p)
+
+            s = self.studio()
+            pre = AnimationPrebuilder(s, identify, status=status, on_ready=on_ready, min_gap=0)
+            self.assertTrue(pre.see_page("Find d/dx sin(5x)\nLast line: cos(5x)"))
+            await pre._check_task
+            self.assertEqual(pre.problem.state, "ready")
+            self.assertEqual(pre.problem.key, self.lib.get("chain-rule").key)
+            self.assertEqual(pre.renders, 0)
+            self.assertEqual(len(ready), 1)
+            self.assertEqual(self.renders, [])
+            self.assertEqual(notes[-1]["state"], "ready")
+            res = await pre.result(pre.prepared())
+            self.assertTrue(res.ok and res.cached)
+
+        asyncio.run(run())
+
+
+class ServerToolStatusTest(unittest.TestCase):
+    def test_library_videos_turn_the_tool_on_without_manim(self):
+        from python_backend import animations
+
+        with mock.patch.object(animations, "manim_command", return_value=None), \
+                mock.patch.object(animations, "rendered_count", return_value=3):
+            self.assertIsNone(animations.animations_off_reason(object()))
+        with mock.patch.object(animations, "manim_command", return_value=None), \
+                mock.patch.object(animations, "rendered_count", return_value=0):
+            self.assertIn("manim not installed", animations.animations_off_reason(object()))
+
+
+if __name__ == "__main__":
+    unittest.main()

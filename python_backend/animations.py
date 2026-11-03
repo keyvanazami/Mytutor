@@ -19,6 +19,12 @@ It then runs with a scrubbed environment (no API keys), a temp working
 directory, CPU/file-size limits and a wall-clock timeout. That is a
 filter, not a real sandbox; see README "Math animations".
 
+Before any of that, the studio looks in the prebuilt library
+(animation_library.py: hand-written scenes for AP Precalculus and AP
+Calculus AB/BC, rendered ahead of time) and plays a matching video at
+once instead of writing a new one. With library videos but no manim,
+only library animations are offered.
+
 Knobs (env): ANIMATIONS=0 turns it off, GEMINI_ANIMATION_MODEL picks the
 code model, ANIMATION_QUALITY l|m|h, ANIMATION_RENDER_TIMEOUT (seconds),
 ANIMATION_DIR, MANIM_CMD (e.g. "/path/to/venv/bin/manim"),
@@ -42,6 +48,8 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from google.genai import types
+
+from .animation_library import LibraryMatcher, load_matcher, rendered_count
 
 log = logging.getLogger(__name__)
 
@@ -362,6 +370,7 @@ class AnimationResult:
     key: str
     error: str = ""
     cached: bool = False
+    library_id: str = ""  # set when the video came from the prebuilt library
 
     @property
     def url(self) -> str:
@@ -375,17 +384,21 @@ class AnimationStudio:
     def __init__(
         self,
         generate: GenerateFn,
-        render: RenderFn,
+        render: RenderFn | None,
         *,
         out_dir: Path = ANIMATION_DIR,
         allow_latex: bool = False,
         attempts: int = MAX_ATTEMPTS,
+        library: LibraryMatcher | None = None,
     ) -> None:
         self._generate = generate
         self._render = render
         self.out_dir = Path(out_dir)
         self.allow_latex = allow_latex
         self.attempts = max(1, attempts)
+        # Prebuilt videos (animation_library.py), checked before writing one.
+        self.library = library
+        self._library_hits: dict[str, str] = {}  # request key -> library video key ("" = none)
         self._lock = asyncio.Lock()
         self._jobs: dict[str, asyncio.Task] = {}
         # Live tool calls waiting on each job. A background (pre)build
@@ -397,7 +410,33 @@ class AnimationStudio:
         self.prepared: dict[str, str] = {}
 
     def video_path(self, key: str) -> Path:
+        if self.library is not None:
+            entry = self.library.library.by_key(key)
+            if entry is not None:
+                return self.library.library.video_path(entry)
         return self.out_dir / f"{key}.mp4"
+
+    @property
+    def can_render(self) -> bool:
+        """False when only library videos can be shown (no manim here)."""
+        return self._render is not None
+
+    async def lookup(self, concept: str, plan: str = "", avoid: str = "") -> str | None:
+        """The video key of a prebuilt library animation for this idea, or
+        None. Remembered per request, so asking again costs nothing."""
+        if self.library is None:
+            return None
+        key = self.key_for(concept, plan, avoid)
+        if key not in self._library_hits:
+            try:
+                entry = await self.library.find(concept, plan, avoid)
+            except Exception:  # noqa: BLE001
+                log.exception("library lookup failed")
+                return None  # not remembered: try again next time
+            self._library_hits[key] = entry.key if entry is not None and self.library.library.has_video(entry) else ""
+            if entry is not None:
+                log.info("[animations] library hit for %r: %s", concept, entry.id)
+        return self._library_hits[key] or None
 
     def key_for(self, concept: str, plan: str = "", avoid: str = "") -> str:
         return cache_key(concept, plan, avoid, allow_latex=self.allow_latex)
@@ -418,6 +457,10 @@ class AnimationStudio:
         key = self.key_for(concept, plan, avoid)
         if self.has_video(key):
             return AnimationResult(True, key, cached=True)
+        lib_key = await self.lookup(concept, plan, avoid)
+        if lib_key:
+            entry = self.library.library.by_key(lib_key)
+            return AnimationResult(True, lib_key, cached=True, library_id=entry.id if entry else "")
         job = self._jobs.get(key)
         if job is None:
             job = asyncio.create_task(self._make(key, concept, plan, avoid))
@@ -447,6 +490,8 @@ class AnimationStudio:
         return True
 
     async def _make(self, key: str, concept: str, plan: str, avoid: str) -> AnimationResult:
+        if self._render is None:
+            return AnimationResult(False, key, error="not in the animation library, and manim is not installed to draw a new one")
         prompt = scene_prompt(concept, plan, avoid, allow_latex=self.allow_latex)
         ask = prompt
         error = ""
@@ -486,7 +531,7 @@ def animations_off_reason(client: Any) -> str | None:
         return "turned off (ANIMATIONS=0)"
     if client is None:
         return "no GEMINI_API_KEY"
-    if manim_command() is None:
+    if manim_command() is None and rendered_count() == 0:
         return "manim not installed; see README"
     return None
 
@@ -495,13 +540,17 @@ def build_studio(client: Any) -> AnimationStudio | None:
     """The server's studio, or None when animations can't run here."""
     if not ANIMATIONS_ENABLED or client is None:
         return None
+    library = load_matcher(client)
     cmd = manim_command()
     if cmd is None:
-        log.info("[animations] manim not found; explainWithAnimation is off (see README)")
-        return None
+        if library is None:
+            log.info("[animations] manim not found; explainWithAnimation is off (see README)")
+            return None
+        log.info("[animations] manim not found; only prebuilt library animations can play")
+        return AnimationStudio(gemini_scene_writer(client), None, library=library)
     latex = latex_available()
     log.info("[animations] on: %s, LaTeX %s", " ".join(cmd), "yes" if latex else "no (Text only)")
-    return AnimationStudio(gemini_scene_writer(client), manim_renderer(cmd), allow_latex=latex)
+    return AnimationStudio(gemini_scene_writer(client), manim_renderer(cmd), allow_latex=latex, library=library)
 
 
 # ---------- Notes for the live tutor ----------

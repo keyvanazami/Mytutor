@@ -334,7 +334,9 @@ class ToolStatusTest(unittest.TestCase):
         from unittest import mock
         self.server.agent = SimpleNamespace(client=object())
         self.server.studio = None
-        with mock.patch("python_backend.animations.manim_command", return_value=None):
+        # No manim and no rendered library videos (those would turn it on).
+        with mock.patch("python_backend.animations.manim_command", return_value=None), \
+                mock.patch("python_backend.animations.rendered_count", return_value=0):
             tools = self.server.tutor_tool_status()
         self.assertIn("showManipulative", self.names(tools, True))
         self.assertIn("page reader", self.names(tools, True))

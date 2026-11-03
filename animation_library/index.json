@@ -1,0 +1,2488 @@
+{
+  "about": "Prebuilt Manim animations for AP Precalculus and AP Calculus AB/BC. Generated from the META dicts in scenes/ by scripts/animation_library.py index; edit the scene files, not this file. Videos are rendered locally into videos/.",
+  "version": 1,
+  "animations": [
+    {
+      "id": "continuity",
+      "title": "Continuity and the three kinds of break",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 1: Limits and continuity",
+      "ced_topics": [
+        "1.10",
+        "1.11",
+        "1.12",
+        "1.13"
+      ],
+      "concept": "continuity at a point: f(a) is defined, the limit exists, and they are equal; removable, jump and infinite discontinuities",
+      "description": "Three small graphs show a hole (removable), a jump, and a vertical asymptote (infinite), then a checklist of the three conditions for continuity.",
+      "tags": [
+        "continuity",
+        "continuous",
+        "discontinuity",
+        "removable discontinuity",
+        "jump discontinuity",
+        "infinite discontinuity",
+        "vertical asymptote",
+        "piecewise"
+      ],
+      "aliases": [
+        "is the function continuous",
+        "types of discontinuities",
+        "three conditions of continuity"
+      ],
+      "example": "generic hole, jump and asymptote sketches",
+      "scene_file": "scenes/calc-1-limits/continuity.py",
+      "scene_class": "Continuity",
+      "video": "videos/continuity.mp4"
+    },
+    {
+      "id": "intermediate-value-theorem",
+      "title": "The intermediate value theorem",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 1: Limits and continuity",
+      "ced_topics": [
+        "1.16"
+      ],
+      "concept": "the intermediate value theorem: a continuous function on [a, b] takes every value between f(a) and f(b)",
+      "description": "A continuous curve from f(1) = −1 to f(4) = 3; a horizontal line at y = 1 must cross it somewhere between, shown by the crossing point. A broken graph shows why continuity is needed.",
+      "tags": [
+        "intermediate value theorem",
+        "IVT",
+        "continuous",
+        "existence",
+        "root",
+        "zero",
+        "closed interval"
+      ],
+      "aliases": [
+        "show there is a solution",
+        "must cross zero",
+        "existence theorem"
+      ],
+      "example": "f(1) = −1, f(4) = 3, value 1",
+      "scene_file": "scenes/calc-1-limits/intermediate-value-theorem.py",
+      "scene_class": "IntermediateValueTheorem",
+      "video": "videos/intermediate-value-theorem.mp4"
+    },
+    {
+      "id": "limit-intuition",
+      "title": "What a limit means",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 1: Limits and continuity",
+      "ced_topics": [
+        "1.2",
+        "1.3",
+        "1.5"
+      ],
+      "concept": "the limit of f(x) as x approaches a is the value f(x) gets close to, even if f(a) itself is missing or different",
+      "description": "A graph with a hole at x = 2. Points slide in from the left and from the right; their heights close in on 4 although f(2) is not defined.",
+      "tags": [
+        "limit",
+        "limits",
+        "approaching",
+        "hole",
+        "removable discontinuity",
+        "limit notation",
+        "graph"
+      ],
+      "aliases": [
+        "what does lim mean",
+        "limit from a graph",
+        "limit at a hole"
+      ],
+      "example": "f(x) = (x² − 4)/(x − 2), limit 4 at x = 2",
+      "scene_file": "scenes/calc-1-limits/limit-intuition.py",
+      "scene_class": "LimitIntuition",
+      "video": "videos/limit-intuition.mp4"
+    },
+    {
+      "id": "limits-at-infinity",
+      "title": "Limits at infinity and horizontal asymptotes",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 1: Limits and continuity",
+      "ced_topics": [
+        "1.15"
+      ],
+      "concept": "the limit as x goes to infinity, horizontal asymptotes, and comparing the leading terms of a rational function",
+      "description": "y = (2x + 1)/(x + 1) is traced far to the right; a table shows the +1s stop mattering and the value approaches 2x/x = 2, the horizontal asymptote.",
+      "tags": [
+        "limit at infinity",
+        "horizontal asymptote",
+        "end behavior",
+        "rational function",
+        "leading terms",
+        "dominant term"
+      ],
+      "aliases": [
+        "limit as x goes to infinity",
+        "degree of numerator and denominator",
+        "x approaches infinity"
+      ],
+      "example": "(2x + 1)/(x + 1) → 2",
+      "scene_file": "scenes/calc-1-limits/limits-at-infinity.py",
+      "scene_class": "LimitsAtInfinity",
+      "video": "videos/limits-at-infinity.mp4"
+    },
+    {
+      "id": "one-sided-limits",
+      "title": "Left-hand and right-hand limits",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 1: Limits and continuity",
+      "ced_topics": [
+        "1.5",
+        "1.6"
+      ],
+      "concept": "one-sided limits; the two-sided limit exists only when the left and right limits agree",
+      "description": "A piecewise graph with a jump at x = 1. A dot approaches from the left (height 1) and from the right (height 3); since they disagree, the two-sided limit does not exist.",
+      "tags": [
+        "one-sided limit",
+        "left-hand limit",
+        "right-hand limit",
+        "jump discontinuity",
+        "piecewise",
+        "limit does not exist",
+        "DNE"
+      ],
+      "aliases": [
+        "limit from the left",
+        "limit from the right",
+        "when does a limit not exist"
+      ],
+      "example": "piecewise jump at x = 1 from 1 to 3",
+      "scene_file": "scenes/calc-1-limits/one-sided-limits.py",
+      "scene_class": "OneSidedLimits",
+      "video": "videos/one-sided-limits.mp4"
+    },
+    {
+      "id": "squeeze-theorem",
+      "title": "The squeeze theorem",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 1: Limits and continuity",
+      "ced_topics": [
+        "1.8"
+      ],
+      "concept": "the squeeze (sandwich) theorem: a function trapped between two functions with the same limit has that limit too",
+      "description": "x² sin(1/x) wiggles between y = x² and y = −x²; both outer curves go to 0 at x = 0, so the trapped function is squeezed to 0.",
+      "tags": [
+        "squeeze theorem",
+        "sandwich theorem",
+        "bounded",
+        "oscillating",
+        "limit",
+        "sin(1/x)",
+        "inequalities"
+      ],
+      "aliases": [
+        "pinching theorem",
+        "trapped between two functions"
+      ],
+      "example": "x² sin(1/x) between ±x²",
+      "scene_file": "scenes/calc-1-limits/squeeze-theorem.py",
+      "scene_class": "SqueezeTheorem",
+      "video": "videos/squeeze-theorem.mp4"
+    },
+    {
+      "id": "alternating-series",
+      "title": "Alternating series test and error bound",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.7",
+        "10.9",
+        "10.12"
+      ],
+      "concept": "alternating series test: if the terms shrink in size and go to 0, the alternating series converges; the error after n terms is at most the next term; absolute vs conditional convergence",
+      "description": "Partial sums of 1 − 1/2 + 1/3 − 1/4 + … hop back and forth on a number line with shrinking steps, closing in on ln 2 ≈ 0.693; the gap to the limit is always smaller than the next step.",
+      "tags": [
+        "alternating series",
+        "alternating series test",
+        "error bound",
+        "alternating series remainder",
+        "conditional convergence",
+        "absolute convergence",
+        "partial sums"
+      ],
+      "aliases": [
+        "alternating harmonic series",
+        "error less than the next term",
+        "conditionally convergent"
+      ],
+      "example": "1 − 1/2 + 1/3 − 1/4 + … = ln 2",
+      "scene_file": "scenes/calc-10-series/alternating-series.py",
+      "scene_class": "AlternatingSeries",
+      "video": "videos/alternating-series.mp4"
+    },
+    {
+      "id": "comparison-tests",
+      "title": "Direct and limit comparison tests",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.6"
+      ],
+      "concept": "comparison tests: a positive series smaller than a convergent one converges, larger than a divergent one diverges; the limit comparison test compares aₙ/bₙ with a known series",
+      "description": "Bars of 1/(n² + 1) sit under bars of 1/n², whose sum is finite, so the smaller series converges; then the limit of the ratio of the two terms is 1, a positive finite number, for the limit comparison test.",
+      "tags": [
+        "comparison test",
+        "direct comparison test",
+        "limit comparison test",
+        "series",
+        "converge",
+        "diverge",
+        "bigger than",
+        "smaller than",
+        "p-series"
+      ],
+      "aliases": [
+        "compare to a p-series",
+        "limit comparison",
+        "smaller than a convergent series"
+      ],
+      "example": "Σ 1/(n² + 1) vs Σ 1/n²",
+      "scene_file": "scenes/calc-10-series/comparison-tests.py",
+      "scene_class": "ComparisonTests",
+      "video": "videos/comparison-tests.mp4"
+    },
+    {
+      "id": "geometric-series",
+      "title": "Geometric series",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.1",
+        "10.2"
+      ],
+      "concept": "geometric series a + ar + ar² + … converge to a/(1 − r) when |r| < 1 and diverge otherwise; partial sums",
+      "description": "A square is filled by halves: 1/2 + 1/4 + 1/8 + … with partial sums approaching 1, then the formula a/(1 − r) and the |r| < 1 condition with a diverging example.",
+      "tags": [
+        "geometric series",
+        "common ratio",
+        "converge",
+        "diverge",
+        "sum of infinite series",
+        "partial sums",
+        "a over 1 minus r"
+      ],
+      "aliases": [
+        "sum of a geometric series",
+        "infinite geometric sum",
+        "does the series converge"
+      ],
+      "example": "1/2 + 1/4 + 1/8 + … = 1",
+      "scene_file": "scenes/calc-10-series/geometric-series.py",
+      "scene_class": "GeometricSeries",
+      "video": "videos/geometric-series.mp4"
+    },
+    {
+      "id": "integral-test",
+      "title": "The integral test and p-series",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.4",
+        "10.5"
+      ],
+      "concept": "the integral test: a positive decreasing series behaves like the improper integral of the same function; p-series Σ 1/nᵖ converges exactly when p > 1",
+      "description": "Bars of height 1/n stand over the curve y = 1/x so the series has more area than ∫₁^∞ 1/x dx, which diverges; for 1/n² the bars sit under the curve shifted by one, whose integral converges.",
+      "tags": [
+        "integral test",
+        "p-series",
+        "harmonic series",
+        "improper integral",
+        "converge",
+        "diverge",
+        "decreasing",
+        "positive terms"
+      ],
+      "aliases": [
+        "does 1/n squared converge",
+        "p series test",
+        "compare a series with an integral"
+      ],
+      "example": "Σ 1/n vs ∫ 1/x, Σ 1/n²",
+      "scene_file": "scenes/calc-10-series/integral-test.py",
+      "scene_class": "IntegralTest",
+      "video": "videos/integral-test.mp4"
+    },
+    {
+      "id": "lagrange-error-bound",
+      "title": "Lagrange error bound",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.12"
+      ],
+      "concept": "the Lagrange error bound: the error of a degree-n Taylor polynomial is at most max|f⁽ⁿ⁺¹⁾| · |x − a|ⁿ⁺¹ / (n + 1)!",
+      "description": "The cubic Taylor polynomial of eˣ at 0 is compared with eˣ at x = 1.5; the gap (about 0.29) is bounded by M · 1.5⁴ / 4! with M = e^1.5 < 4.5, giving error < 0.95.",
+      "tags": [
+        "Lagrange error bound",
+        "Taylor remainder",
+        "error bound",
+        "remainder estimate",
+        "maximum of the next derivative",
+        "Taylor polynomial",
+        "approximation error"
+      ],
+      "aliases": [
+        "how accurate is the Taylor approximation",
+        "remainder term",
+        "error at most"
+      ],
+      "example": "eˣ, degree 3 at 0, x = 1.5",
+      "scene_file": "scenes/calc-10-series/lagrange-error-bound.py",
+      "scene_class": "LagrangeErrorBound",
+      "video": "videos/lagrange-error-bound.mp4"
+    },
+    {
+      "id": "nth-term-test",
+      "title": "The nth term test for divergence",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.3"
+      ],
+      "concept": "the nth term test: if the terms do not go to 0 the series diverges; terms going to 0 is necessary but not enough (harmonic series)",
+      "description": "Bars for terms n/(n + 1) level off at 1, so the stacked partial sums grow forever (diverges); bars for 1/n shrink to 0 but the sum still grows without bound, so the test is inconclusive there.",
+      "tags": [
+        "nth term test",
+        "divergence test",
+        "terms go to zero",
+        "series",
+        "diverges",
+        "inconclusive",
+        "harmonic series"
+      ],
+      "aliases": [
+        "test for divergence",
+        "limit of the terms",
+        "if the terms don't go to zero"
+      ],
+      "example": "Σ n/(n + 1) and Σ 1/n",
+      "scene_file": "scenes/calc-10-series/nth-term-test.py",
+      "scene_class": "NthTermTest",
+      "video": "videos/nth-term-test.mp4"
+    },
+    {
+      "id": "power-series-interval",
+      "title": "Radius and interval of convergence",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.13",
+        "10.14",
+        "10.15"
+      ],
+      "concept": "a power series converges on an interval centred at a with radius R found by the ratio test; the endpoints must be checked separately",
+      "description": "For Σ (x − 1)ⁿ / (n·2ⁿ), the ratio test gives |x − 1|/2 < 1, so the radius is 2 around x = 1; the endpoints −1 (alternating harmonic, converges) and 3 (harmonic, diverges) are tested one by one, giving [−1, 3).",
+      "tags": [
+        "power series",
+        "interval of convergence",
+        "radius of convergence",
+        "ratio test",
+        "endpoints",
+        "center",
+        "converge"
+      ],
+      "aliases": [
+        "find the interval of convergence",
+        "check the endpoints",
+        "where does the power series converge"
+      ],
+      "example": "Σ (x − 1)ⁿ / (n · 2ⁿ), interval [−1, 3)",
+      "scene_file": "scenes/calc-10-series/power-series-interval.py",
+      "scene_class": "PowerSeriesInterval",
+      "video": "videos/power-series-interval.mp4"
+    },
+    {
+      "id": "ratio-test",
+      "title": "The ratio test",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.8"
+      ],
+      "concept": "the ratio test: L = lim |aₙ₊₁/aₙ|; L < 1 converges absolutely (the series acts geometric), L > 1 diverges, L = 1 inconclusive",
+      "description": "For Σ n/2ⁿ the ratio of consecutive terms is computed for growing n and approaches 1/2, so eventually each term is about half the one before, like a convergent geometric series.",
+      "tags": [
+        "ratio test",
+        "series",
+        "absolute convergence",
+        "factorial",
+        "exponential terms",
+        "limit of ratio",
+        "inconclusive",
+        "converges",
+        "diverges"
+      ],
+      "aliases": [
+        "a n plus 1 over a n",
+        "series with factorials",
+        "ratio test limit"
+      ],
+      "example": "Σ n / 2ⁿ",
+      "scene_file": "scenes/calc-10-series/ratio-test.py",
+      "scene_class": "RatioTest",
+      "video": "videos/ratio-test.mp4"
+    },
+    {
+      "id": "taylor-polynomials",
+      "title": "Taylor polynomials",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 10: Infinite sequences and series",
+      "ced_topics": [
+        "10.11",
+        "10.13",
+        "10.14",
+        "10.15"
+      ],
+      "concept": "Taylor and Maclaurin polynomials match a function's value and derivatives at a point; adding terms f⁽ⁿ⁾(a)(x − a)ⁿ/n! hugs the curve further out; Maclaurin series of sin x, cos x, eˣ",
+      "description": "Polynomials of degree 1, 3, 5, 7 and 9 for sin x are drawn one after another, each matching more derivatives at 0 and following the sine curve over a wider stretch.",
+      "tags": [
+        "Taylor polynomial",
+        "Maclaurin polynomial",
+        "Taylor series",
+        "Maclaurin series",
+        "approximation",
+        "power series",
+        "derivatives at a point",
+        "factorial",
+        "sin x series"
+      ],
+      "aliases": [
+        "write the Taylor polynomial",
+        "third degree Taylor polynomial",
+        "series for sin x"
+      ],
+      "example": "sin x at 0: x − x³/3! + x⁵/5! − …",
+      "scene_file": "scenes/calc-10-series/taylor-polynomials.py",
+      "scene_class": "TaylorPolynomials",
+      "video": "videos/taylor-polynomials.mp4"
+    },
+    {
+      "id": "derivative-graph",
+      "title": "Building the graph of f′ from the graph of f",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 2: Differentiation, definition and basic rules",
+      "ced_topics": [
+        "2.2",
+        "2.3",
+        "5.3"
+      ],
+      "concept": "the derivative as a function: the slope of f at each x becomes the height of f′; f′ is zero at peaks and valleys",
+      "description": "A tangent line slides along a wavy cubic on top; underneath, a dot plots the tangent's slope at each x and traces out the graph of f′, crossing zero at the peak and valley.",
+      "tags": [
+        "derivative function",
+        "graph of derivative",
+        "f prime",
+        "slope",
+        "tangent line",
+        "increasing",
+        "decreasing",
+        "critical point",
+        "sketching f'"
+      ],
+      "aliases": [
+        "sketch the derivative from the graph",
+        "match f and f prime",
+        "slope graph"
+      ],
+      "example": "f(x) = x³/3 − x",
+      "scene_file": "scenes/calc-2-derivatives/derivative-graph.py",
+      "scene_class": "DerivativeGraph",
+      "video": "videos/derivative-graph.mp4"
+    },
+    {
+      "id": "derivative-of-exponential",
+      "title": "Why eˣ is its own derivative",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 2: Differentiation, definition and basic rules",
+      "ced_topics": [
+        "2.10"
+      ],
+      "concept": "the derivative of eˣ is eˣ (slope equals height), and of aˣ is aˣ ln a; derivative of ln x is 1/x",
+      "description": "Along y = eˣ a tangent's slope and the point's height are shown side by side and stay equal; then the general rules for aˣ and ln x.",
+      "tags": [
+        "exponential",
+        "derivative of e^x",
+        "natural exponential",
+        "e",
+        "a^x",
+        "ln",
+        "natural log derivative"
+      ],
+      "aliases": [
+        "d/dx e^x",
+        "derivative of 2^x",
+        "derivative of ln x"
+      ],
+      "example": "eˣ at x = −1, 0, 1",
+      "scene_file": "scenes/calc-2-derivatives/derivative-of-exponential.py",
+      "scene_class": "DerivativeOfExponential",
+      "video": "videos/derivative-of-exponential.mp4"
+    },
+    {
+      "id": "derivatives-sin-cos",
+      "title": "Why the derivative of sin is cos",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 2: Differentiation, definition and basic rules",
+      "ced_topics": [
+        "2.10"
+      ],
+      "concept": "derivatives of sine and cosine: the slope of sin x traces cos x, and the slope of cos x traces −sin x",
+      "description": "A tangent line slides along y = sin x while its slope is plotted underneath; the traced slope graph lands exactly on y = cos x.",
+      "tags": [
+        "derivative of sine",
+        "derivative of cosine",
+        "trig derivatives",
+        "sin",
+        "cos",
+        "slope",
+        "trigonometric functions"
+      ],
+      "aliases": [
+        "d/dx sin x",
+        "d/dx cos x",
+        "trig function derivatives"
+      ],
+      "example": "sin x on [0, 2π]",
+      "scene_file": "scenes/calc-2-derivatives/derivatives-sin-cos.py",
+      "scene_class": "DerivativesSinCos",
+      "video": "videos/derivatives-sin-cos.mp4"
+    },
+    {
+      "id": "differentiability",
+      "title": "When a function is not differentiable",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 2: Differentiation, definition and basic rules",
+      "ced_topics": [
+        "2.4"
+      ],
+      "concept": "differentiability: corners, cusps, vertical tangents and discontinuities have no derivative; differentiable implies continuous",
+      "description": "Zooming into a smooth curve makes it look like a line; zooming into the corner of y = |x| never does, because the left and right slopes (−1 and 1) disagree.",
+      "tags": [
+        "differentiable",
+        "differentiability",
+        "corner",
+        "cusp",
+        "absolute value",
+        "vertical tangent",
+        "continuity",
+        "local linearity"
+      ],
+      "aliases": [
+        "where is f not differentiable",
+        "differentiable implies continuous",
+        "sharp corner no derivative"
+      ],
+      "example": "y = |x| at 0 and a smooth curve",
+      "scene_file": "scenes/calc-2-derivatives/differentiability.py",
+      "scene_class": "Differentiability",
+      "video": "videos/differentiability.mp4"
+    },
+    {
+      "id": "power-rule",
+      "title": "The power rule",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 2: Differentiation, definition and basic rules",
+      "ced_topics": [
+        "2.5",
+        "2.6"
+      ],
+      "concept": "the power rule d/dx xⁿ = n xⁿ⁻¹: bring the exponent down and subtract one",
+      "description": "A growing square of side x gains two thin strips (2x·dx), and a cube gains three faces (3x²·dx), showing where the n in n xⁿ⁻¹ comes from; then the rule is applied to x⁵ and x^(1/2).",
+      "tags": [
+        "power rule",
+        "derivative",
+        "exponent",
+        "polynomial",
+        "basic derivative rules",
+        "x to the n"
+      ],
+      "aliases": [
+        "bring the exponent down",
+        "derivative of x squared",
+        "derivative of a polynomial"
+      ],
+      "example": "x², x³, x⁵, √x",
+      "scene_file": "scenes/calc-2-derivatives/power-rule.py",
+      "scene_class": "PowerRule",
+      "video": "videos/power-rule.mp4"
+    },
+    {
+      "id": "product-rule",
+      "title": "The product rule",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 2: Differentiation, definition and basic rules",
+      "ced_topics": [
+        "2.8"
+      ],
+      "concept": "the product rule (fg)′ = f′g + fg′, seen as the change in area of a rectangle with sides f and g",
+      "description": "A rectangle with sides f and g grows: one strip has area f′·g, the other f·g′, and the corner is negligible, giving (fg)′ = f′g + fg′. Ends with a worked example on x²·sin x.",
+      "tags": [
+        "product rule",
+        "derivative",
+        "product of functions",
+        "differentiation rules",
+        "multiply"
+      ],
+      "aliases": [
+        "derivative of a product",
+        "first times derivative of second",
+        "f g prime"
+      ],
+      "example": "x² · sin x",
+      "scene_file": "scenes/calc-2-derivatives/product-rule.py",
+      "scene_class": "ProductRule",
+      "video": "videos/product-rule.mp4"
+    },
+    {
+      "id": "quotient-rule",
+      "title": "The quotient rule",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 2: Differentiation, definition and basic rules",
+      "ced_topics": [
+        "2.9"
+      ],
+      "concept": "the quotient rule (f/g)′ = (f′g − fg′)/g², and checking the order with the low d-high minus high d-low rhyme",
+      "description": "Builds the quotient rule from the product rule on f · (1/g), then shows the 'low d-high minus high d-low, over low squared' pattern on (x² + 1)/x.",
+      "tags": [
+        "quotient rule",
+        "derivative",
+        "division",
+        "fraction",
+        "rational function",
+        "differentiation rules"
+      ],
+      "aliases": [
+        "derivative of a fraction",
+        "low d high minus high d low",
+        "derivative of a quotient"
+      ],
+      "example": "(x² + 1)/x",
+      "scene_file": "scenes/calc-2-derivatives/quotient-rule.py",
+      "scene_class": "QuotientRule",
+      "video": "videos/quotient-rule.mp4"
+    },
+    {
+      "id": "secant-to-tangent",
+      "title": "From secant line to tangent line",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 2: Differentiation, definition and basic rules",
+      "ced_topics": [
+        "2.1",
+        "2.2"
+      ],
+      "concept": "the derivative as the limit of secant slopes, the slope of the tangent line",
+      "description": "On y = x²/2, a secant line through x = 1 and x = 1 + h slides as h shrinks; its slope (f(1+h) − f(1))/h settles on the tangent slope 1.",
+      "tags": [
+        "derivative",
+        "definition of derivative",
+        "limit definition",
+        "secant",
+        "tangent line",
+        "instantaneous rate of change",
+        "difference quotient",
+        "slope"
+      ],
+      "aliases": [
+        "derivative at a point",
+        "limit of the difference quotient",
+        "average to instantaneous rate"
+      ],
+      "example": "y = x²/2 at x = 1",
+      "scene_file": "scenes/calc-2-derivatives/secant-to-tangent.py",
+      "scene_class": "SecantToTangent",
+      "video": "videos/secant-to-tangent.mp4"
+    },
+    {
+      "id": "chain-rule",
+      "title": "The chain rule as linked gears",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 3: Composite, implicit and inverse functions",
+      "ced_topics": [
+        "3.1"
+      ],
+      "concept": "the chain rule: the derivative of f(g(x)) is f′(g(x)) · g′(x), rates of change multiply through a chain",
+      "description": "Three linked gears: x turns u = 3x three times as fast, u turns y = u² at rate 2u, so dy/dx = 2u · 3. Then the outside/inside pattern on (3x + 1)² and sin(x²).",
+      "tags": [
+        "chain rule",
+        "composite function",
+        "composition",
+        "inside function",
+        "outside function",
+        "derivative",
+        "nested function"
+      ],
+      "aliases": [
+        "derivative of the outside times derivative of the inside",
+        "dy/du du/dx",
+        "derivative of a function inside a function"
+      ],
+      "example": "(3x + 1)², sin(x²)",
+      "scene_file": "scenes/calc-3-composite-implicit-inverse/chain-rule.py",
+      "scene_class": "ChainRule",
+      "video": "videos/chain-rule.mp4"
+    },
+    {
+      "id": "implicit-differentiation",
+      "title": "Implicit differentiation on a circle",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 3: Composite, implicit and inverse functions",
+      "ced_topics": [
+        "3.2"
+      ],
+      "concept": "implicit differentiation: differentiate both sides with respect to x, treating y as a function of x (chain rule gives dy/dx), then solve for dy/dx",
+      "description": "On the circle x² + y² = 25, both sides are differentiated (2x + 2y·dy/dx = 0) to get dy/dx = −x/y; a tangent line moving round the circle confirms the slope at (3, 4) is −3/4.",
+      "tags": [
+        "implicit differentiation",
+        "dy/dx",
+        "circle",
+        "chain rule",
+        "related",
+        "solve for dy/dx",
+        "tangent line"
+      ],
+      "aliases": [
+        "differentiate y with respect to x",
+        "y is not by itself",
+        "implicit derivative"
+      ],
+      "example": "x² + y² = 25 at (3, 4)",
+      "scene_file": "scenes/calc-3-composite-implicit-inverse/implicit-differentiation.py",
+      "scene_class": "ImplicitDifferentiation",
+      "video": "videos/implicit-differentiation.mp4"
+    },
+    {
+      "id": "inverse-function-derivative",
+      "title": "Derivatives of inverse functions",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 3: Composite, implicit and inverse functions",
+      "ced_topics": [
+        "3.3",
+        "3.4"
+      ],
+      "concept": "the derivative of an inverse function: reflecting over y = x swaps rise and run, so (f⁻¹)′(b) = 1 / f′(a) where f(a) = b; inverse trig derivatives",
+      "description": "f(x) = x³/4 + 1 and its mirror image over y = x; the tangent at (2, 3) has slope 3, and the mirrored tangent at (3, 2) has slope 1/3. Then the formula and arctan′ = 1/(1 + x²).",
+      "tags": [
+        "inverse function",
+        "derivative of inverse",
+        "reciprocal slope",
+        "reflection",
+        "y = x",
+        "arcsin",
+        "arctan",
+        "inverse trig derivatives"
+      ],
+      "aliases": [
+        "f inverse prime",
+        "derivative of arctan",
+        "slope of the inverse"
+      ],
+      "example": "f(x) = x³/4 + 1 at (2, 3)",
+      "scene_file": "scenes/calc-3-composite-implicit-inverse/inverse-function-derivative.py",
+      "scene_class": "InverseFunctionDerivative",
+      "video": "videos/inverse-function-derivative.mp4"
+    },
+    {
+      "id": "lhopitals-rule",
+      "title": "L'Hôpital's rule",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 4: Contextual applications of differentiation",
+      "ced_topics": [
+        "4.7"
+      ],
+      "concept": "L'Hôpital's rule for 0/0 or ∞/∞ limits: the limit of f/g equals the limit of f′/g′, because near the point both act like their tangent lines",
+      "description": "sin x and x both pass through 0; zoomed in they look like their tangent lines, so their ratio approaches the ratio of slopes cos 0 / 1 = 1. Checks the 0/0 form first.",
+      "tags": [
+        "L'Hopital's rule",
+        "L'Hospital",
+        "indeterminate form",
+        "0/0",
+        "infinity over infinity",
+        "limit",
+        "ratio of derivatives"
+      ],
+      "aliases": [
+        "lhopital",
+        "zero over zero limit",
+        "indeterminate limit"
+      ],
+      "example": "sin x / x as x → 0",
+      "scene_file": "scenes/calc-4-contextual/lhopitals-rule.py",
+      "scene_class": "LhopitalsRule",
+      "video": "videos/lhopitals-rule.mp4"
+    },
+    {
+      "id": "linear-approximation",
+      "title": "Local linearity and linear approximation",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 4: Contextual applications of differentiation",
+      "ced_topics": [
+        "4.6"
+      ],
+      "concept": "linear approximation (local linearization): near a point, the tangent line L(x) = f(a) + f′(a)(x − a) is a good estimate of f(x)",
+      "description": "Zooming in on y = √x at x = 4 the curve becomes nearly the tangent line; the tangent L(x) = 2 + (x − 4)/4 estimates √4.2 ≈ 2.05, close to the true 2.0494.",
+      "tags": [
+        "linear approximation",
+        "linearization",
+        "tangent line approximation",
+        "local linearity",
+        "estimate",
+        "tangent line",
+        "over or under estimate"
+      ],
+      "aliases": [
+        "use the tangent line to approximate",
+        "L(x)",
+        "estimate a square root"
+      ],
+      "example": "√x at 4, estimating √4.2",
+      "scene_file": "scenes/calc-4-contextual/linear-approximation.py",
+      "scene_class": "LinearApproximation",
+      "video": "videos/linear-approximation.mp4"
+    },
+    {
+      "id": "position-velocity-acceleration",
+      "title": "Position, velocity and acceleration",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 4: Contextual applications of differentiation",
+      "ced_topics": [
+        "4.2",
+        "8.2"
+      ],
+      "concept": "straight-line motion: velocity is the derivative of position, acceleration the derivative of velocity; the particle turns when velocity changes sign; speeding up when v and a share a sign",
+      "description": "A particle moves on a number line with s(t) = t³ − 6t² + 9t; its velocity arrow shrinks, flips at t = 1 and t = 3 when v = 0, while graphs of s and v show the turning points.",
+      "tags": [
+        "position",
+        "velocity",
+        "acceleration",
+        "particle motion",
+        "rectilinear motion",
+        "speed",
+        "speeding up",
+        "slowing down",
+        "changes direction"
+      ],
+      "aliases": [
+        "when does the particle change direction",
+        "is the particle speeding up",
+        "motion along a line"
+      ],
+      "example": "s(t) = t³ − 6t² + 9t",
+      "scene_file": "scenes/calc-4-contextual/position-velocity-acceleration.py",
+      "scene_class": "PositionVelocityAcceleration",
+      "video": "videos/position-velocity-acceleration.mp4"
+    },
+    {
+      "id": "related-rates",
+      "title": "Related rates: the sliding ladder",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 4: Contextual applications of differentiation",
+      "ced_topics": [
+        "4.4",
+        "4.5"
+      ],
+      "concept": "related rates: write an equation linking the quantities, differentiate it with respect to time, then plug in the known rates and values",
+      "description": "A 10 ft ladder slides away from a wall; x² + y² = 100 is differentiated to 2x·dx/dt + 2y·dy/dt = 0, showing the top falls faster as the bottom moves out at a steady rate.",
+      "tags": [
+        "related rates",
+        "ladder problem",
+        "dx/dt",
+        "dy/dt",
+        "differentiate with respect to time",
+        "pythagorean theorem",
+        "rates of change",
+        "word problem"
+      ],
+      "aliases": [
+        "how fast is the top sliding down",
+        "rates with respect to time",
+        "related rates steps"
+      ],
+      "example": "10 ft ladder, bottom moving at 1 ft/s",
+      "scene_file": "scenes/calc-4-contextual/related-rates.py",
+      "scene_class": "RelatedRates",
+      "video": "videos/related-rates.mp4"
+    },
+    {
+      "id": "concavity",
+      "title": "Concavity, inflection points and the second derivative test",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 5: Analytical applications of differentiation",
+      "ced_topics": [
+        "5.6",
+        "5.7",
+        "5.9"
+      ],
+      "concept": "concavity: f″ > 0 means concave up (slopes increasing), f″ < 0 concave down; an inflection point is where concavity changes; second derivative test for extrema",
+      "description": "A tangent line rolls along a cubic: its slope decreases on the concave-down part and increases on the concave-up part, flipping at the inflection point; then cup/frown pictures for the second derivative test.",
+      "tags": [
+        "concavity",
+        "concave up",
+        "concave down",
+        "inflection point",
+        "second derivative",
+        "second derivative test",
+        "f double prime"
+      ],
+      "aliases": [
+        "point of inflection",
+        "where is f concave up",
+        "f'' test"
+      ],
+      "example": "f(x) = x³ − 3x",
+      "scene_file": "scenes/calc-5-analytical/concavity.py",
+      "scene_class": "Concavity",
+      "video": "videos/concavity.mp4"
+    },
+    {
+      "id": "first-derivative-test",
+      "title": "Increasing, decreasing and the first derivative test",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 5: Analytical applications of differentiation",
+      "ced_topics": [
+        "5.3",
+        "5.4",
+        "5.5"
+      ],
+      "concept": "where f′ > 0 the function increases, where f′ < 0 it decreases; at a critical point a sign change of f′ from + to − is a local max, − to + a local min",
+      "description": "A sign chart of f′ for f(x) = x³ − 3x is built under its graph: + on (−∞, −1), − on (−1, 1), + on (1, ∞), marking the local max at −1 and local min at 1.",
+      "tags": [
+        "first derivative test",
+        "increasing",
+        "decreasing",
+        "critical points",
+        "local maximum",
+        "local minimum",
+        "relative extrema",
+        "sign chart",
+        "f prime"
+      ],
+      "aliases": [
+        "where is f increasing",
+        "relative max and min",
+        "sign chart for f'"
+      ],
+      "example": "f(x) = x³ − 3x",
+      "scene_file": "scenes/calc-5-analytical/first-derivative-test.py",
+      "scene_class": "FirstDerivativeTest",
+      "video": "videos/first-derivative-test.mp4"
+    },
+    {
+      "id": "mean-value-theorem",
+      "title": "The mean value theorem",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 5: Analytical applications of differentiation",
+      "ced_topics": [
+        "5.1"
+      ],
+      "concept": "the mean value theorem: on a continuous, differentiable interval some point has instantaneous slope equal to the average slope (f(b) − f(a))/(b − a)",
+      "description": "The secant from a to b is drawn; a parallel tangent line slides along the curve until it touches at c, where f′(c) equals the average rate of change.",
+      "tags": [
+        "mean value theorem",
+        "MVT",
+        "average rate of change",
+        "instantaneous rate of change",
+        "secant",
+        "tangent",
+        "parallel",
+        "Rolle's theorem"
+      ],
+      "aliases": [
+        "there exists c such that",
+        "average slope equals instantaneous slope",
+        "Rolle"
+      ],
+      "example": "f(x) = x³/6 − x + 2 on [0, 3]",
+      "scene_file": "scenes/calc-5-analytical/mean-value-theorem.py",
+      "scene_class": "MeanValueTheorem",
+      "video": "videos/mean-value-theorem.mp4"
+    },
+    {
+      "id": "optimization",
+      "title": "Optimization: the open-top box",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 5: Analytical applications of differentiation",
+      "ced_topics": [
+        "5.10",
+        "5.11",
+        "5.2"
+      ],
+      "concept": "optimization: write the quantity to maximize as a function of one variable, find critical points where its derivative is zero, and check endpoints (candidates test / extreme value theorem)",
+      "description": "Squares of side x are cut from a 12 by 12 sheet to fold an open box; volume V(x) = x(12 − 2x)² is graphed as x changes, peaking where V′(x) = 0 at x = 2, with endpoints 0 and 6 giving zero.",
+      "tags": [
+        "optimization",
+        "maximize",
+        "minimize",
+        "box problem",
+        "critical point",
+        "closed interval method",
+        "candidates test",
+        "extreme value theorem",
+        "absolute maximum"
+      ],
+      "aliases": [
+        "maximum volume",
+        "word problem max min",
+        "absolute extrema on a closed interval"
+      ],
+      "example": "12 × 12 sheet, V(x) = x(12 − 2x)²",
+      "scene_file": "scenes/calc-5-analytical/optimization.py",
+      "scene_class": "Optimization",
+      "video": "videos/optimization.mp4"
+    },
+    {
+      "id": "accumulation-function",
+      "title": "Accumulation functions",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.4",
+        "6.5",
+        "8.3"
+      ],
+      "concept": "an accumulation function g(x) = ∫ₐˣ f(t) dt measures area so far; it grows where f > 0, shrinks where f < 0, and peaks where f crosses from positive to negative",
+      "description": "A shaded area under a rate graph f(t) sweeps to the right while its running total is plotted below as g(x); g rises while f is positive, peaks when f hits zero, then falls.",
+      "tags": [
+        "accumulation function",
+        "area so far",
+        "integral as a function",
+        "net change",
+        "rate",
+        "g(x) = integral",
+        "graph of g",
+        "total amount"
+      ],
+      "aliases": [
+        "g(x) equals the integral from a to x",
+        "amount at time t from a rate",
+        "accumulated change"
+      ],
+      "example": "f(t) = 2 − t on [0, 4]",
+      "scene_file": "scenes/calc-6-integration/accumulation-function.py",
+      "scene_class": "AccumulationFunction",
+      "video": "videos/accumulation-function.mp4"
+    },
+    {
+      "id": "antiderivatives",
+      "title": "Antiderivatives and the + C",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.8"
+      ],
+      "concept": "indefinite integrals: an antiderivative undoes the derivative, basic rules (power rule reversed), and the + C because a whole family of shifted curves share the same slopes",
+      "description": "A family of curves x² + C stacked vertically all have the same tangent slope 2x at each x; then the reverse power rule ∫xⁿ dx = xⁿ⁺¹/(n + 1) + C with a check by differentiating.",
+      "tags": [
+        "antiderivative",
+        "indefinite integral",
+        "+ C",
+        "constant of integration",
+        "reverse power rule",
+        "integration rules",
+        "family of functions"
+      ],
+      "aliases": [
+        "why plus c",
+        "integrate x to the n",
+        "undo the derivative"
+      ],
+      "example": "∫ 2x dx = x² + C, ∫ x³ dx",
+      "scene_file": "scenes/calc-6-integration/antiderivatives.py",
+      "scene_class": "Antiderivatives",
+      "video": "videos/antiderivatives.mp4"
+    },
+    {
+      "id": "definite-integral-area",
+      "title": "The definite integral as signed area",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.1",
+        "6.6"
+      ],
+      "concept": "the definite integral as net signed area: area above the x-axis counts positive, below counts negative; properties like reversing limits and adding intervals",
+      "description": "For y = x − 1 on [0, 3], the triangle below the axis (−1/2) and the one above (+2) are shaded in different colors and combined into a net integral of 3/2.",
+      "tags": [
+        "definite integral",
+        "signed area",
+        "net area",
+        "area below the axis",
+        "integral properties",
+        "geometry",
+        "total area vs net area"
+      ],
+      "aliases": [
+        "integral using geometry",
+        "negative area",
+        "net change vs total area"
+      ],
+      "example": "∫₀³ (x − 1) dx = 3/2",
+      "scene_file": "scenes/calc-6-integration/definite-integral-area.py",
+      "scene_class": "DefiniteIntegralArea",
+      "video": "videos/definite-integral-area.mp4"
+    },
+    {
+      "id": "fundamental-theorem",
+      "title": "The fundamental theorem of calculus",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.4",
+        "6.7"
+      ],
+      "concept": "the fundamental theorem of calculus: the area under f from a to b equals F(b) − F(a) for any antiderivative F, and d/dx ∫ₐˣ f(t) dt = f(x)",
+      "description": "Thin slices of area under f(x) = x on [1, 3] are each f · dx = the small rise of F(x) = x²/2; stacking the rises gives F(3) − F(1) = 4, matching the shaded area. Part 1 is shown as the area growing at rate f(x).",
+      "tags": [
+        "fundamental theorem of calculus",
+        "FTC",
+        "antiderivative",
+        "F(b) − F(a)",
+        "evaluate definite integral",
+        "derivative of an integral",
+        "net change theorem"
+      ],
+      "aliases": [
+        "FTC part 1",
+        "FTC part 2",
+        "evaluate the integral with an antiderivative"
+      ],
+      "example": "∫₁³ x dx = 9/2 − 1/2 = 4",
+      "scene_file": "scenes/calc-6-integration/fundamental-theorem.py",
+      "scene_class": "FundamentalTheorem",
+      "video": "videos/fundamental-theorem.mp4"
+    },
+    {
+      "id": "improper-integrals",
+      "title": "Improper integrals",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.13"
+      ],
+      "concept": "improper integrals: an infinite limit or an infinite discontinuity is handled with a limit of ordinary integrals; it converges if that limit is finite",
+      "description": "The area under 1/x² from 1 to b is shaded as b slides right; the area 1 − 1/b approaches 1 (converges), while the area under 1/x grows like ln b without bound (diverges).",
+      "tags": [
+        "improper integral",
+        "converge",
+        "diverge",
+        "infinite limit of integration",
+        "limit",
+        "area to infinity",
+        "p-integral",
+        "1/x^2"
+      ],
+      "aliases": [
+        "integral to infinity",
+        "does the integral converge",
+        "infinite area"
+      ],
+      "example": "∫₁^∞ 1/x² dx = 1, ∫₁^∞ 1/x dx diverges",
+      "scene_file": "scenes/calc-6-integration/improper-integrals.py",
+      "scene_class": "ImproperIntegrals",
+      "video": "videos/improper-integrals.mp4"
+    },
+    {
+      "id": "integration-by-parts",
+      "title": "Integration by parts",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.11"
+      ],
+      "concept": "integration by parts ∫ u dv = uv − ∫ v du, the product rule in reverse; choose u to get simpler when differentiated (LIATE)",
+      "description": "The product rule (uv)′ = u′v + uv′ is integrated and rearranged into the parts formula, then applied to ∫ x eˣ dx with u = x, dv = eˣ dx, giving x eˣ − eˣ + C.",
+      "tags": [
+        "integration by parts",
+        "by parts",
+        "product rule in reverse",
+        "LIATE",
+        "u dv",
+        "integration techniques"
+      ],
+      "aliases": [
+        "uv minus integral v du",
+        "how to choose u",
+        "integrate x e^x"
+      ],
+      "example": "∫ x eˣ dx",
+      "scene_file": "scenes/calc-6-integration/integration-by-parts.py",
+      "scene_class": "IntegrationByParts",
+      "video": "videos/integration-by-parts.mp4"
+    },
+    {
+      "id": "partial-fractions",
+      "title": "Partial fractions",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.12"
+      ],
+      "concept": "partial fraction decomposition: split a rational function with distinct linear factors into simple fractions A/(x − a) + B/(x − b), each integrating to a logarithm",
+      "description": "1/((x − 1)(x + 2)) is split into A/(x − 1) + B/(x + 2); covering up each factor finds A = 1/3, B = −1/3, and each piece integrates to (1/3) ln|x − 1| − (1/3) ln|x + 2| + C.",
+      "tags": [
+        "partial fractions",
+        "decomposition",
+        "rational function",
+        "integration techniques",
+        "natural log",
+        "linear factors",
+        "cover-up method"
+      ],
+      "aliases": [
+        "split the fraction",
+        "integrate a rational function",
+        "A over x minus a"
+      ],
+      "example": "∫ 1/((x − 1)(x + 2)) dx",
+      "scene_file": "scenes/calc-6-integration/partial-fractions.py",
+      "scene_class": "PartialFractions",
+      "video": "videos/partial-fractions.mp4"
+    },
+    {
+      "id": "riemann-sums",
+      "title": "Riemann sums: left, right and midpoint",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.2",
+        "6.3"
+      ],
+      "concept": "Riemann sums approximate the area under a curve with rectangles (left, right, midpoint); more, thinner rectangles get closer to the definite integral",
+      "description": "Under y = x²/4 + 1 on [0, 4], left, right and midpoint rectangles are drawn with their totals, then n grows from 4 to 64 and the sum closes in on the exact area 9.33.",
+      "tags": [
+        "Riemann sum",
+        "left Riemann sum",
+        "right Riemann sum",
+        "midpoint sum",
+        "rectangles",
+        "area under a curve",
+        "approximation",
+        "overestimate",
+        "underestimate",
+        "sigma notation"
+      ],
+      "aliases": [
+        "approximate area with rectangles",
+        "LRAM RRAM MRAM",
+        "left endpoint approximation"
+      ],
+      "example": "y = x²/4 + 1 on [0, 4]",
+      "scene_file": "scenes/calc-6-integration/riemann-sums.py",
+      "scene_class": "RiemannSums",
+      "video": "videos/riemann-sums.mp4"
+    },
+    {
+      "id": "trapezoidal-rule",
+      "title": "The trapezoidal rule",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.2"
+      ],
+      "concept": "the trapezoidal rule approximates area with trapezoids, each (left height + right height)/2 × width, and works from a table of values",
+      "description": "Trapezoids under a curve through table points (0, 2), (1, 3), (3, 4), (4, 3) with unequal widths; each area is computed as average height × width and added.",
+      "tags": [
+        "trapezoidal rule",
+        "trapezoid",
+        "approximation",
+        "table of values",
+        "area under a curve",
+        "unequal subintervals",
+        "numerical integration"
+      ],
+      "aliases": [
+        "trapezoid sum",
+        "approximate the integral from a table"
+      ],
+      "example": "table x: 0, 1, 3, 4; f: 2, 3, 4, 3",
+      "scene_file": "scenes/calc-6-integration/trapezoidal-rule.py",
+      "scene_class": "TrapezoidalRule",
+      "video": "videos/trapezoidal-rule.mp4"
+    },
+    {
+      "id": "u-substitution",
+      "title": "u-substitution: the chain rule in reverse",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 6: Integration and accumulation of change",
+      "ced_topics": [
+        "6.9"
+      ],
+      "concept": "u-substitution: spot an inside function u whose derivative also appears, replace it and du, integrate in u, then substitute back (or change the limits)",
+      "description": "In ∫ 2x cos(x²) dx the inside x² is boxed as u and 2x dx is matched to du, turning it into ∫ cos u du = sin u + C = sin(x²) + C; the chain-rule check closes the loop.",
+      "tags": [
+        "u-substitution",
+        "substitution",
+        "change of variables",
+        "integration",
+        "chain rule in reverse",
+        "inside function",
+        "du",
+        "change the limits"
+      ],
+      "aliases": [
+        "u sub",
+        "integrate by substitution",
+        "what should u be"
+      ],
+      "example": "∫ 2x cos(x²) dx",
+      "scene_file": "scenes/calc-6-integration/u-substitution.py",
+      "scene_class": "USubstitution",
+      "video": "videos/u-substitution.mp4"
+    },
+    {
+      "id": "eulers-method",
+      "title": "Euler's method",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 7: Differential equations",
+      "ced_topics": [
+        "7.5"
+      ],
+      "concept": "Euler's method: approximate a solution by taking small steps along the tangent line, new y = old y + slope × step size",
+      "description": "For dy/dx = y with y(0) = 1, steps of size 0.5 follow the slope at each point (y + 0.5·y); the zigzag path is compared with the true curve eˣ, showing the underestimate and how smaller steps help.",
+      "tags": [
+        "Euler's method",
+        "numerical approximation",
+        "step size",
+        "differential equation",
+        "tangent line steps",
+        "approximate solution"
+      ],
+      "aliases": [
+        "approximate y using Euler's method with steps",
+        "Euler step table"
+      ],
+      "example": "dy/dx = y, y(0) = 1, step 0.5",
+      "scene_file": "scenes/calc-7-differential-equations/eulers-method.py",
+      "scene_class": "EulersMethod",
+      "video": "videos/eulers-method.mp4"
+    },
+    {
+      "id": "logistic-growth",
+      "title": "Logistic growth",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 7: Differential equations",
+      "ced_topics": [
+        "7.9"
+      ],
+      "concept": "logistic growth dP/dt = kP(1 − P/L): growth slows as the population nears the carrying capacity L, and grows fastest at P = L/2",
+      "description": "A population curve starts like exponential growth, bends at L/2 where dP/dt is largest, and levels off at the carrying capacity L = 100; a curve starting above L decreases to it.",
+      "tags": [
+        "logistic",
+        "logistic growth",
+        "carrying capacity",
+        "limiting value",
+        "population",
+        "differential equation",
+        "fastest growth",
+        "inflection"
+      ],
+      "aliases": [
+        "dP/dt = kP(1 − P/L)",
+        "population growing fastest",
+        "limit of the population"
+      ],
+      "example": "L = 100, k = 1, P(0) = 5",
+      "scene_file": "scenes/calc-7-differential-equations/logistic-growth.py",
+      "scene_class": "LogisticGrowth",
+      "video": "videos/logistic-growth.mp4"
+    },
+    {
+      "id": "separation-of-variables",
+      "title": "Separation of variables and exponential models",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 7: Differential equations",
+      "ced_topics": [
+        "7.6",
+        "7.7",
+        "7.8"
+      ],
+      "concept": "solving separable differential equations: move all y terms to one side and x terms to the other, integrate both sides, use the initial condition; dy/dt = ky gives exponential growth y = y₀eᵏᵗ",
+      "description": "dy/dt = 0.5y is separated to dy/y = 0.5 dt, integrated to ln|y| = 0.5t + C, solved with y(0) = 2 to get y = 2e^(0.5t); the curve is drawn growing faster as y grows.",
+      "tags": [
+        "separation of variables",
+        "separable differential equation",
+        "exponential growth",
+        "exponential decay",
+        "dy/dt = ky",
+        "initial condition",
+        "particular solution",
+        "general solution"
+      ],
+      "aliases": [
+        "separate the variables",
+        "solve the differential equation",
+        "rate proportional to amount"
+      ],
+      "example": "dy/dt = 0.5y, y(0) = 2",
+      "scene_file": "scenes/calc-7-differential-equations/separation-of-variables.py",
+      "scene_class": "SeparationOfVariables",
+      "video": "videos/separation-of-variables.mp4"
+    },
+    {
+      "id": "slope-fields",
+      "title": "Slope fields",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 7: Differential equations",
+      "ced_topics": [
+        "7.3",
+        "7.4"
+      ],
+      "concept": "slope fields: a differential equation dy/dx = f(x, y) gives a slope at every point; short segments show those slopes and solution curves follow them",
+      "description": "For dy/dx = x − y, small slope segments are drawn at grid points (computing a few by hand), then solution curves through different starting points flow along the field.",
+      "tags": [
+        "slope field",
+        "direction field",
+        "differential equation",
+        "dy/dx",
+        "solution curve",
+        "initial condition",
+        "sketch a solution"
+      ],
+      "aliases": [
+        "draw the slope field",
+        "match a slope field to a differential equation",
+        "solution through a point"
+      ],
+      "example": "dy/dx = x − y",
+      "scene_file": "scenes/calc-7-differential-equations/slope-fields.py",
+      "scene_class": "SlopeFields",
+      "video": "videos/slope-fields.mp4"
+    },
+    {
+      "id": "arc-length",
+      "title": "Arc length",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 8: Applications of integration",
+      "ced_topics": [
+        "8.13"
+      ],
+      "concept": "arc length of a curve: tiny pieces are hypotenuses √(dx² + dy²) = √(1 + (dy/dx)²) dx; integrate them from a to b",
+      "description": "The curve y = x^(3/2) is approximated by straight chords, each a tiny right triangle with legs dx and dy; the hypotenuse leads to L = ∫ √(1 + (f′(x))²) dx.",
+      "tags": [
+        "arc length",
+        "length of a curve",
+        "pythagorean theorem",
+        "integral",
+        "dy/dx",
+        "hypotenuse",
+        "distance along a curve"
+      ],
+      "aliases": [
+        "length of the curve from a to b",
+        "arc length formula"
+      ],
+      "example": "y = x^(3/2) on [0, 4]",
+      "scene_file": "scenes/calc-8-integration-applications/arc-length.py",
+      "scene_class": "ArcLength",
+      "video": "videos/arc-length.mp4"
+    },
+    {
+      "id": "area-between-curves",
+      "title": "Area between curves",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 8: Applications of integration",
+      "ced_topics": [
+        "8.4",
+        "8.5",
+        "8.6"
+      ],
+      "concept": "area between two curves: integrate (top − bottom) dx between the intersection points, or (right − left) dy when slicing horizontally",
+      "description": "Between y = x and y = x² on [0, 1], a thin vertical slice of height (x − x²) sweeps across; the integral ∫₀¹ (x − x²) dx = 1/6 adds the slices. Ends with a note on horizontal slices.",
+      "tags": [
+        "area between curves",
+        "top minus bottom",
+        "intersection points",
+        "region",
+        "integral",
+        "vertical slices",
+        "horizontal slices",
+        "dy"
+      ],
+      "aliases": [
+        "area of the region bounded by",
+        "upper minus lower function",
+        "right minus left"
+      ],
+      "example": "y = x and y = x², area 1/6",
+      "scene_file": "scenes/calc-8-integration-applications/area-between-curves.py",
+      "scene_class": "AreaBetweenCurves",
+      "video": "videos/area-between-curves.mp4"
+    },
+    {
+      "id": "average-value",
+      "title": "Average value of a function",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 8: Applications of integration",
+      "ced_topics": [
+        "8.1"
+      ],
+      "concept": "the average value of f on [a, b] is (1/(b − a)) ∫ₐᵇ f(x) dx: the height of the rectangle with the same area as under the curve",
+      "description": "The area under f(x) = 4 − (x − 2)² on [0, 4] is reshaped into a rectangle of the same area over [0, 4]; its height 8/3 is the average value, matching the integral divided by the width.",
+      "tags": [
+        "average value",
+        "mean value of a function",
+        "integral",
+        "area",
+        "rectangle",
+        "mean value theorem for integrals"
+      ],
+      "aliases": [
+        "average value formula",
+        "1 over b minus a times the integral",
+        "average temperature over time"
+      ],
+      "example": "f(x) = 4 − (x − 2)² on [0, 4], average 8/3",
+      "scene_file": "scenes/calc-8-integration-applications/average-value.py",
+      "scene_class": "AverageValue",
+      "video": "videos/average-value.mp4"
+    },
+    {
+      "id": "volume-cross-sections",
+      "title": "Volumes with known cross sections",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 8: Applications of integration",
+      "ced_topics": [
+        "8.7",
+        "8.8"
+      ],
+      "concept": "volume by cross sections: the base region sets the side length of each slice, the cross-section shape gives its area A(x), and the volume is ∫ A(x) dx",
+      "description": "Over the base under y = 1 − x²/4, square cross sections stand on vertical segments of the base; each square's side is the segment length s(x), its area s², and they stack into a solid.",
+      "tags": [
+        "cross sections",
+        "known cross sections",
+        "volume",
+        "square cross sections",
+        "semicircle cross sections",
+        "triangle cross sections",
+        "base region",
+        "A(x)"
+      ],
+      "aliases": [
+        "solid whose cross sections are squares",
+        "volume with semicircle cross sections"
+      ],
+      "example": "base between y = 1 − x²/4 and y = 0 on [−2, 2], square slices",
+      "scene_file": "scenes/calc-8-integration-applications/volume-cross-sections.py",
+      "scene_class": "VolumeCrossSections",
+      "video": "videos/volume-cross-sections.mp4"
+    },
+    {
+      "id": "volume-disc-washer",
+      "title": "Volumes of revolution: discs and washers",
+      "courses": [
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 8: Applications of integration",
+      "ced_topics": [
+        "8.9",
+        "8.10",
+        "8.11",
+        "8.12"
+      ],
+      "concept": "volume of a solid of revolution: each slice spun around the axis is a disc of area πR² (or a washer πR² − πr²); integrate the slice areas along the axis",
+      "description": "A thin strip under y = √x is spun round the x-axis into a disc of radius √x (drawn as a flattened ellipse); stacking discs gives V = π ∫₀⁴ (√x)² dx = 8π. A second curve inside makes a washer with a hole.",
+      "tags": [
+        "volume",
+        "solid of revolution",
+        "disc method",
+        "disk method",
+        "washer method",
+        "rotate around the x-axis",
+        "pi r squared",
+        "outer radius",
+        "inner radius"
+      ],
+      "aliases": [
+        "volume when the region is rotated",
+        "disk washer",
+        "revolve about the axis"
+      ],
+      "example": "y = √x from 0 to 4 about the x-axis",
+      "scene_file": "scenes/calc-8-integration-applications/volume-disc-washer.py",
+      "scene_class": "VolumeDiscWasher",
+      "video": "videos/volume-disc-washer.mp4"
+    },
+    {
+      "id": "parametric-curves",
+      "title": "Parametric curves and their slopes",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 9: Parametric equations, polar coordinates and vector-valued functions",
+      "ced_topics": [
+        "9.1",
+        "9.2",
+        "9.3"
+      ],
+      "concept": "parametric equations x(t), y(t) trace a curve over time; slope dy/dx = (dy/dt)/(dx/dt) and the second derivative d²y/dx² = (d/dt of dy/dx)/(dx/dt)",
+      "description": "A dot traces x = t², y = t³ − 3t as t runs from −2 to 2 while x(t) and y(t) are shown; the tangent slope at a point is built from dy/dt over dx/dt, with horizontal tangents where dy/dt = 0.",
+      "tags": [
+        "parametric",
+        "parametric equations",
+        "dy/dx parametric",
+        "x(t)",
+        "y(t)",
+        "parameter",
+        "horizontal tangent",
+        "vertical tangent",
+        "second derivative parametric"
+      ],
+      "aliases": [
+        "slope of a parametric curve",
+        "dy/dt over dx/dt",
+        "eliminate the parameter"
+      ],
+      "example": "x = t², y = t³ − 3t",
+      "scene_file": "scenes/calc-9-parametric-polar-vector/parametric-curves.py",
+      "scene_class": "ParametricCurves",
+      "video": "videos/parametric-curves.mp4"
+    },
+    {
+      "id": "polar-area",
+      "title": "Area in polar coordinates",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 9: Parametric equations, polar coordinates and vector-valued functions",
+      "ced_topics": [
+        "9.7",
+        "9.8",
+        "9.9"
+      ],
+      "concept": "area of a polar region: thin pie-slice sectors of area ½ r² dθ add up to ½ ∫ r(θ)² dθ; for the region between two polar curves subtract ½(R² − r²)",
+      "description": "The cardioid r = 1 + cos θ is swept out by thin sectors of angle dθ, each with area ½ r² dθ; adding them gives A = ½ ∫₀^{2π} (1 + cos θ)² dθ = 3π/2.",
+      "tags": [
+        "polar area",
+        "polar coordinates",
+        "sector",
+        "one half r squared",
+        "cardioid",
+        "rose curve",
+        "area between polar curves",
+        "integral"
+      ],
+      "aliases": [
+        "area enclosed by a polar curve",
+        "1/2 integral of r squared",
+        "area inside the cardioid"
+      ],
+      "example": "r = 1 + cos θ",
+      "scene_file": "scenes/calc-9-parametric-polar-vector/polar-area.py",
+      "scene_class": "PolarArea",
+      "video": "videos/polar-area.mp4"
+    },
+    {
+      "id": "vector-motion",
+      "title": "Motion in the plane: velocity vectors and speed",
+      "courses": [
+        "AP Calculus BC"
+      ],
+      "unit": "Calc 9: Parametric equations, polar coordinates and vector-valued functions",
+      "ced_topics": [
+        "9.4",
+        "9.5",
+        "9.6"
+      ],
+      "concept": "vector-valued motion: position ⟨x(t), y(t)⟩, velocity ⟨x′(t), y′(t)⟩ is tangent to the path, speed is its length √(x′² + y′²), and distance travelled is the integral of speed",
+      "description": "A particle moves around an ellipse x = 3cos t, y = 2sin t; its velocity arrow stays tangent, splits into x and y components, and its length (the speed) is computed; total distance is the integral of speed.",
+      "tags": [
+        "vector-valued function",
+        "velocity vector",
+        "speed",
+        "particle motion in the plane",
+        "position vector",
+        "acceleration vector",
+        "distance traveled",
+        "components"
+      ],
+      "aliases": [
+        "speed of the particle at time t",
+        "magnitude of velocity",
+        "total distance in the plane"
+      ],
+      "example": "x = 3cos t, y = 2sin t",
+      "scene_file": "scenes/calc-9-parametric-polar-vector/vector-motion.py",
+      "scene_class": "VectorMotion",
+      "video": "videos/vector-motion.mp4"
+    },
+    {
+      "id": "average-rate-of-change",
+      "title": "Average rate of change",
+      "courses": [
+        "AP Precalculus",
+        "AP Calculus AB",
+        "AP Calculus BC"
+      ],
+      "unit": "Precalc 1: Polynomial and rational functions",
+      "ced_topics": [
+        "P 1.1",
+        "P 1.3",
+        "P 1.4"
+      ],
+      "concept": "average rate of change (f(b) − f(a))/(b − a) is the slope of the secant line; changing rates of change show whether a graph is concave up or down",
+      "description": "On y = x², secant lines over [0, 1], [1, 2], [2, 3] get steeper (rates 1, 3, 5), so the rate of change is increasing and the graph is concave up.",
+      "tags": [
+        "average rate of change",
+        "secant line",
+        "slope",
+        "rate of change",
+        "difference quotient",
+        "increasing rate",
+        "concave up",
+        "change in y over change in x"
+      ],
+      "aliases": [
+        "rise over run between two points",
+        "f(b) minus f(a) over b minus a"
+      ],
+      "example": "y = x² over [0,1], [1,2], [2,3]",
+      "scene_file": "scenes/precalc-1-polynomial-rational/average-rate-of-change.py",
+      "scene_class": "AverageRateOfChange",
+      "video": "videos/average-rate-of-change.mp4"
+    },
+    {
+      "id": "function-transformations",
+      "title": "Transformations of functions",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 1: Polynomial and rational functions",
+      "ced_topics": [
+        "P 1.12"
+      ],
+      "concept": "transformations: a·f(b(x − h)) + k shifts right by h and up by k, stretches vertically by a and horizontally by 1/b; reflections when a or b is negative",
+      "description": "Starting from y = x², the graph shifts right 2 (x − 2), up 1 (+1), stretches vertically by 2, then reflects over the x-axis, with the formula updating at each step.",
+      "tags": [
+        "transformations",
+        "shift",
+        "translation",
+        "vertical stretch",
+        "horizontal stretch",
+        "reflection",
+        "parent function",
+        "graph transformations",
+        "h and k"
+      ],
+      "aliases": [
+        "shift the graph",
+        "why does x minus 2 move right",
+        "a f(b(x - h)) + k"
+      ],
+      "example": "x² → 2(x − 2)² + 1 → −2(x − 2)² + 1",
+      "scene_file": "scenes/precalc-1-polynomial-rational/function-transformations.py",
+      "scene_class": "FunctionTransformations",
+      "video": "videos/function-transformations.mp4"
+    },
+    {
+      "id": "polynomial-end-behavior",
+      "title": "End behavior of polynomials",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 1: Polynomial and rational functions",
+      "ced_topics": [
+        "P 1.6"
+      ],
+      "concept": "end behavior of a polynomial is set by its leading term: degree even or odd and the sign of the leading coefficient decide where the arms point",
+      "description": "Four panels for x², −x², x³, −x³ show the arm directions; then x³ − 4x is zoomed out until it looks just like x³, because the leading term dominates for large |x|.",
+      "tags": [
+        "end behavior",
+        "polynomial",
+        "leading term",
+        "leading coefficient",
+        "degree",
+        "even degree",
+        "odd degree",
+        "as x goes to infinity"
+      ],
+      "aliases": [
+        "what happens to the graph at the ends",
+        "leading coefficient test"
+      ],
+      "example": "x³ − 4x vs x³",
+      "scene_file": "scenes/precalc-1-polynomial-rational/polynomial-end-behavior.py",
+      "scene_class": "PolynomialEndBehavior",
+      "video": "videos/polynomial-end-behavior.mp4"
+    },
+    {
+      "id": "polynomial-zeros-multiplicity",
+      "title": "Zeros and multiplicity",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 1: Polynomial and rational functions",
+      "ced_topics": [
+        "P 1.5",
+        "P 1.7"
+      ],
+      "concept": "zeros of a polynomial come from its factors; an odd multiplicity zero crosses the x-axis, an even multiplicity zero touches and bounces",
+      "description": "f(x) = (x + 2)(x − 1)² is built from its factors: the graph crosses at x = −2 (multiplicity 1) and touches and turns at x = 1 (multiplicity 2) because a squared factor never changes sign.",
+      "tags": [
+        "zeros",
+        "roots",
+        "x-intercepts",
+        "multiplicity",
+        "factors",
+        "bounce",
+        "cross",
+        "factored form",
+        "polynomial graph"
+      ],
+      "aliases": [
+        "does the graph cross or touch",
+        "repeated root",
+        "graph from factored form"
+      ],
+      "example": "(x + 2)(x − 1)²",
+      "scene_file": "scenes/precalc-1-polynomial-rational/polynomial-zeros-multiplicity.py",
+      "scene_class": "PolynomialZerosMultiplicity",
+      "video": "videos/polynomial-zeros-multiplicity.mp4"
+    },
+    {
+      "id": "rational-functions",
+      "title": "Rational functions: asymptotes and holes",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 1: Polynomial and rational functions",
+      "ced_topics": [
+        "P 1.7",
+        "P 1.8",
+        "P 1.9",
+        "P 1.10",
+        "P 1.11"
+      ],
+      "concept": "rational functions: a factor that cancels gives a hole, a zero of the denominator that remains gives a vertical asymptote, and the leading terms give the horizontal asymptote",
+      "description": "f(x) = (x − 1)(x + 1) / ((x − 1)(x − 2)) is factored: the cancelled (x − 1) leaves a hole at x = 1, x = 2 is a vertical asymptote, and y = 1 the horizontal asymptote; the graph is drawn to fit.",
+      "tags": [
+        "rational function",
+        "vertical asymptote",
+        "horizontal asymptote",
+        "hole",
+        "removable discontinuity",
+        "factor and cancel",
+        "domain",
+        "end behavior"
+      ],
+      "aliases": [
+        "find the asymptotes",
+        "hole or asymptote",
+        "graph a rational function"
+      ],
+      "example": "(x² − 1)/(x² − 3x + 2)",
+      "scene_file": "scenes/precalc-1-polynomial-rational/rational-functions.py",
+      "scene_class": "RationalFunctions",
+      "video": "videos/rational-functions.mp4"
+    },
+    {
+      "id": "arithmetic-geometric-sequences",
+      "title": "Arithmetic vs geometric sequences",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 2: Exponential and logarithmic functions",
+      "ced_topics": [
+        "P 2.1",
+        "P 2.2",
+        "P 2.3"
+      ],
+      "concept": "arithmetic sequences add the same difference each step (linear growth); geometric sequences multiply by the same ratio (exponential growth)",
+      "description": "Two rows of bars grow side by side: 2, 5, 8, 11 (add 3) and 2, 4, 8, 16 (times 2); the formulas aₙ = a₀ + dn and gₙ = g₀ · rⁿ are shown and the geometric one soon overtakes.",
+      "tags": [
+        "arithmetic sequence",
+        "geometric sequence",
+        "common difference",
+        "common ratio",
+        "linear growth",
+        "exponential growth",
+        "explicit formula",
+        "nth term"
+      ],
+      "aliases": [
+        "add vs multiply",
+        "is it arithmetic or geometric",
+        "formula for the nth term"
+      ],
+      "example": "2, 5, 8, 11 and 2, 4, 8, 16",
+      "scene_file": "scenes/precalc-2-exponential-log/arithmetic-geometric-sequences.py",
+      "scene_class": "ArithmeticGeometricSequences",
+      "video": "videos/arithmetic-geometric-sequences.mp4"
+    },
+    {
+      "id": "exponential-growth-decay",
+      "title": "Exponential growth and decay",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 2: Exponential and logarithmic functions",
+      "ced_topics": [
+        "P 2.3",
+        "P 2.4",
+        "P 2.5",
+        "P 2.6"
+      ],
+      "concept": "exponential functions y = a·bˣ: a is the starting value, b the growth factor (b > 1 grows, 0 < b < 1 decays); equal steps in x multiply y by the same factor",
+      "description": "y = 100·(1.5)ˣ and y = 100·(0.5)ˣ are drawn from the same starting value; arrows show each step of 1 in x multiplies the height by 1.5 or by 0.5, with a horizontal asymptote at 0.",
+      "tags": [
+        "exponential function",
+        "exponential growth",
+        "exponential decay",
+        "growth factor",
+        "decay factor",
+        "half-life",
+        "initial value",
+        "percent increase",
+        "a times b to the x"
+      ],
+      "aliases": [
+        "growth rate vs growth factor",
+        "half life",
+        "compound growth"
+      ],
+      "example": "100·1.5ˣ and 100·0.5ˣ",
+      "scene_file": "scenes/precalc-2-exponential-log/exponential-growth-decay.py",
+      "scene_class": "ExponentialGrowthDecay",
+      "video": "videos/exponential-growth-decay.mp4"
+    },
+    {
+      "id": "function-composition",
+      "title": "Composition of functions",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 2: Exponential and logarithmic functions",
+      "ced_topics": [
+        "P 2.7"
+      ],
+      "concept": "composition f(g(x)): the output of the inside function g becomes the input of the outside function f; order matters",
+      "description": "Two function machines: x = 3 goes into g(x) = x + 1, its output 4 goes into f(x) = x², giving f(g(3)) = 16; swapping the order gives g(f(3)) = 10.",
+      "tags": [
+        "composition",
+        "composite function",
+        "function machine",
+        "f of g of x",
+        "inside function",
+        "outside function",
+        "order of composition"
+      ],
+      "aliases": [
+        "f(g(x))",
+        "evaluate a composite function",
+        "f circle g"
+      ],
+      "example": "f(x) = x², g(x) = x + 1, x = 3",
+      "scene_file": "scenes/precalc-2-exponential-log/function-composition.py",
+      "scene_class": "FunctionComposition",
+      "video": "videos/function-composition.mp4"
+    },
+    {
+      "id": "inverse-functions",
+      "title": "Inverse functions",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 2: Exponential and logarithmic functions",
+      "ced_topics": [
+        "P 2.8"
+      ],
+      "concept": "inverse functions undo each other: swap x and y and solve; the graph reflects over y = x; a function needs to be one-to-one (horizontal line test) to have an inverse",
+      "description": "Points of f(x) = 2x + 1 are reflected over y = x by swapping coordinates; the algebra (swap x and y, solve) gives f⁻¹(x) = (x − 1)/2, and a horizontal line test shows why x² needs a restricted domain.",
+      "tags": [
+        "inverse function",
+        "f inverse",
+        "swap x and y",
+        "reflection over y = x",
+        "one-to-one",
+        "horizontal line test",
+        "undo",
+        "restricted domain"
+      ],
+      "aliases": [
+        "find the inverse",
+        "does it have an inverse",
+        "inverse graph"
+      ],
+      "example": "f(x) = 2x + 1",
+      "scene_file": "scenes/precalc-2-exponential-log/inverse-functions.py",
+      "scene_class": "InverseFunctions",
+      "video": "videos/inverse-functions.mp4"
+    },
+    {
+      "id": "log-properties",
+      "title": "Properties of logarithms",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 2: Exponential and logarithmic functions",
+      "ced_topics": [
+        "P 2.12",
+        "P 2.13"
+      ],
+      "concept": "log rules come from exponent rules: log(ab) = log a + log b, log(a/b) = log a − log b, log(aⁿ) = n log a; solving exponential equations by taking logs",
+      "description": "Multiplying powers of 2 adds exponents (8 · 4 = 2³ · 2² = 2⁵), which is the product rule log₂(8·4) = 3 + 2; then the quotient and power rules, and 3ˣ = 20 solved with x = ln 20 / ln 3.",
+      "tags": [
+        "log properties",
+        "logarithm rules",
+        "product rule",
+        "quotient rule",
+        "power rule",
+        "expand logarithms",
+        "condense logarithms",
+        "solve exponential equations",
+        "change of base"
+      ],
+      "aliases": [
+        "log of a product",
+        "bring the exponent down",
+        "take the log of both sides"
+      ],
+      "example": "log₂(8·4) = 5, 3ˣ = 20",
+      "scene_file": "scenes/precalc-2-exponential-log/log-properties.py",
+      "scene_class": "LogProperties",
+      "video": "videos/log-properties.mp4"
+    },
+    {
+      "id": "logarithms",
+      "title": "Logarithms as the inverse of exponentials",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 2: Exponential and logarithmic functions",
+      "ced_topics": [
+        "P 2.9",
+        "P 2.10",
+        "P 2.11",
+        "P 2.13"
+      ],
+      "concept": "a logarithm answers 'what exponent?': log_b(y) = x means bˣ = y; the log graph is the exponential graph reflected over y = x",
+      "description": "2ˣ = 8 is rewritten as log₂ 8 = 3 by asking what power of 2 makes 8; the graph of 2ˣ is reflected over y = x into log₂ x, swapping points like (3, 8) and (8, 3).",
+      "tags": [
+        "logarithm",
+        "log",
+        "inverse of exponential",
+        "exponent",
+        "log base b",
+        "natural log",
+        "ln",
+        "log graph",
+        "rewrite in exponential form"
+      ],
+      "aliases": [
+        "what does log mean",
+        "convert log to exponential form",
+        "solve for the exponent"
+      ],
+      "example": "log₂ 8 = 3",
+      "scene_file": "scenes/precalc-2-exponential-log/logarithms.py",
+      "scene_class": "Logarithms",
+      "video": "videos/logarithms.mp4"
+    },
+    {
+      "id": "inverse-trig",
+      "title": "Inverse trig functions and restricted domains",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 3: Trigonometric and polar functions",
+      "ced_topics": [
+        "P 3.9",
+        "P 3.10"
+      ],
+      "concept": "inverse trig functions: sine is not one-to-one, so arcsin uses only −π/2 to π/2; arcsin gives one angle, while solving sin θ = k has more solutions found by symmetry and the period",
+      "description": "The horizontal line y = 1/2 hits sin x many times; restricting to [−π/2, π/2] keeps one piece that reflects into arcsin x. Then sin θ = 1/2 is solved: θ = π/6 and π − π/6 = 5π/6, plus multiples of 2π.",
+      "tags": [
+        "inverse trig",
+        "arcsin",
+        "arccos",
+        "arctan",
+        "restricted domain",
+        "solving trig equations",
+        "general solution",
+        "principal value",
+        "one-to-one"
+      ],
+      "aliases": [
+        "sin inverse",
+        "why only one answer from arcsin",
+        "solve sin x = 1/2"
+      ],
+      "example": "sin θ = 1/2",
+      "scene_file": "scenes/precalc-3-trig-polar/inverse-trig.py",
+      "scene_class": "InverseTrig",
+      "video": "videos/inverse-trig.mp4"
+    },
+    {
+      "id": "polar-graphs",
+      "title": "Graphing in polar coordinates",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 3: Trigonometric and polar functions",
+      "ced_topics": [
+        "P 3.13",
+        "P 3.14",
+        "P 3.15"
+      ],
+      "concept": "polar coordinates (r, θ): turn by θ, go out r; a polar function r = f(θ) is drawn by sweeping the angle; reading r from a rectangular graph of r versus θ",
+      "description": "A ray sweeps around while its length follows r = 2 sin(2θ); the tip traces a four-petal rose, and a small r-vs-θ graph alongside shows where r is zero or negative.",
+      "tags": [
+        "polar coordinates",
+        "polar graph",
+        "r and theta",
+        "rose curve",
+        "limacon",
+        "cardioid",
+        "polar function",
+        "convert polar to rectangular"
+      ],
+      "aliases": [
+        "how to draw a polar graph",
+        "rose curve petals",
+        "r = f(θ)"
+      ],
+      "example": "r = 2 sin 2θ",
+      "scene_file": "scenes/precalc-3-trig-polar/polar-graphs.py",
+      "scene_class": "PolarGraphs",
+      "video": "videos/polar-graphs.mp4"
+    },
+    {
+      "id": "pythagorean-identity",
+      "title": "The Pythagorean identity",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 3: Trigonometric and polar functions",
+      "ced_topics": [
+        "P 3.12"
+      ],
+      "concept": "sin²θ + cos²θ = 1 is the Pythagorean theorem on the unit circle; dividing gives 1 + tan²θ = sec²θ; using identities to rewrite and simplify",
+      "description": "The right triangle inside the unit circle with legs cos θ and sin θ and hypotenuse 1 shows sin² + cos² = 1 for every angle; squares on the legs change size but always add to 1.",
+      "tags": [
+        "pythagorean identity",
+        "trig identities",
+        "sin squared plus cos squared",
+        "unit circle",
+        "simplify trig expressions",
+        "sec",
+        "tan squared"
+      ],
+      "aliases": [
+        "sin^2 + cos^2 = 1",
+        "prove a trig identity",
+        "1 + tan^2 = sec^2"
+      ],
+      "example": "sin²θ + cos²θ = 1",
+      "scene_file": "scenes/precalc-3-trig-polar/pythagorean-identity.py",
+      "scene_class": "PythagoreanIdentity",
+      "video": "videos/pythagorean-identity.mp4"
+    },
+    {
+      "id": "radians",
+      "title": "What a radian is",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 3: Trigonometric and polar functions",
+      "ced_topics": [
+        "P 3.2"
+      ],
+      "concept": "one radian is the angle whose arc length equals the radius; a full turn is 2π radians = 360°, so degrees × π/180 gives radians",
+      "description": "A radius-length piece of string is bent onto the circle to mark one radian; about 6.28 of them fit around, so 360° = 2π; then 180° = π and 90° = π/2 conversions.",
+      "tags": [
+        "radians",
+        "degrees",
+        "convert degrees to radians",
+        "arc length",
+        "2 pi",
+        "angle measure",
+        "pi radians"
+      ],
+      "aliases": [
+        "why is 180 degrees pi",
+        "degrees to radians",
+        "what is one radian"
+      ],
+      "example": "360° = 2π, 90° = π/2",
+      "scene_file": "scenes/precalc-3-trig-polar/radians.py",
+      "scene_class": "Radians",
+      "video": "videos/radians.mp4"
+    },
+    {
+      "id": "sine-graph",
+      "title": "Unwrapping the unit circle into the sine graph",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 3: Trigonometric and polar functions",
+      "ced_topics": [
+        "P 3.4",
+        "P 3.5"
+      ],
+      "concept": "the graph of y = sin θ records the height of the point on the unit circle as the angle grows; period 2π, amplitude 1; cosine is the same wave shifted",
+      "description": "A point goes round the unit circle on the left while its height is carried across to a graph on the right, tracing one full sine wave from 0 to 2π.",
+      "tags": [
+        "sine graph",
+        "sine function",
+        "periodic",
+        "period",
+        "unit circle",
+        "wave",
+        "graph of sin",
+        "cosine graph"
+      ],
+      "aliases": [
+        "where does the sine wave come from",
+        "graph y = sin x",
+        "sine curve from the circle"
+      ],
+      "example": "y = sin θ, 0 to 2π",
+      "scene_file": "scenes/precalc-3-trig-polar/sine-graph.py",
+      "scene_class": "SineGraph",
+      "video": "videos/sine-graph.mp4"
+    },
+    {
+      "id": "sinusoidal-transformations",
+      "title": "Amplitude, period, phase shift and midline",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 3: Trigonometric and polar functions",
+      "ced_topics": [
+        "P 3.6",
+        "P 3.7"
+      ],
+      "concept": "sinusoidal functions y = a·sin(b(x − c)) + d: |a| is the amplitude, 2π/b the period, c the phase shift and d the midline; modeling periodic data",
+      "description": "Starting from y = sin x the wave is stretched to amplitude 2, squeezed to period π (b = 2), shifted right by π/4 and raised to midline 1, with each parameter highlighted as it changes.",
+      "tags": [
+        "amplitude",
+        "period",
+        "phase shift",
+        "midline",
+        "vertical shift",
+        "sinusoidal",
+        "transformations of sine",
+        "trig graph",
+        "sinusoidal model"
+      ],
+      "aliases": [
+        "find the period",
+        "a sin(b(x - c)) + d",
+        "graph a transformed sine"
+      ],
+      "example": "y = 2 sin(2(x − π/4)) + 1",
+      "scene_file": "scenes/precalc-3-trig-polar/sinusoidal-transformations.py",
+      "scene_class": "SinusoidalTransformations",
+      "video": "videos/sinusoidal-transformations.mp4"
+    },
+    {
+      "id": "tangent-function",
+      "title": "The tangent function",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 3: Trigonometric and polar functions",
+      "ced_topics": [
+        "P 3.8"
+      ],
+      "concept": "tan θ = sin θ / cos θ is the slope of the radius on the unit circle; it has vertical asymptotes where cos θ = 0 and period π",
+      "description": "As the angle grows the radius gets steeper and its slope tan θ is plotted; near 90° the slope shoots up to infinity (asymptote), then starts again from very negative, repeating every π.",
+      "tags": [
+        "tangent",
+        "tan",
+        "tangent graph",
+        "slope",
+        "sin over cos",
+        "asymptote",
+        "period pi",
+        "trigonometric functions"
+      ],
+      "aliases": [
+        "why does tan have asymptotes",
+        "tan as slope",
+        "graph of tan x"
+      ],
+      "example": "y = tan θ from −π/2 to 3π/2",
+      "scene_file": "scenes/precalc-3-trig-polar/tangent-function.py",
+      "scene_class": "TangentFunction",
+      "video": "videos/tangent-function.mp4"
+    },
+    {
+      "id": "unit-circle",
+      "title": "Sine and cosine on the unit circle",
+      "courses": [
+        "AP Precalculus"
+      ],
+      "unit": "Precalc 3: Trigonometric and polar functions",
+      "ced_topics": [
+        "P 3.2",
+        "P 3.3"
+      ],
+      "concept": "on the unit circle, the point at angle θ is (cos θ, sin θ): cosine is the horizontal coordinate and sine the vertical; signs by quadrant and special angles",
+      "description": "A point travels round the unit circle; dashed legs show cos θ (across) and sin θ (up) changing size and sign through the quadrants, stopping at 30°, 45° and 60° with their exact values.",
+      "tags": [
+        "unit circle",
+        "sine",
+        "cosine",
+        "cos theta",
+        "sin theta",
+        "special angles",
+        "quadrants",
+        "reference angle",
+        "coordinates",
+        "trigonometry"
+      ],
+      "aliases": [
+        "why is cos the x coordinate",
+        "exact values of sin and cos",
+        "signs of trig functions by quadrant"
+      ],
+      "example": "angles 30°, 45°, 60°, 150°",
+      "scene_file": "scenes/precalc-3-trig-polar/unit-circle.py",
+      "scene_class": "UnitCircle",
+      "video": "videos/unit-circle.mp4"
+    }
+  ]
+}

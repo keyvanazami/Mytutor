@@ -19,3 +19,6 @@ certs/
 data/animations/
 # Local Python virtualenv.
 .venv/
+
+# Prebuilt library videos (scripts/animation_library.py render); rendered locally.
+animation_library/videos/
