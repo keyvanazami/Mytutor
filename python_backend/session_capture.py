@@ -185,6 +185,11 @@ class SessionCapture:
         if text:
             self._open_turn()["user"]["injected"].append({"source": source, "text": text})
 
+    def event(self, kind: str, **data: Any) -> None:
+        """A relay-side happening the model never sees (e.g. how a page
+        reading went), written as its own line so the turns stay as is."""
+        self._write({"type": "event", "session_id": self.session_id, "t_ms": self._ms(), "kind": kind, **data})
+
     def client_message(self, msg: dict) -> None:
         kind = msg.get("type")
         if kind == "audio_stream_end":

@@ -137,6 +137,16 @@ class SessionCaptureTest(unittest.TestCase):
         self.assertEqual(end["photos"], 1)
         self.assertEqual(end["duration_ms"], 9000)
 
+    def test_event_is_its_own_line(self):
+        self.clock.t += 2.5
+        self.cap.event("paper_read", state="late", seconds=11.2)
+        rec = self.records()[-1]
+        self.assertEqual(rec["type"], "event")
+        self.assertEqual(rec["kind"], "paper_read")
+        self.assertEqual(rec["state"], "late")
+        self.assertEqual(rec["seconds"], 11.2)
+        self.assertEqual(rec["t_ms"], 2500)
+
     def test_paper_watch_photo_joins_next_turn(self):
         cap = self.cap
         cap.server_payload({"serverContent": {"turnComplete": True}})
