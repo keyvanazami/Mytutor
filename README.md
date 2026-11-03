@@ -15,7 +15,8 @@ the overhead camera, and puts text, LaTeX or (animated) SVG on a full-
 screen blackboard with `showOnBoard` / `clearBoard`. The page also
 pushes one photo of the page each time the student starts to answer
 (`frontend/paper-watch.js`; skipped if the page has not changed, and
-switchable in Debug), so the page is being read while they talk and the
+switchable in Debug), and again if they pause and start talking again at
+least 4 s later with a changed page ("ok, can you look now?"), so the page is being read while they talk and the
 tutor already has the latest work when they finish. If the student switches to another window or
 tab for 20 s the tutor is told, and welcomes them back on return; time
 away shows in the parent report (`frontend/focus-watch.js`). A buzzing brain shows while it is thinking. **Debug** (or `?debug=1`) opens a side panel
@@ -185,7 +186,15 @@ diagrams, graphs, number lines and tables spelled out label by label, and hands 
 to the tutor as text. lookAtPaper waits for it and returns it as
 `page_text`; a per-response push adds it as a no-reply note (or, if the
 student already finished asking, with a request to answer). The tutor waits at most `PAPER_READ_TIMEOUT`
-seconds (default 8) and carries on from the photo alone if the read fails.
+seconds (default 8) before answering. A slower reading is not dropped: it still goes in when it lands, up
+to `PAPER_READ_LATE_LIMIT` more seconds (default 15). For lookAtPaper the call is answered at once with
+"still reading" (the tutor says it is still looking rather than reading the page off the low-res photo),
+then the reading follows with a request to answer. When the tutor calls lookAtPaper on a page that has not
+changed since the photo pushed as the student started talking, that photo's reading (often nearly done)
+is reused rather than started over. Debug shows how each reading went ("page read slow",
+"landed late after 11.2 s", "failed: ..."), and the prompt capture logs it as `event` lines. Only if the
+reading fails outright does the tutor carry on from the photo alone, asking the student to read out
+anything it cannot make out.
 `PAPER_READ=0` turns it off. The reader runs with minimal thinking
 (`GEMINI_PAPER_THINKING` minimal|low|medium|high|default), since copying a
 page needs eyes rather than reasoning and thinking was most of the wait; a
@@ -197,6 +206,30 @@ photos at high media resolution (`GEMINI_LIVE_MEDIA_RESOLUTION`, default
 refuses. Each reading shows in the Debug panel
 transcript as "page read:". This works with OpenAI Realtime too, as long as
 `GEMINI_API_KEY` is set.
+
+### Finding the page and turning it upright
+
+Like a scanner app, the browser finds the page (or the open workbook) in each
+camera photo before anyone sees it (`frontend/page-detect.js`): the paper is
+the big bright shape on a darker desk, so it thresholds a small copy, wraps
+the largest bright blob in a hull, boils that down to four corners
+(restoring a corner that a thumb or the photo's edge cut off) and flattens
+the quad. Then it decides which way is up from the writing: lines run
+left to right, start at a common left margin with ragged right ends, and
+tall letters stick up more often than g, j, p, q, y hang down. Since the
+camera sits on a stand, one confident reading is trusted and a change needs
+two in a row. The tutor, the page reader and the "Your page" pane all get
+the same straightened, upright page. If no page-shaped outline turns up
+(page fills the photo, pale desk) the plain photo is used and only the turn
+is applied.
+
+The pane's turn button (&#8635;) turns the page a quarter turn and keeps
+that turn on this device; "Back to automatic" in the Debug panel undoes it.
+"Find the page and turn it upright" in the Debug panel (or
+`?paperStraighten=0`) switches straightening off, and "Turn the photo upside
+down" is then the only turn, as before; with straightening on it is just
+the starting guess. The Debug panel's "Page:" line says whether the page
+was found and how far it was turned.
 
 ### Background noise
 

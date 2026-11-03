@@ -1,0 +1,810 @@
+"""One live session: relays the browser's /ws messages to the live model
+and back, and decides what extra notes the model gets.
+
+server.py's ``/ws`` endpoint works out the mode (tutor, live lesson,
+debate, half-duplex reader), opens the model session and the optional
+Debug capture, then hands over to ``TutorSession.run``. Everything that
+happens while the session is open lives here.
+
+Who is doing what is kept in one record, ``SessionState``: whether the
+student is talking, when they last spoke, whether the tutor is mid-turn,
+which photo of the page (``PageReader.seq``) a lookAtPaper call waits
+for, and whether the tutor still owes the student an answer that is
+waiting on a page reading.
+
+Things that happen in the session are announced as events, and the
+helpers that care subscribe to them:
+
+  reading_landed(text)       a photo's careful transcription is in
+  student_started_talking()  the browser's mic gate opened
+  tutor_turn_ended()         the tutor finished (or was cut off)
+
+``PageReading`` turns photos into readings and decides how each reading
+reaches the tutor (quiet note, request to answer, lookAtPaper answer).
+``PrebuildOnReading`` feeds every reading to the animation prebuilder.
+tests/python/test_capture_replay.py replays the 2026-11-03 "stale page"
+session through all of this and compares what the model was sent.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable
+
+from fastapi import WebSocket, WebSocketDisconnect
+from google.genai import types
+
+from .animation_prebuild import (
+    PREBUILD_ENABLED,
+    AnimationPrebuilder,
+    gemini_problem_identifier,
+    prepared_note,
+)
+from .animations import (
+    ANIMATIONS_PER_SESSION,
+    AnimationStudio,
+    failed_note,
+    shown_note,
+    shown_text,
+    started_message,
+)
+from .paper_reader import (
+    PAPER_READ_LATE_LIMIT,
+    PageReader,
+    answer_after_read,
+    look_still_reading,
+    pending_note,
+    reading_note,
+    tool_page_text,
+)
+from .session_capture import SessionCapture
+from .tutor_mode import (
+    ANIMATION_TOOL_NAME,
+    BOARD_REMINDER,
+    BOARD_REMINDER_TURNS,
+    BOARD_SHOWN_NOTE,
+    BOARD_TOOL_NAMES,
+    PAPER_NUDGE_TEXT,
+    focus_away_text,
+    focus_back_text,
+)
+from .tutor_transcript import TutorTranscript
+
+log = logging.getLogger("python_backend.tutor_session")
+
+# Page reading vs the live tutor (see PageReading.after_push): student
+# words this close before a pushed photo count as asking about it, and
+# the answer waits at most this long for the tutor's "let me look" to end.
+ASKED_JUST_BEFORE = 3.0
+READ_ANSWER_WAIT = 6.0
+# More tutor words than this since the student spoke means it already
+# answered, not just "let me take a close look"; no second answer.
+ALREADY_ANSWERED_WORDS = 8
+
+PREPARED_READY_MESSAGE = (
+    "The prepared animation is going on the board now. Say one short line "
+    "like 'Watch this' and wait for the note that it is playing."
+)
+
+KICKOFF_TEXT = {
+    # Kick the model so it starts talking immediately on Go Live /
+    # Debate instead of waiting for user audio. Auto-VAD won't fire a
+    # response on its own, so we commit a turn ourselves.
+    "live": (
+        "(The learner just opened the lesson on the title slide. "
+        "Greet them in one short sentence, then immediately call the "
+        "nextSlide tool to advance to the first content slide and begin "
+        "teaching it. Do not wait for them to speak. Do not narrate "
+        "the title slide itself.)"
+    ),
+    "tutor": (
+        "(The student just sat down. Greet them in one short sentence "
+        "and ask what they are working on.)"
+    ),
+    "debate": (
+        "(The learner just entered debate mode. Greet them briefly, state the "
+        "topic in one sentence, then put up the first interactive question via "
+        "presentInteractiveQuestion. Do not wait for them to speak first.)"
+    ),
+}
+
+Send = Callable[[dict], Awaitable[None]]
+
+
+def _to_standard_b64(s: str) -> str:
+    """URL-safe base64 (no-pad) → standard base64 with padding.
+
+    The Python google-genai SDK serializes ``bytes`` fields via Pydantic
+    v2's ``ser_json_bytes='base64'``, which emits URL-safe base64 (`-`/`_`)
+    *without* padding. The browser's ``atob()`` requires standard base64
+    (`+`/`/`) *with* padding — without this conversion the audio chunks
+    arrive but the frontend can't decode them, so playback is silent.
+    """
+    pad = "=" * (-len(s) % 4)
+    raw = base64.urlsafe_b64decode(s + pad)
+    return base64.b64encode(raw).decode("ascii")
+
+
+def _normalize_inline_data(payload: Any) -> None:
+    """Walk the payload tree in-place, fixing any inlineData.data fields."""
+    if isinstance(payload, dict):
+        for k, v in payload.items():
+            if k in ("inlineData", "inline_data") and isinstance(v, dict):
+                data = v.get("data")
+                if isinstance(data, str) and data and (
+                    "-" in data or "_" in data or len(data) % 4 != 0
+                ):
+                    try:
+                        v["data"] = _to_standard_b64(data)
+                    except Exception:  # noqa: BLE001
+                        pass  # leave as-is; frontend will skip the chunk
+            else:
+                _normalize_inline_data(v)
+    elif isinstance(payload, list):
+        for item in payload:
+            _normalize_inline_data(item)
+
+
+@dataclass
+class SessionState:
+    """Who is doing what in one live session. Changed only through the
+    methods below (from the model's messages and the browser's), read
+    by the page reading and animation helpers."""
+
+    # Browser mic gate is open (audio_chunk .. audio_stream_end). The page
+    # is sent as the student starts talking, so its reading often lands
+    # before they have finished.
+    student_talking: bool = False
+    last_heard_at: float = -1e9  # loop time of the student's latest words
+    # Tutor words spoken since the student's latest words. A reading that
+    # lands after the tutor has already answered must not ask again, or
+    # the tutor repeats itself.
+    tutor_words_since_heard: int = 0
+    # Set while no tutor turn is in progress.
+    tutor_idle: asyncio.Event = field(default_factory=asyncio.Event)
+    # Tutor turns since the board last changed; the next page note
+    # carries BOARD_REMINDER once it reaches BOARD_REMINDER_TURNS.
+    turns_since_board: int = 0
+    # The student spoke while a page was being read: the tutor was told
+    # to only say "let me look", so the reading must ask for the answer.
+    owes_answer: bool = False
+    nudge_waiting: bool = False  # paper_update nudge held until the page is read
+    # Page id (PageReader.seq) whose reading the pending lookAtPaper call waits for.
+    look_page: int | None = None
+    # A lookAtPaper photo reused this pushed page's reading: the tool
+    # answer carries it, so the push's own note stands down.
+    look_reused_page: int | None = None
+    anim_drawing: bool = False  # one animation in flight per session
+    anim_count: int = 0
+
+    def __post_init__(self) -> None:
+        self.tutor_idle.set()
+
+    # ---- from the live model's messages ----
+
+    def heard_student(self, now: float, reading_busy: bool) -> None:
+        self.last_heard_at = now
+        self.tutor_words_since_heard = 0
+        if reading_busy:
+            self.owes_answer = True
+
+    def tutor_speaking(self) -> None:
+        self.tutor_idle.clear()
+
+    def tutor_said(self, text: str) -> None:
+        self.tutor_words_since_heard += len(text.split())
+
+    def board_used(self) -> None:
+        self.turns_since_board = 0
+
+    def turn_complete(self) -> None:
+        self.turns_since_board += 1
+
+    def turn_over(self) -> None:
+        """Turn complete or interrupted."""
+        self.tutor_idle.set()
+
+    # ---- derived ----
+
+    def asked_just_before(self, now: float) -> bool:
+        """Words just before a photo ("is this right?") count as asking about it."""
+        return now - self.last_heard_at < ASKED_JUST_BEFORE
+
+    def answer_still_wanted(self) -> bool:
+        """The student asked while the page was being read; should the
+        reading that just landed still ask the tutor to answer?"""
+        if self.tutor_words_since_heard > ALREADY_ANSWERED_WORDS:
+            # The tutor answered already (more than a quick "let me take
+            # a look"); asking again makes it repeat itself.
+            return False
+        if self.student_talking and self.tutor_idle.is_set():
+            # Still mid-sentence and not answered yet: the reading is in
+            # before their turn ends, so a quiet note is enough; asking for
+            # an answer now would talk over them.
+            return False
+        return True
+
+    def take_board_reminder(self) -> str:
+        """BOARD_REMINDER for the next page note, once enough plain turns went by."""
+        if self.turns_since_board < BOARD_REMINDER_TURNS:
+            return ""
+        self.turns_since_board = 0
+        return "\n\n" + BOARD_REMINDER
+
+
+class SessionListener:
+    """Base for helpers that react to session events. All no-ops."""
+
+    def reading_landed(self, text: str) -> None:
+        pass
+
+    def student_started_talking(self) -> None:
+        pass
+
+    def tutor_turn_ended(self) -> None:
+        pass
+
+
+class PrebuildOnReading(SessionListener):
+    """Feeds each page reading to the animation prebuilder, which works out
+    the problem and draws its animation in the background."""
+
+    def __init__(self, prebuilder: AnimationPrebuilder) -> None:
+        self.prebuilder = prebuilder
+
+    def reading_landed(self, text: str) -> None:
+        self.prebuilder.see_page(text)
+
+
+class TutorSession:
+    """The open part of one /ws session. Built by server.ws_endpoint."""
+
+    def __init__(
+        self,
+        *,
+        mode: str,
+        client_ws: WebSocket,
+        send: Send,
+        reader: PageReader | None = None,
+        studio: AnimationStudio | None = None,
+        gemini_client: Any = None,
+        transcript: TutorTranscript | None = None,
+    ) -> None:
+        self.mode = mode
+        self.client_ws = client_ws
+        self.send = send
+        self.studio = studio
+        self.gemini_client = gemini_client
+        self.transcript = transcript
+        self.state = SessionState()
+        self.capture: SessionCapture | None = None
+        self.session: Any = None
+        self.tasks: set[asyncio.Task] = set()
+        self.listeners: list[SessionListener] = []
+        self.paper = PageReading(self, reader) if reader is not None else None
+        # Draws the current problem's animation ahead of time (needs the
+        # page reader to know the problem); created once the session opens.
+        self.prebuilder: AnimationPrebuilder | None = None
+
+    # ---- plumbing ----
+
+    def cap(self, method: str, *args: Any, **kwargs: Any) -> None:
+        """Debug-mode prompt capture. Never allowed to break the session:
+        any capture error just turns capture off."""
+        if self.capture is None:
+            return
+        try:
+            getattr(self.capture, method)(*args, **kwargs)
+        except Exception:  # noqa: BLE001
+            log.exception("session capture failed; turning it off")
+            self.capture = None
+
+    def spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    def emit(self, event: str, *args: Any) -> None:
+        for listener in self.listeners:
+            getattr(listener, event)(*args)
+
+    async def note(self, text: str, source: str, *, reply: bool = False) -> None:
+        """Text turn to the live model: a no-reply note, or with ``reply``
+        a turn it answers."""
+        self.cap("injected_text", text, source=source)
+        await self.session.send_client_content(
+            turns={"role": "user", "parts": [{"text": text}]},
+            turn_complete=reply,
+        )
+
+    async def send_nudge(self, note: str | None = None) -> None:
+        text = PAPER_NUDGE_TEXT if note is None else note + "\n\n" + PAPER_NUDGE_TEXT
+        await self.note(text, "paper_nudge", reply=True)
+
+    # ---- the session ----
+
+    async def run(self, session: Any, capture: SessionCapture | None = None) -> None:
+        """Kick off, relay both ways until the browser goes, then clean up."""
+        self.session = session
+        self.capture = capture
+        if self.studio is not None and self.paper is not None and PREBUILD_ENABLED:
+            self.prebuilder = AnimationPrebuilder(
+                self.studio,
+                gemini_problem_identifier(self.gemini_client),
+                status=self.send,
+                on_ready=self.prepared_ready,
+            )
+            self.listeners.append(PrebuildOnReading(self.prebuilder))
+
+        kickoff = KICKOFF_TEXT.get(self.mode)
+        if kickoff is not None:
+            try:
+                await self.note(kickoff, "kickoff", reply=True)
+            except Exception as err:  # noqa: BLE001
+                log.exception("live kick-off send_client_content failed")
+                await self.send({"type": "error", "message": f"live kick-off failed: {err}"})
+
+        relay_task = asyncio.create_task(self.relay_from_model())
+        try:
+            while True:
+                raw = await self.client_ws.receive_text()
+                try:
+                    parsed = json.loads(raw)
+                except Exception:  # noqa: BLE001
+                    await self.send({"type": "error", "message": "Invalid JSON"})
+                    continue
+                self.cap("client_message", parsed)
+                try:
+                    await self.on_client_message(parsed)
+                except Exception as err:  # noqa: BLE001
+                    await self.send({"type": "error", "message": f"Relay error: {err}"})
+        except WebSocketDisconnect:
+            pass
+        finally:
+            relay_task.cancel()
+            for task in list(self.tasks):
+                task.cancel()
+            if self.paper is not None:
+                self.paper.reader.close()
+            if self.prebuilder is not None:
+                self.prebuilder.close()
+            try:
+                await relay_task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self.cap("close")
+
+    async def relay_from_model(self) -> None:
+        """Pump live model messages to the browser.
+
+        The Python SDK's session.receive() iterator is one-turn-at-a-time:
+        it breaks after serverContent.turnComplete (google/genai/live.py).
+        The JS SDK's onmessage fires for the whole session, so to mirror it
+        we wrap receive() in an outer loop and re-enter it after each turn.
+        An empty receive() means the socket to the model has closed."""
+        try:
+            while True:
+                had_any = False
+                async for msg in self.session.receive():
+                    had_any = True
+                    if isinstance(msg, dict):
+                        # OpenAI adapter already yields Gemini-shaped dicts
+                        # with standard base64 audio.
+                        payload = msg
+                    else:
+                        # Typed Pydantic object; by_alias=True gives the
+                        # camelCase JSON-API names the frontend reads
+                        # (serverContent, modelTurn, inlineData, ...).
+                        try:
+                            payload = msg.model_dump(  # type: ignore[attr-defined]
+                                mode="json", by_alias=True, exclude_none=True
+                            )
+                        except Exception:  # noqa: BLE001
+                            payload = json.loads(
+                                json.dumps(msg, default=lambda o: getattr(o, "__dict__", str(o)))
+                            )
+                        # Standard padded base64 so the browser's atob()
+                        # can decode the audio (see _to_standard_b64).
+                        _normalize_inline_data(payload)
+                    self.cap("server_payload", payload)
+                    self.on_model_message(payload)
+                    await self.send({"type": "gemini", "payload": payload})
+                if not had_any:
+                    break
+        except Exception as err:  # noqa: BLE001
+            await self.send({"type": "error", "message": f"Live error: {err}"})
+        finally:
+            await self.send({"type": "live_close", "reason": "closed"})
+
+    def on_model_message(self, payload: Any) -> None:
+        """Who is talking, from the live model's messages: the student's
+        words (input transcription), the tutor's words and its turn
+        starting and ending, and board tool calls."""
+        state = self.state
+        tc = payload.get("toolCall") if isinstance(payload, dict) else None
+        if isinstance(tc, dict) and any(
+            isinstance(fc, dict) and fc.get("name") in BOARD_TOOL_NAMES
+            for fc in tc.get("functionCalls") or []
+        ):
+            state.board_used()
+        sc = payload.get("serverContent") if isinstance(payload, dict) else None
+        if not isinstance(sc, dict):
+            return
+        heard = sc.get("inputTranscription")
+        if isinstance(heard, dict) and str(heard.get("text") or "").strip():
+            state.heard_student(
+                asyncio.get_running_loop().time(),
+                self.paper is not None and self.paper.reader.busy,
+            )
+        if sc.get("modelTurn") or sc.get("outputTranscription"):
+            state.tutor_speaking()
+        said = sc.get("outputTranscription")
+        if isinstance(said, dict):
+            state.tutor_said(str(said.get("text") or ""))
+        if sc.get("turnComplete"):
+            state.turn_complete()
+        if sc.get("turnComplete") or sc.get("interrupted"):
+            state.turn_over()
+            self.emit("tutor_turn_ended")
+
+    # ---- from the browser ----
+
+    async def on_client_message(self, parsed: dict) -> None:
+        session, mode = self.session, self.mode
+        msg_type = parsed.get("type")
+        if msg_type == "tts_request":
+            await session.send_realtime_input(text=parsed.get("text", ""))
+        elif msg_type == "activity_start":
+            await session.send_realtime_input(activity_start={})
+        elif msg_type == "activity_end":
+            await session.send_realtime_input(activity_end={})
+        elif msg_type == "audio_chunk":
+            if not self.state.student_talking:
+                self.state.student_talking = True
+                self.emit("student_started_talking")
+            data_b64 = parsed.get("data", "")
+            audio_bytes = base64.b64decode(data_b64) if data_b64 else b""
+            await session.send_realtime_input(
+                audio={"data": audio_bytes, "mime_type": "audio/pcm;rate=16000"}
+            )
+        elif msg_type == "audio_stream_end":
+            self.state.student_talking = False
+            # Browser silence gate closed: flush the model's buffered audio
+            # so the turn ends without streaming more silence.
+            await session.send_realtime_input(audio_stream_end=True)
+        elif msg_type == "paper_frame":
+            await self.on_look_photo(parsed)
+        elif msg_type == "paper_update":
+            await self.on_page_pushed(parsed)
+        elif msg_type == "focus" and mode == "tutor":
+            await self.on_focus(parsed)
+        elif msg_type == "animation_request" and mode == "tutor":
+            # explainWithAnimation call, passed on by the browser:
+            # answered here at once, drawn async.
+            args = parsed.get("args")
+            await self.start_animation(parsed.get("id"), args if isinstance(args, dict) else {})
+        elif msg_type == "animation_shown" and mode == "tutor":
+            # The board is playing it. Have the tutor talk it through
+            # now, or just note it if someone is talking.
+            concept = str(parsed.get("concept") or "").strip()[:300]
+            reply = bool(parsed.get("nudge"))
+            text = shown_text(concept) if reply else shown_note(concept)
+            await self.note(text, "animation_shown", reply=reply)
+        elif msg_type == "tool_response":
+            await self.on_tool_response(parsed)
+        elif msg_type == "debate_response":
+            # Debate mode: learner submitted a widget answer. Forward as a
+            # user turn so the model can react.
+            answer_payload = parsed.get("payload")
+            question_text = parsed.get("question_text") or ""
+            answer_text = (
+                "(I answered the interactive question "
+                f'"{question_text}" by submitting: '
+                f"{json.dumps(answer_payload)}. React to "
+                "my answer and continue the debate.)"
+            )
+            await self.note(answer_text, "debate_response", reply=True)
+        else:
+            await self.send({"type": "error", "message": f"Unknown message type: {msg_type}"})
+
+    async def on_look_photo(self, parsed: dict) -> None:
+        """lookAtPaper photo from the overhead camera, sent as a realtime
+        video frame just before the matching tool_response."""
+        data_b64 = parsed.get("data", "")
+        if not data_b64:
+            return
+        mime = parsed.get("mimeType") or "image/jpeg"
+        await self.session.send_realtime_input(
+            video=types.Blob(data=base64.b64decode(data_b64), mime_type=mime)
+        )
+        if self.paper is not None:
+            self.paper.look_photo(parsed, data_b64, mime)
+
+    async def on_page_pushed(self, parsed: dict) -> None:
+        """Tutor mode: the student started a response (frontend/paper-watch.js),
+        so the browser pushed the page while they talk. With nudge (no
+        longer sent by the board), also ask the tutor to glance at it."""
+        data_b64 = parsed.get("data", "")
+        nudge = bool(parsed.get("nudge")) and self.mode == "tutor"
+        if data_b64:
+            image = base64.b64decode(data_b64)
+            mime = parsed.get("mimeType") or "image/jpeg"
+            add_image = getattr(self.session, "add_image", None)
+            if add_image is not None:
+                await add_image(image, mime)
+            else:
+                await self.session.send_realtime_input(video=types.Blob(data=image, mime_type=mime))
+            if self.paper is not None:
+                await self.paper.page_pushed(parsed, data_b64, mime, nudge)
+                nudge = False
+        elif nudge and self.paper is not None and self.paper.reader.busy:
+            # Held nudge for a page still being read.
+            self.state.nudge_waiting = True
+            nudge = False
+        if nudge:
+            await self.send_nudge()
+
+    async def on_focus(self, parsed: dict) -> None:
+        """Student left / came back to the tutor window (frontend/focus-watch.js)."""
+        state = parsed.get("state")
+        try:
+            away_sec = max(0, int(parsed.get("awaySec") or 0))
+        except (TypeError, ValueError):
+            away_sec = 0
+        if state == "away":
+            text, reply = focus_away_text(away_sec), False
+        elif state == "back":
+            if self.transcript is not None:
+                self.transcript.note_away(away_sec)
+            text, reply = focus_back_text(away_sec), bool(parsed.get("noticed"))
+        else:
+            text, reply = None, False
+        if text and (state == "away" or reply):
+            await self.note(text, f"focus_{state}", reply=reply)
+
+    async def on_tool_response(self, parsed: dict) -> None:
+        """The browser ran a function call and returns the result so the
+        model can carry on."""
+        fr = {
+            "id": parsed.get("id"),
+            "name": parsed.get("name"),
+            "response": parsed.get("response") or {},
+        }
+        if (
+            fr["name"] in BOARD_TOOL_NAMES
+            and fr["name"] != ANIMATION_TOOL_NAME
+            and isinstance(fr["response"], dict)
+            and fr["response"].get("ok")
+        ):
+            # Without this, Gemini Live takes the tool result as its cue to
+            # start a new turn and keeps drawing and talking on its own.
+            fr["response"] = {**fr["response"], "note": BOARD_SHOWN_NOTE}
+        if self.paper is not None and fr["name"] == "lookAtPaper" and self.state.look_page is not None:
+            self.spawn(self.paper.answer_look(fr, self.state.look_page))
+            self.state.look_page = None
+        else:
+            await self.session.send_tool_response(function_responses=[fr])
+
+    # ---- animations ----
+
+    async def prepared_ready(self, problem: Any) -> None:
+        # Quietly let the tutor know it can offer the animation.
+        await self.note(prepared_note(problem.concept), "animation_prepared")
+
+    async def make_animation(self, concept: str, job: Any, paused: bool = False) -> None:
+        # Runs while the conversation goes on; the board plays the video
+        # when it is ready, the tutor hears back by note.
+        try:
+            result = await job
+        except Exception as err:  # noqa: BLE001
+            log.exception("animation failed")
+            result = None
+            error = str(err)
+        else:
+            error = result.error
+        finally:
+            if paused and self.prebuilder is not None:
+                self.prebuilder.resume()  # the prepared one carries on
+        self.state.anim_drawing = False
+        if result is not None and result.ok:
+            await self.send(
+                {"type": "animation_ready", "url": result.url, "concept": concept, "cached": result.cached}
+            )
+            return  # the browser answers with animation_shown
+        await self.send({"type": "animation_status", "state": "failed", "concept": concept, "error": error})
+        await self.note(failed_note(concept), "animation_failed")
+
+    async def start_animation(self, call_id: Any, args: dict) -> None:
+        state, prebuilder = self.state, self.prebuilder
+        concept = str(args.get("concept") or "").strip()[:300]
+        plan = str(args.get("plan") or "").strip()[:800]
+        avoid = str(args.get("avoid") or "").strip()[:400]
+        # usePrepared: play the one drawn ahead for this problem.
+        prepared = None
+        if args.get("usePrepared") is True and prebuilder is not None:
+            prepared = prebuilder.prepared()
+        if self.studio is None:
+            response = {"ok": False, "error": "Animations are not available here; use showOnBoard."}
+        elif prepared is not None and prepared.shown:
+            response = {
+                "ok": False,
+                "error": "The prepared animation was already shown for this problem; use showOnBoard.",
+            }
+        elif not concept and prepared is None:
+            response = {"ok": False, "error": "concept is empty"}
+        elif state.anim_drawing:
+            response = {"ok": False, "error": "An animation is already being drawn; wait for its note."}
+        elif state.anim_count >= ANIMATIONS_PER_SESSION:
+            response = {"ok": False, "error": "No more animations this session; use showOnBoard."}
+        elif prepared is not None:
+            state.anim_drawing = True
+            state.anim_count += 1
+            prepared.shown = True
+            ready = prepared.state == "ready"
+            response = {
+                "ok": True,
+                "status": "ready" if ready else "drawing",
+                "message": PREPARED_READY_MESSAGE if ready else started_message(),
+            }
+            if not ready:
+                await self.send({"type": "animation_status", "state": "drawing", "concept": prepared.concept})
+            self.spawn(self.make_animation(prepared.concept, prebuilder.result(prepared)))
+        else:
+            state.anim_drawing = True
+            state.anim_count += 1
+            response = {"ok": True, "status": "drawing", "message": started_message()}
+            await self.send({"type": "animation_status", "state": "drawing", "concept": concept})
+            # Don't make the student wait behind a background build.
+            paused = prebuilder is not None and prebuilder.pause_for_live()
+            self.spawn(self.make_animation(concept, self.studio.make(concept, plan, avoid), paused))
+        await self.session.send_tool_response(
+            function_responses=[{"id": call_id, "name": ANIMATION_TOOL_NAME, "response": response}]
+        )
+
+
+class PageReading:
+    """Tutor mode: reads each paper photo with a full vision model (see
+    paper_reader) and decides how the reading reaches the live tutor.
+
+    Photos come two ways: pushed by the board as the student starts
+    talking (``page_pushed``) and taken for a lookAtPaper call
+    (``look_photo`` then ``answer_look``). When a reading lands it is
+    announced as ``reading_landed``."""
+
+    def __init__(self, owner: TutorSession, reader: PageReader) -> None:
+        self.owner = owner
+        self.reader = reader
+        self.state = owner.state
+
+    async def page_pushed(self, parsed: dict, data_b64: str, mime: str, nudge: bool) -> None:
+        owner, state = self.owner, self.state
+        seq = self.reader.start(base64.b64decode(parsed.get("hires") or data_b64), mime)
+        state.nudge_waiting = state.nudge_waiting or nudge
+        if state.asked_just_before(asyncio.get_running_loop().time()):
+            state.owes_answer = True
+        # Hold judging until the reading lands.
+        await owner.note(pending_note(), "paper_read_pending")
+        owner.spawn(self.after_push(seq))
+
+    def look_photo(self, parsed: dict, data_b64: str, mime: str) -> None:
+        if parsed.get("reuse") and self.reader.reusable:
+            # Same page as the photo pushed as the student started talking:
+            # use (or wait for) that reading instead of starting over, which
+            # cost the 2026-11-03 session several seconds per look.
+            self.state.look_page = self.state.look_reused_page = self.reader.seq
+            self.owner.cap("event", "paper_read", state="reused")
+        else:
+            self.state.look_page = self.reader.start(
+                base64.b64decode(parsed.get("hires") or data_b64), mime
+            )
+
+    async def read_page(self, seq: int) -> tuple[str | None, bool]:
+        """Wait for photo ``seq``'s reading: (text, late). A reading slower
+        than PAPER_READ_TIMEOUT is still waited for, up to
+        PAPER_READ_LATE_LIMIT more, so it can go in when it lands instead
+        of being dropped. Reports how it went to the Debug panel and the
+        capture."""
+        reader, send = self.reader, self.owner.send
+        text = await reader.result()
+        late = False
+        if text is None and reader.is_latest(seq) and reader.busy:
+            late = True
+            await send({"type": "paper_read_status", "state": "slow"})
+            text = await reader.result(timeout=PAPER_READ_LATE_LIMIT)
+        if not reader.is_latest(seq):
+            state = "replaced"
+        elif text:
+            state = "late" if late else "done"
+        elif reader.busy:
+            state = "timeout"
+        else:
+            state = "failed"
+        status = {"type": "paper_read_status", "state": state}
+        if state != "replaced" and reader.last_seconds is not None and not reader.busy:
+            status["seconds"] = round(reader.last_seconds, 1)
+        if state == "failed" and reader.last_error:
+            status["error"] = reader.last_error
+        if state != "done":
+            await send(status)
+        self.owner.cap("event", "paper_read", **{k: v for k, v in status.items() if k != "type"})
+        return text, late
+
+    async def landed(self, text: str | None) -> None:
+        """A current reading is in: tell the listeners and the board."""
+        if text:
+            self.owner.emit("reading_landed", text)
+            await self.owner.send({"type": "paper_read", "text": text})
+
+    async def answer_when_idle(self, text: str | None) -> None:
+        # Let "let me take a look" finish before the answer.
+        try:
+            await asyncio.wait_for(self.state.tutor_idle.wait(), READ_ANSWER_WAIT)
+        except asyncio.TimeoutError:
+            pass
+        follow = answer_after_read(text) + self.state.take_board_reminder()
+        await self.owner.note(follow, "paper_read_answer", reply=True)
+
+    async def after_push(self, seq: int) -> None:
+        # Add the reading as a no-reply note; a held nudge goes in the same
+        # turn so the tutor comments on what is written. If the student
+        # asked meanwhile (the tutor only said "let me look"), the reading
+        # comes with a request to answer.
+        owner, state = self.owner, self.state
+        try:
+            text, _late = await self.read_page(seq)
+            if not self.reader.is_latest(seq):
+                return  # a newer page replaced this one
+            if state.look_reused_page == seq:
+                return  # lookAtPaper's answer carries this reading
+            if text:
+                owner.emit("reading_landed", text)
+            nudge, state.nudge_waiting = state.nudge_waiting, False
+            asked, state.owes_answer = state.owes_answer, False
+            note = reading_note(text) if text else None
+            if text:
+                await owner.send({"type": "paper_read", "text": text})
+            asked = asked and state.answer_still_wanted()
+            if asked:
+                await self.answer_when_idle(text)
+            elif nudge:
+                await owner.send_nudge(note)
+            elif note:
+                await owner.note(note + state.take_board_reminder(), "paper_read")
+        except Exception as err:  # noqa: BLE001
+            log.exception("paper reading relay failed")
+            await owner.send({"type": "error", "message": f"Paper reading: {err}"})
+
+    async def answer_look(self, fr: dict, seq: int) -> None:
+        # lookAtPaper: wait for the reading, then answer the call with it,
+        # so the tutor reads the page in this same turn. A slow reading:
+        # answer the call at once with "still reading" (the tutor says it
+        # is still looking instead of guessing from the photo), then hand
+        # the reading over with a request to answer as soon as it lands.
+        owner, reader, session = self.owner, self.reader, self.owner.session
+        try:
+            text = await reader.result()
+            if text is None and reader.is_latest(seq) and reader.busy:
+                slow = {**fr, "response": {**fr["response"], "page_text": look_still_reading()}}
+                await session.send_tool_response(function_responses=[slow])
+                self.state.owes_answer = False
+                text, _late = await self.read_page(seq)
+                if not reader.is_latest(seq):
+                    return  # a newer photo's reading takes over
+                await self.landed(text)
+                await self.answer_when_idle(text)
+                return
+            if text and reader.is_latest(seq):
+                owner.emit("reading_landed", text)
+                owner.cap("injected_text", tool_page_text(text), source="paper_read")
+                fr = {**fr, "response": {**fr["response"], "page_text": tool_page_text(text)}}
+                await owner.send({"type": "paper_read", "text": text})
+            elif reader.is_latest(seq):
+                owner.cap("event", "paper_read", state="failed", error=reader.last_error)
+                await owner.send({"type": "paper_read_status", "state": "failed", "error": reader.last_error})
+            await session.send_tool_response(function_responses=[fr])
+            self.state.owes_answer = False  # the tool answer covers it
+        except Exception as err:  # noqa: BLE001
+            await owner.send({"type": "error", "message": f"Relay error: {err}"})

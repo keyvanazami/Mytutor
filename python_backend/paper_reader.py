@@ -37,6 +37,15 @@ try:
     PAPER_READ_TIMEOUT = float(os.environ.get("PAPER_READ_TIMEOUT", "8"))
 except ValueError:
     PAPER_READ_TIMEOUT = 8.0
+# A reading slower than PAPER_READ_TIMEOUT still goes in when it lands,
+# up to this many more seconds. Before this, a slow reading was simply
+# dropped and the tutor judged the work from the blurry frame (the
+# 2026-11-03 session: every reading after the first timed out, and the
+# tutor read "cos x" as cos 2x, cos 3x, cos 5x).
+try:
+    PAPER_READ_LATE_LIMIT = float(os.environ.get("PAPER_READ_LATE_LIMIT", "15"))
+except ValueError:
+    PAPER_READ_LATE_LIMIT = 15.0
 
 READ_PROMPT = (
     "This is a photo of a student's homework page from an overhead camera. "
@@ -134,6 +143,20 @@ def answer_after_read(text: str | None) -> str:
     )
 
 
+def look_still_reading() -> str:
+    """lookAtPaper answer when the sharper reading is late: the call is
+    answered so the tutor isn't stuck, but it must not read the page out
+    from the low-res photo meanwhile."""
+    return (
+        "The careful transcription of this photo is taking longer than usual "
+        "and will arrive as a <page> note in a few seconds, with a request to "
+        "answer. Until then do not read out, copy to the board or judge "
+        "anything on the page from the photo: small handwriting is not "
+        "reliable in it. Say only a few words so the student knows you are "
+        "still looking, like 'Still looking, one moment.'"
+    )
+
+
 def tool_page_text(text: str) -> str:
     """Same reading, shaped for the lookAtPaper tool response field."""
     return (
@@ -197,6 +220,10 @@ class PageReader:
         self.timeout = timeout
         self._task: asyncio.Task | None = None
         self._seq = 0
+        # How the latest finished reading went, for the Debug panel and
+        # the prompt capture: seconds taken and the error, if any.
+        self.last_seconds: float | None = None
+        self.last_error: str | None = None
 
     @property
     def busy(self) -> bool:
@@ -210,27 +237,48 @@ class PageReader:
         self._task = asyncio.create_task(self._read(image, mime))
         return self._seq
 
+    @property
+    def seq(self) -> int:
+        return self._seq
+
+    @property
+    def reusable(self) -> bool:
+        """The latest photo's reading is still running or came back with
+        text, so another photo of the same page can use it."""
+        task = self._task
+        if task is None or task.cancelled():
+            return False
+        return not task.done() or (task.exception() is None and bool(task.result()))
+
     def is_latest(self, seq: int) -> bool:
         return seq == self._seq
 
     async def _read(self, image: bytes, mime: str) -> str | None:
+        loop = asyncio.get_running_loop()
+        began = loop.time()
         try:
             text = await self._generate(image, mime)
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception as err:  # noqa: BLE001
             log.exception("paper read failed")
+            self.last_seconds = loop.time() - began
+            self.last_error = f"{type(err).__name__}: {err}"[:300]
             return None
+        self.last_seconds = loop.time() - began
+        self.last_error = None if text else "empty reading"
+        log.info("page read in %.1f s (%d chars, %d bytes in)", self.last_seconds, len(text or ""), len(image))
         return text or None
 
-    async def result(self) -> str | None:
+    async def result(self, timeout: float | None = None) -> str | None:
         """The current reading, or None on error, timeout or no photo.
-        Timing out leaves the read running so a later call can use it."""
+        Timing out leaves the read running so a later call can use it.
+        ``timeout`` defaults to the reader's own."""
         task = self._task
         if task is None:
             return None
         try:
-            return await asyncio.wait_for(asyncio.shield(task), self.timeout)
+            return await asyncio.wait_for(asyncio.shield(task), self.timeout if timeout is None else timeout)
         except asyncio.TimeoutError:
             return None
         except asyncio.CancelledError:

@@ -1,0 +1,242 @@
+text kickoff complete=True
+== turn 1
+== turn 2
+image photo-001.jpg
+text pending complete=False
+read photo-001.jpg
+-- 1 reading(s) land
+text answer page photo-001.jpg complete=True
+== turn 3
+== turn 4
+image photo-002.jpg
+text pending complete=False
+read photo-002.jpg
+-- 1 reading(s) land
+text answer page photo-002.jpg +board-reminder complete=True
+== turn 5
+frame look-b93cf19bd07a
+read look-b93cf19bd07a
+-- 1 reading(s) land
+tool lookAtPaper ok=True reading page look-b93cf19bd07a
+== turn 6
+tool showOnBoard ok=True +note
+== turn 7
+== turn 8
+image photo-004.jpg
+text pending complete=False
+read photo-004.jpg
+-- 1 reading(s) land
+text answer page photo-004.jpg +board-reminder complete=True
+== turn 9
+== turn 10
+== turn 11
+== turn 12
+== turn 13
+== turn 14
+image photo-005.jpg
+text pending complete=False
+read photo-005.jpg
+-- 1 reading(s) land
+text answer page photo-005.jpg +board-reminder complete=True
+frame look-6831f87d2482
+read look-6831f87d2482
+-- 1 reading(s) land
+tool lookAtPaper ok=True reading page look-6831f87d2482
+== turn 15
+tool showOnBoard ok=True +note
+== turn 16
+== turn 17
+image photo-007.jpg
+text pending complete=False
+read photo-007.jpg
+frame look-c762a4f8ed93
+read look-c762a4f8ed93
+-- 2 reading(s) land
+tool lookAtPaper ok=True reading page look-c762a4f8ed93
+== turn 18
+== turn 19
+frame look-859cfef5799e
+read look-859cfef5799e
+-- 1 reading(s) land
+tool lookAtPaper ok=True reading page look-859cfef5799e
+== turn 20
+tool showOnBoard ok=True +note
+== turn 21
+== turn 22
+tool showOnBoard ok=True +note
+== turn 23
+== turn 24
+== turn 25
+tool showOnBoard ok=True +note
+== turn 26
+== turn 27
+image photo-010.jpg
+text pending complete=False
+read photo-010.jpg
+-- 1 reading(s) land
+text answer page photo-010.jpg +board-reminder complete=True
+== turn 28
+tool showOnBoard ok=True +note
+== turn 29
+== turn 30
+image photo-011.jpg
+text pending complete=False
+read photo-011.jpg
+frame look-73d1be05c11a
+read look-73d1be05c11a
+-- 2 reading(s) land
+tool lookAtPaper ok=True reading page look-73d1be05c11a
+== turn 31
+== turn 32
+image photo-013.jpg
+text pending complete=False
+read photo-013.jpg
+-- 1 reading(s) land
+text answer page photo-013.jpg +board-reminder complete=True
+frame look-d9d2d496f2da
+read look-d9d2d496f2da
+-- 1 reading(s) land
+tool lookAtPaper ok=True reading page look-d9d2d496f2da
+== turn 33
+== turn 34
+image photo-015.jpg
+text pending complete=False
+read photo-015.jpg
+tool showOnBoard ok=True +note
+-- 1 reading(s) land
+text answer page photo-015.jpg complete=True
+== turn 35
+== turn 36
+image photo-016.jpg
+text pending complete=False
+read photo-016.jpg
+frame look-5b9aa416057c
+read look-5b9aa416057c
+-- 2 reading(s) land
+tool lookAtPaper ok=True reading page look-5b9aa416057c
+== turn 37
+== turn 38
+image photo-018.jpg
+text pending complete=False
+read photo-018.jpg
+frame look-f43a45ed864f
+read look-f43a45ed864f
+-- 2 reading(s) land
+tool lookAtPaper ok=True reading page look-f43a45ed864f
+== turn 39
+== turn 40
+image photo-020.jpg
+text pending complete=False
+read photo-020.jpg
+-- 1 reading(s) land
+text answer page photo-020.jpg +board-reminder complete=True
+== turn 41
+== turn 42
+== turn 43
+tool showOnBoard ok=True +note
+== turn 44
+== turn 45
+image photo-021.jpg
+text pending complete=False
+read photo-021.jpg
+-- 1 reading(s) land
+text answer page photo-021.jpg +board-reminder complete=True
+frame look-9f8dc7a3f471
+read look-9f8dc7a3f471
+-- 1 reading(s) land
+tool lookAtPaper ok=True reading page look-9f8dc7a3f471
+== turn 46
+tool showOnBoard ok=True +note
+== turn 47
+== turn 48
+image photo-023.jpg
+text pending complete=False
+read photo-023.jpg
+-- 1 reading(s) land
+text answer page photo-023.jpg +board-reminder complete=True
+== turn 49
+tool showOnBoard ok=True +note
+== turn 50
+== turn 51
+image photo-024.jpg
+text pending complete=False
+read photo-024.jpg
+-- 1 reading(s) land
+text answer page photo-024.jpg +board-reminder complete=True
+frame look-590167f28137
+read look-590167f28137
+-- 1 reading(s) land
+tool lookAtPaper ok=True reading page look-590167f28137
+== turn 52
+tool showOnBoard ok=True +note
+== turn 53
+== turn 54
+image photo-026.jpg
+text pending complete=False
+read photo-026.jpg
+frame look-fbd52cc9e4c6
+read look-fbd52cc9e4c6
+-- 2 reading(s) land
+tool lookAtPaper ok=True reading page look-fbd52cc9e4c6
+== turn 55
+== turn 56
+tool showOnBoard ok=True +note
+== turn 57
+== turn 58
+image photo-028.jpg
+text pending complete=False
+read photo-028.jpg
+-- 1 reading(s) land
+text answer page photo-028.jpg +board-reminder complete=True
+== turn 59
+== turn 60
+image photo-029.jpg
+text pending complete=False
+read photo-029.jpg
+tool showOnBoard ok=True +note
+-- 1 reading(s) land
+text answer page photo-029.jpg complete=True
+== turn 61
+== turn 62
+tool showOnBoard ok=True +note
+== turn 63
+== turn 64
+image photo-030.jpg
+text pending complete=False
+read photo-030.jpg
+-- 1 reading(s) land
+text answer page photo-030.jpg +board-reminder complete=True
+== turn 65
+image photo-031.jpg
+text pending complete=False
+read photo-031.jpg
+-- 1 reading(s) land
+text answer page photo-031.jpg complete=True
+== turn 66
+image photo-032.jpg
+text pending complete=False
+read photo-032.jpg
+-- 1 reading(s) land
+text answer page photo-032.jpg +board-reminder complete=True
+== turn 67
+image photo-033.jpg
+text pending complete=False
+read photo-033.jpg
+-- 1 reading(s) land
+text answer page photo-033.jpg complete=True
+== turn 68
+image photo-034.jpg
+text pending complete=False
+read photo-034.jpg
+-- 1 reading(s) land
+text answer page photo-034.jpg +board-reminder complete=True
+== turn 69
+tool explainWithAnimation ok=False error
+== turn 70
+== turn 71
+== turn 72
+image photo-035.jpg
+text pending complete=False
+read photo-035.jpg
+-- 1 reading(s) land
+text reading page photo-035.jpg +board-reminder complete=False
