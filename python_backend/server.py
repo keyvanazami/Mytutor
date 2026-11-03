@@ -69,9 +69,11 @@ from .live_tools import (
 from .paper_reader import (
     DEFAULT_PAPER_MODEL,
     PAPER_READ_ENABLED,
+    PAPER_READ_LATE_LIMIT,
     PageReader,
     answer_after_read,
     gemini_reader,
+    look_still_reading,
     pending_note,
     reading_note,
     tool_page_text,
@@ -853,6 +855,9 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     paper_tasks: set[asyncio.Task] = set()
     nudge_waiting = False  # paper_update nudge held until the page is read
     look_seq: int | None = None  # reading for the pending lookAtPaper call
+    # A lookAtPaper photo reused this pushed photo's reading: the tool
+    # answer carries it, so the push's own note stands down.
+    look_reused_seq: int | None = None
     # The student spoke while a page was being read: the tutor was told
     # to only say "let me look", so the reading must ask for the answer.
     asked_during_read = False
@@ -938,6 +943,49 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 turns_since_board = 0
                 return "\n\n" + BOARD_REMINDER
 
+            async def read_page(seq: int) -> tuple[str | None, bool]:
+                """Wait for photo ``seq``'s reading: (text, late). A reading
+                slower than PAPER_READ_TIMEOUT is still waited for, up to
+                PAPER_READ_LATE_LIMIT more, so it can go in when it lands
+                instead of being dropped. Reports how it went to the Debug
+                panel and the capture."""
+                text = await reader.result()
+                late = False
+                if text is None and reader.is_latest(seq) and reader.busy:
+                    late = True
+                    await safe_send({"type": "paper_read_status", "state": "slow"})
+                    text = await reader.result(timeout=PAPER_READ_LATE_LIMIT)
+                if not reader.is_latest(seq):
+                    state = "replaced"
+                elif text:
+                    state = "late" if late else "done"
+                elif reader.busy:
+                    state = "timeout"
+                else:
+                    state = "failed"
+                status = {"type": "paper_read_status", "state": state}
+                if state != "replaced" and reader.last_seconds is not None and not reader.busy:
+                    status["seconds"] = round(reader.last_seconds, 1)
+                if state == "failed" and reader.last_error:
+                    status["error"] = reader.last_error
+                if state != "done":
+                    await safe_send(status)
+                cap("event", "paper_read", **{k: v for k, v in status.items() if k != "type"})
+                return text, late
+
+            async def answer_when_idle(text: str | None) -> None:
+                # Let "let me take a look" finish before the answer.
+                try:
+                    await asyncio.wait_for(model_idle.wait(), READ_ANSWER_WAIT)
+                except asyncio.TimeoutError:
+                    pass
+                follow = answer_after_read(text) + board_reminder()
+                cap("injected_text", follow, source="paper_read_answer")
+                await session.send_client_content(
+                    turns={"role": "user", "parts": [{"text": follow}]},
+                    turn_complete=True,
+                )
+
             async def after_paper_update(seq: int) -> None:
                 # Add the reading as a no-reply note; a held nudge goes in
                 # the same turn so the tutor comments on what is written.
@@ -945,9 +993,11 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                 # me look"), the reading comes with a request to answer.
                 nonlocal nudge_waiting, asked_during_read
                 try:
-                    text = await reader.result()
+                    text, _late = await read_page(seq)
                     if not reader.is_latest(seq):
                         return  # a newer page replaced this one
+                    if look_reused_seq == seq:
+                        return  # lookAtPaper's answer carries this reading
                     if prebuilder is not None:
                         prebuilder.see_page(text)
                     nudge, nudge_waiting = nudge_waiting, False
@@ -967,17 +1017,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                         # talk over them.
                         asked = False
                     if asked:
-                        # Let "let me take a look" finish before the answer.
-                        try:
-                            await asyncio.wait_for(model_idle.wait(), READ_ANSWER_WAIT)
-                        except asyncio.TimeoutError:
-                            pass
-                        follow = answer_after_read(text) + board_reminder()
-                        cap("injected_text", follow, source="paper_read_answer")
-                        await session.send_client_content(
-                            turns={"role": "user", "parts": [{"text": follow}]},
-                            turn_complete=True,
-                        )
+                        await answer_when_idle(text)
                     elif nudge:
                         await send_nudge(note)
                     elif note:
@@ -1011,19 +1051,40 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             async def answer_look(fr: dict, seq: int) -> None:
                 # lookAtPaper: wait for the reading, then answer the call
                 # with it, so the tutor reads the page in this same turn.
+                # A slow reading: answer the call at once with "still
+                # reading" (the tutor says it is still looking instead of
+                # guessing from the photo), then hand the reading over
+                # with a request to answer as soon as it lands.
                 nonlocal asked_during_read
                 try:
                     text = await reader.result()
+                    if text is None and reader.is_latest(seq) and reader.busy:
+                        slow = {**fr, "response": {**fr["response"], "page_text": look_still_reading()}}
+                        await session.send_tool_response(function_responses=[slow])
+                        asked_during_read = False
+                        text, _late = await read_page(seq)
+                        if not reader.is_latest(seq):
+                            return  # a newer photo's reading takes over
+                        if prebuilder is not None and text:
+                            prebuilder.see_page(text)
+                        if text:
+                            await safe_send({"type": "paper_read", "text": text})
+                        await answer_when_idle(text)
+                        return
                     if text and reader.is_latest(seq):
                         if prebuilder is not None:
                             prebuilder.see_page(text)
                         cap("injected_text", tool_page_text(text), source="paper_read")
                         fr = {**fr, "response": {**fr["response"], "page_text": tool_page_text(text)}}
                         await safe_send({"type": "paper_read", "text": text})
+                    elif reader.is_latest(seq):
+                        cap("event", "paper_read", state="failed", error=reader.last_error)
+                        await safe_send({"type": "paper_read_status", "state": "failed", "error": reader.last_error})
                     await session.send_tool_response(function_responses=[fr])
                     asked_during_read = False  # the tool answer covers it
                 except Exception as err:  # noqa: BLE001
                     await safe_send({"type": "error", "message": f"Relay error: {err}"})
+
             async def make_animation(concept: str, job: Any, paused: bool = False) -> None:
                 # Runs while the conversation goes on; the board plays the
                 # video when it is ready, the tutor hears back by note.
@@ -1262,9 +1323,18 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                                     video=types.Blob(data=base64.b64decode(data_b64), mime_type=mime)
                                 )
                                 if reader is not None:
-                                    look_seq = reader.start(
-                                        base64.b64decode(parsed.get("hires") or data_b64), mime
-                                    )
+                                    if parsed.get("reuse") and reader.reusable:
+                                        # Same page as the photo pushed as the
+                                        # student started talking: use (or wait
+                                        # for) that reading instead of starting
+                                        # over, which cost the 2026-11-03
+                                        # session several seconds per look.
+                                        look_seq = look_reused_seq = reader.seq
+                                        cap("event", "paper_read", state="reused")
+                                    else:
+                                        look_seq = reader.start(
+                                            base64.b64decode(parsed.get("hires") or data_b64), mime
+                                        )
                         elif msg_type == "paper_update":
                             # Tutor mode: the student started a response
                             # (frontend/paper-watch.js), so the browser pushed

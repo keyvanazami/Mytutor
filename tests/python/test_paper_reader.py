@@ -372,6 +372,108 @@ class TutorSocketTest(unittest.TestCase):
         self.assertFalse(complete)
         self.assertNotIn("answer them now", note)
 
+    def slow_reader(self):
+        # Readings time out almost at once, but late ones are still taken.
+        from python_backend.paper_reader import PageReader as RealReader
+        orig_reader, orig_late = self.server.PageReader, self.server.PAPER_READ_LATE_LIMIT
+        self.server.PageReader = lambda gen: RealReader(gen, timeout=0.05)
+        self.server.PAPER_READ_LATE_LIMIT = 3
+        self.addCleanup(setattr, self.server, "PageReader", orig_reader)
+        self.addCleanup(setattr, self.server, "PAPER_READ_LATE_LIMIT", orig_late)
+
+    def test_slow_look_says_still_looking_then_answers_from_the_reading(self):
+        # 2026-11-03 capture: every reading took longer than the timeout,
+        # the tool answer went out without page_text and the tutor read
+        # "cos x" off the blurry photo as cos 2x, cos 3x, cos 5x.
+        self.slow_reader()
+        small = base64.b64encode(b"small").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_frame", "data": small, "mimeType": "image/jpeg"}))
+            ws.send_text(json.dumps({"type": "tool_response", "id": "c1", "name": "lookAtPaper",
+                                     "response": {"ok": True}}))
+            self.wait_for(lambda: self.session.tool_responses)
+            self.assertEqual(self.next_of(ws, "paper_read_status")["state"], "slow")
+            fr = self.session.tool_responses[0]
+            self.assertIn("taking longer", fr["response"]["page_text"])
+            self.assertIn("Still looking", fr["response"]["page_text"])
+            self.read_gate.set()
+            self.assertEqual(self.next_of(ws, "paper_read_status")["state"], "late")
+            self.next_of(ws, "paper_read")
+            self.wait_for(lambda: len(self.session.texts) >= 2)
+        answer, complete = self.session.texts[1]
+        self.assertTrue(complete)
+        self.assertIn("<page>\n2x + 3 = 7", answer)
+        self.assertIn("answer them now", answer)
+        self.assertEqual(len(self.session.tool_responses), 1)
+
+    def test_slow_page_update_reading_still_goes_in(self):
+        self.slow_reader()
+        img = base64.b64encode(b"page").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.assertEqual(self.next_of(ws, "paper_read_status")["state"], "slow")
+            self.read_gate.set()
+            self.next_of(ws, "paper_read")
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+        note, complete = self.session.texts[2]
+        self.assertFalse(complete)
+        self.assertIn("<page>", note)
+
+    def test_newer_photo_replaces_a_slow_reading(self):
+        self.slow_reader()
+        img = base64.b64encode(b"page").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.next_of(ws, "paper_read_status")  # slow
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.assertEqual(self.next_of(ws, "paper_read_status")["state"], "replaced")
+            self.read_gate.set()
+            self.next_of(ws, "paper_read")
+            self.wait_for(lambda: len(self.session.texts) >= 4)
+            time.sleep(0.1)
+        notes = [t for t, _ in self.session.texts if "</page>" in t]
+        self.assertEqual(len(notes), 1)  # only the newer page's reading
+
+    def test_look_at_unchanged_page_reuses_the_pushed_reading(self):
+        # The tutor calls lookAtPaper right after the push sent as the
+        # student started talking; the page has not changed, so the read
+        # already under way is used instead of starting over.
+        img = base64.b64encode(b"page").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 2)  # kickoff + pending
+            ws.send_text(json.dumps({"type": "paper_frame", "data": img, "mimeType": "image/jpeg", "reuse": True}))
+            ws.send_text(json.dumps({"type": "tool_response", "id": "c1", "name": "lookAtPaper",
+                                     "response": {"ok": True}}))
+            time.sleep(0.05)
+            self.read_gate.set()
+            self.wait_for(lambda: self.session.tool_responses)
+            time.sleep(0.1)
+        self.assertEqual(len(self.reads), 1)
+        self.assertIn("Last line: 2x = 5", self.session.tool_responses[0]["response"]["page_text"])
+        # The tool answer carries the reading; no second copy as a note.
+        self.assertFalse([t for t, _ in self.session.texts if "</page>" in t])
+
+    def test_look_at_changed_page_reads_again(self):
+        img = base64.b64encode(b"page").decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+            ws.send_text(json.dumps({"type": "paper_frame", "data": img, "mimeType": "image/jpeg", "reuse": False}))
+            ws.send_text(json.dumps({"type": "tool_response", "id": "c1", "name": "lookAtPaper",
+                                     "response": {"ok": True}}))
+            self.wait_for(lambda: self.session.tool_responses)
+        self.assertEqual(len(self.reads), 2)
+
     def test_board_reminder_rides_on_the_page_note(self):
         # After a couple of tutor turns without a board tool, the next
         # page note reminds the tutor to use the board; a board call resets it.

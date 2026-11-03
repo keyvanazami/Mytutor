@@ -15,7 +15,8 @@ the overhead camera, and puts text, LaTeX or (animated) SVG on a full-
 screen blackboard with `showOnBoard` / `clearBoard`. The page also
 pushes one photo of the page each time the student starts to answer
 (`frontend/paper-watch.js`; skipped if the page has not changed, and
-switchable in Debug), so the page is being read while they talk and the
+switchable in Debug), and again if they pause and start talking again at
+least 4 s later with a changed page ("ok, can you look now?"), so the page is being read while they talk and the
 tutor already has the latest work when they finish. If the student switches to another window or
 tab for 20 s the tutor is told, and welcomes them back on return; time
 away shows in the parent report (`frontend/focus-watch.js`). A buzzing brain shows while it is thinking. **Debug** (or `?debug=1`) opens a side panel
@@ -185,7 +186,15 @@ diagrams, graphs, number lines and tables spelled out label by label, and hands 
 to the tutor as text. lookAtPaper waits for it and returns it as
 `page_text`; a per-response push adds it as a no-reply note (or, if the
 student already finished asking, with a request to answer). The tutor waits at most `PAPER_READ_TIMEOUT`
-seconds (default 8) and carries on from the photo alone if the read fails.
+seconds (default 8) before answering. A slower reading is not dropped: it still goes in when it lands, up
+to `PAPER_READ_LATE_LIMIT` more seconds (default 15). For lookAtPaper the call is answered at once with
+"still reading" (the tutor says it is still looking rather than reading the page off the low-res photo),
+then the reading follows with a request to answer. When the tutor calls lookAtPaper on a page that has not
+changed since the photo pushed as the student started talking, that photo's reading (often nearly done)
+is reused rather than started over. Debug shows how each reading went ("page read slow",
+"landed late after 11.2 s", "failed: ..."), and the prompt capture logs it as `event` lines. Only if the
+reading fails outright does the tutor carry on from the photo alone, asking the student to read out
+anything it cannot make out.
 `PAPER_READ=0` turns it off. The reader runs with minimal thinking
 (`GEMINI_PAPER_THINKING` minimal|low|medium|high|default), since copying a
 page needs eyes rather than reasoning and thinking was most of the wait; a

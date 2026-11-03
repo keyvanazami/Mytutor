@@ -15,8 +15,8 @@ const page = (ink = 0) => {
 const opts = { changeFraction: 0.002 };
 
 // One watcher tick; sig is the page the camera would see.
-const tick = (w, { student = false, tutor = false, sig = page(0) } = {}) =>
-  w.update({ studentTalking: student, tutorTalking: tutor, signature: () => sig });
+const tick = (w, { student = false, tutor = false, sig = page(0), now } = {}) =>
+  w.update({ studentTalking: student, tutorTalking: tutor, signature: () => sig, ...(now != null ? { now } : {}) });
 
 test("diffFraction counts pixels past the noise floor", () => {
   assert.equal(diffFraction(page(0), page(0)), 0);
@@ -79,4 +79,45 @@ test("reset starts a fresh session", () => {
   tick(w, { student: true });
   w.reset();
   assert.equal(tick(w, { student: true }).send, true);
+});
+
+test("talking again later in the same response re-sends a changed page", () => {
+  // "Hang on... ok, can you look now?" after writing, with only a board
+  // call (no speech) from the tutor in between.
+  const w = createResponseWatcher(opts);
+  assert.equal(tick(w, { student: true, now: 0 }).send, true);
+  tick(w, { now: 1000 });
+  // Too soon after the last photo: nothing.
+  assert.equal(tick(w, { student: true, sig: page(50), now: 2000 }).send, false);
+  tick(w, { now: 3000 });
+  assert.equal(tick(w, { student: true, sig: page(50), now: 6500 }).send, true);
+  // Still the same utterance: no more photos.
+  assert.equal(tick(w, { student: true, sig: page(90), now: 12000 }).send, false);
+});
+
+test("talking again with an unchanged page sends nothing", () => {
+  const w = createResponseWatcher(opts);
+  tick(w, { student: true, sig: page(10), now: 0 });
+  tick(w, { now: 1000 });
+  const r = tick(w, { student: true, sig: page(10), now: 9000 });
+  assert.equal(r.send, false);
+  assert.equal(r.unchanged, true);
+});
+
+test("a lookAtPaper photo counts as recent", () => {
+  const w = createResponseWatcher(opts);
+  tick(w, { student: true, now: 0 });
+  tick(w, { now: 1000 });
+  w.markSent(page(30), 8000);
+  assert.equal(tick(w, { student: true, sig: page(60), now: 9000 }).send, false);
+});
+
+test("looksUnchanged lets lookAtPaper reuse the pushed photo's reading", () => {
+  const w = createResponseWatcher(opts);
+  assert.equal(w.looksUnchanged(page(10)), false); // nothing sent yet
+  tick(w, { student: true, sig: page(10) });
+  assert.equal(w.looksUnchanged(page(10)), true);
+  assert.equal(w.looksUnchanged(page(11)), true); // noise-level change
+  assert.equal(w.looksUnchanged(page(13)), false); // stricter than the send check
+  assert.equal(w.looksUnchanged(null), false);
 });

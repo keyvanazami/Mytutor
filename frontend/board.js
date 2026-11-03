@@ -472,7 +472,11 @@ function dispatchTool(call) {
     latency.photo();
     const snap = paperCamera.snap();
     if (snap) {
-      wsSend({ type: "paper_frame", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg" });
+      // Same page as the photo pushed when the student started talking:
+      // the server keeps that reading (often nearly done) instead of
+      // restarting it for this photo.
+      const reuse = paperWatch.looksUnchanged();
+      wsSend({ type: "paper_frame", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", reuse });
       paperWatch.sentElsewhere();
     }
     pushTranscript("tool", snap ? `lookAtPaper → ${snap.width}×${snap.height}` : "lookAtPaper → no camera");
@@ -562,6 +566,7 @@ const paperWatch = (() => {
       studentTalking: gate.isOpen,
       tutorTalking: activeSources.length > 0,
       signature: () => paperCamera.signature(),
+      now: performance.now(),
     });
     if (r.unchanged) {
       watchStatus.textContent = `page unchanged · ${sends} sent`;
@@ -589,9 +594,12 @@ const paperWatch = (() => {
       timer = null;
       watchStatus.textContent = "off";
     },
+    looksUnchanged() {
+      return watcher.looksUnchanged(paperCamera.signature());
+    },
     // lookAtPaper just sent a photo: don't send the same page again.
     sentElsewhere() {
-      watcher.markSent(paperCamera.signature());
+      watcher.markSent(paperCamera.signature(), performance.now());
     },
   };
 })();
@@ -709,6 +717,20 @@ function handleServerMessage(msg) {
       // What the page reader made of the newest photo (paper_reader.py).
       pushTranscript("tool", `page read:\n${msg.text}`);
       break;
+    case "paper_read_status": {
+      // The page reading was slow, failed or was replaced by a newer photo.
+      const secs = msg.seconds != null ? ` after ${msg.seconds} s` : "";
+      const label = {
+        slow: "page read slow, still waiting",
+        late: `page read landed late${secs}`,
+        timeout: "page read gave up (too slow)",
+        failed: `page read failed${secs}${msg.error ? `: ${msg.error}` : ""}`,
+        replaced: "page read skipped (newer photo)",
+      }[msg.state] ?? `page read ${msg.state}`;
+      pushTranscript("tool", label);
+      logEvent(label);
+      break;
+    }
     case "animation_status":
       animBadge.hidden = msg.state !== "drawing";
       logEvent(`animation ${msg.state}: ${msg.concept}${msg.error ? ` (${msg.error})` : ""}`);
