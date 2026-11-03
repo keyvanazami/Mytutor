@@ -246,6 +246,12 @@ button {
   border-bottom: 1px solid var(--line);
 }
 
+.page-pane-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.page-turn,
 .page-hide {
   padding: 2px 12px;
   font-size: 20px;
@@ -495,6 +501,7 @@ button {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  overflow-y: auto;
   font-size: 13px;
 }
 
@@ -511,10 +518,12 @@ button {
   flex-direction: column;
   gap: 6px;
   min-height: 0;
+  /* Scroll the panel rather than squash sections into each other. */
+  flex-shrink: 0;
 }
 
 .debug-section.grow {
-  flex: 1;
+  flex: 1 0 220px;
 }
 
 .debug-section h3,
@@ -532,6 +541,10 @@ button {
   align-items: center;
   gap: 8px;
   color: var(--muted);
+}
+
+.debug-row select {
+  min-width: 0;
 }
 
 .debug-row span {
@@ -603,4 +616,10 @@ button {
   .voice-select {
     max-width: 120px;
   }
+}
+
+/* LaTeX inside a text board or caption (board-render.js textSegments). */
+.board-inline-math .katex {
+  font-size: 0.85em;
+  color: var(--chalk);
 }

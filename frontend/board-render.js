@@ -3,8 +3,16 @@
 // Blackboard content for the tutor's showOnBoard / clearBoard tools, and
 // the Manim videos explainWithAnimation draws (kind "video", board only:
 // the model can't pick it in showOnBoard).
-// normalizeBoardArgs, animationBoard, mathSource and svgSrcdoc are pure
-// (unit tested); renderBoard touches the DOM.
+// normalizeBoardArgs, animationBoard, mathSource, svgSrcdoc and the
+// LaTeX helpers (textSegments, stripMathDelimiters, latexToPlain,
+// mathHtml) are pure (unit tested); renderBoard touches the DOM.
+//
+// Live models don't always keep prose and LaTeX apart: a 'text' board can
+// arrive as "\text{Choose } u \text{ such that } du ..." or with $...$
+// pieces, and a 'math' board can arrive wrapped in $...$. textSegments
+// splits such text into words (chalk font) and math (KaTeX inline), and
+// latexToPlain is the fallback when KaTeX is missing or can't parse it,
+// so the board never shows raw backslashes.
 //
 // Model-written SVG goes into a sandboxed iframe with no allow-scripts,
 // so SMIL / CSS animation plays but nothing in it can run code or reach
@@ -49,6 +57,245 @@ export function mathSource(latex) {
   return latex;
 }
 
+// --- LaTeX in board text -------------------------------------------------
+
+// $$..$$, \[..\], \(..\) or $..$ (single $ only when it hugs its content
+// and isn't followed by a digit, so "$5 and $10" stays text).
+const MATH_DELIMS = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g;
+const LATEX_HINT = /\\[A-Za-z]|\^/;
+const TEXT_CMD = /\\(?:text|textrm|textit|textbf|textsf|mathrm|mbox)\s*\{/g;
+// A plain word of two or more letters, maybe with quotes or punctuation.
+// A number that ends a phrase ("by 2:") also stays text.
+const WORD = /^(?:[("'\u201c\u2018]?[A-Za-z][A-Za-z'\u2019-]*[A-Za-z][.,;:!?'")\u201d\u2019]*|\d+(?:\.\d+)?[,;:!?]+)$/;
+
+// Remove $..$, $$..$$, \[..\] or \(..\) around a whole math board.
+export function stripMathDelimiters(latex) {
+  let s = String(latex ?? "").trim();
+  for (const [open, close] of [["$$", "$$"], ["\\[", "\\]"], ["\\(", "\\)"], ["$", "$"]]) {
+    if (s.length > open.length + close.length && s.startsWith(open) && s.endsWith(close)) {
+      const inner = s.slice(open.length, s.length - close.length);
+      // "$a$ and $b$" is two pieces, not one wrapped expression.
+      if (open === "$" && inner.includes("$")) continue;
+      return inner.trim();
+    }
+  }
+  return s;
+}
+
+// True when a math board is really a sentence with $..$ pieces in it.
+export function hasInlineMath(text) {
+  MATH_DELIMS.lastIndex = 0;
+  return MATH_DELIMS.test(String(text ?? ""));
+}
+
+// Index just past the brace group that opens at s[open] ("{"), or -1.
+function closeBrace(s, open) {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === "\\") i++;
+    else if (s[i] === "{") depth++;
+    else if (s[i] === "}" && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+// Math with its surrounding spaces kept as text (so words don't touch).
+function pushMath(out, chunk) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(chunk);
+  if (m[1]) out.push({ type: "text", value: m[1] });
+  if (m[2]) out.push({ type: "math", value: m[2] });
+  if (m[3]) out.push({ type: "text", value: m[3] });
+}
+
+// Text with no $ delimiters that may still hold LaTeX.
+function undelimited(s, out) {
+  if (!LATEX_HINT.test(s)) {
+    out.push({ type: "text", value: s });
+    return;
+  }
+  TEXT_CMD.lastIndex = 0;
+  if (TEXT_CMD.test(s)) {
+    // Written as one LaTeX expression: \text{...} pieces are the words,
+    // everything between them is math.
+    TEXT_CMD.lastIndex = 0;
+    let at = 0;
+    let m;
+    while ((m = TEXT_CMD.exec(s))) {
+      const end = closeBrace(s, m.index + m[0].length - 1);
+      if (end < 0) break;
+      pushMath(out, s.slice(at, m.index));
+      out.push({ type: "text", value: s.slice(m.index + m[0].length, end - 1) });
+      at = end;
+      TEXT_CMD.lastIndex = end;
+    }
+    pushMath(out, s.slice(at));
+    return;
+  }
+  // Words mixed with bare LaTeX ("Divide by 2: \frac{2x}{2} = 3"): split on
+  // spaces outside braces; plain words stay text, runs of the rest are math.
+  const tokens = [];
+  let depth = 0;
+  let cur = "";
+  for (let i = 0; i < s.length; i++) {
+    let ch = s[i];
+    const escaped = ch === "\\" && i + 1 < s.length;
+    if (!escaped) {
+      if (ch === "{") depth++;
+      else if (ch === "}") depth = Math.max(0, depth - 1);
+    }
+    const space = !escaped && /\s/.test(ch) && depth === 0;
+    if (cur && space !== /^\s/.test(cur)) {
+      tokens.push(cur);
+      cur = "";
+    }
+    if (escaped) ch += s[++i];
+    cur += ch;
+  }
+  if (cur) tokens.push(cur);
+  let run = "";
+  let gap = "";
+  for (const tok of tokens) {
+    if (/^\s/.test(tok)) {
+      gap += tok;
+    } else if (WORD.test(tok)) {
+      if (run) out.push({ type: "math", value: run });
+      run = "";
+      out.push({ type: "text", value: gap + tok });
+      gap = "";
+    } else {
+      if (run) run += gap;
+      else if (gap) out.push({ type: "text", value: gap });
+      run += tok;
+      gap = "";
+    }
+  }
+  if (run) out.push({ type: "math", value: run });
+  if (gap) out.push({ type: "text", value: gap });
+}
+
+// Split board text into [{ type: "text" | "math", value }]. Plain text
+// comes back as one text segment, unchanged.
+export function textSegments(content) {
+  const s = String(content ?? "");
+  const out = [];
+  let at = 0;
+  MATH_DELIMS.lastIndex = 0;
+  let m;
+  while ((m = MATH_DELIMS.exec(s))) {
+    if (m.index > at) undelimited(s.slice(at, m.index), out);
+    const math = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
+    if (math) out.push({ type: "math", value: math });
+    at = m.index + m[0].length;
+  }
+  if (at < s.length) undelimited(s.slice(at), out);
+  // Merge neighbours of the same type.
+  const merged = [];
+  for (const seg of out) {
+    const last = merged[merged.length - 1];
+    if (last && last.type === seg.type) last.value += (seg.type === "math" ? " " : "") + seg.value;
+    else merged.push({ ...seg });
+  }
+  // \text{Choose } u ... leaves doubled spaces around the math.
+  if (merged.length > 1) {
+    for (const seg of merged) if (seg.type === "text") seg.value = seg.value.replace(/ {2,}/g, " ");
+  }
+  return merged;
+}
+
+const SYMBOLS = {
+  cdot: "\u00b7", times: "\u00d7", div: "\u00f7", pm: "\u00b1", mp: "\u2213",
+  le: "\u2264", leq: "\u2264", ge: "\u2265", geq: "\u2265", neq: "\u2260", ne: "\u2260",
+  approx: "\u2248", lt: "<", gt: ">", pi: "\u03c0", theta: "\u03b8", alpha: "\u03b1",
+  beta: "\u03b2", gamma: "\u03b3", Delta: "\u0394", delta: "\u03b4", lambda: "\u03bb",
+  mu: "\u03bc", sigma: "\u03c3", infty: "\u221e", int: "\u222b", sum: "\u03a3",
+  to: "\u2192", rightarrow: "\u2192", Rightarrow: "\u21d2", implies: "\u21d2",
+  circ: "\u00b0", degree: "\u00b0", angle: "\u2220", triangle: "\u25b3",
+  ldots: "\u2026", dots: "\u2026", cdots: "\u22ef", quad: " ", qquad: "  ",
+  left: "", right: "", displaystyle: "", limits: "",
+};
+const SUPERSCRIPT = { 0: "\u2070", 1: "\u00b9", 2: "\u00b2", 3: "\u00b3", 4: "\u2074", 5: "\u2075", 6: "\u2076", 7: "\u2077", 8: "\u2078", 9: "\u2079", "-": "\u207b", n: "\u207f" };
+
+const group = (x) => (x.trim().length > 1 ? `(${x.trim()})` : x.trim());
+function power(x) {
+  const t = x.trim();
+  if ([...t].every((c) => c in SUPERSCRIPT)) return [...t].map((c) => SUPERSCRIPT[c]).join("");
+  return "^" + group(t);
+}
+
+// Readable plain text for LaTeX, for when KaTeX can't render it.
+export function latexToPlain(latex) {
+  let s = String(latex ?? "");
+  const B = "\\{([^{}]*)\\}"; // one innermost brace group
+  const rules = [
+    [new RegExp(`\\\\(?:text\\w*|math\\w*|mbox|operatorname)\\s*${B}`, "g"), "$1"],
+    [new RegExp(`\\\\color\\s*${B}\\s*${B}`, "g"), "$2"],
+    [new RegExp(`\\\\[dt]?frac\\s*${B}\\s*${B}`, "g"), (_, a, b) => `${group(a)}/${group(b)}`],
+    [new RegExp(`\\\\sqrt\\s*${B}`, "g"), (_, a) => `\u221a${group(a)}`],
+    [new RegExp(`\\^\\s*${B}`, "g"), (_, a) => power(a)],
+    [new RegExp(`_\\s*${B}`, "g"), (_, a) => `_${group(a)}`],
+  ];
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [re, to] of rules) {
+      const next = s.replace(re, to);
+      if (next !== s) {
+        s = next;
+        changed = true;
+      }
+    }
+  }
+  s = s
+    .replace(/\^([0-9n])/g, (_, c) => SUPERSCRIPT[c])
+    .replace(/\\color\s*\{[^{}]*\}/g, "")
+    .replace(/\\\\/g, "\n")
+    .replace(/\\[,;:! ]/g, " ")
+    .replace(/\\([A-Za-z]+)/g, (_, name) => SYMBOLS[name] ?? name)
+    .replace(/\\([{}$%&#_])/g, "$1")
+    .replace(/[{}&]/g, "")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ ?\n ?/g, "\n");
+  return s.trim();
+}
+
+// KaTeX HTML for one piece of math, or null when KaTeX is missing or
+// couldn't parse it (throwOnError: false renders a red error span).
+export function mathHtml(latex, katex, { display = false } = {}) {
+  if (!katex) return null;
+  let html;
+  try {
+    html = katex.renderToString(display ? mathSource(latex) : latex, {
+      displayMode: display,
+      throwOnError: false,
+      trust: false,
+    });
+  } catch {
+    return null;
+  }
+  return html.includes("katex-error") ? null : html;
+}
+
+// A paragraph of board text or caption, with any LaTeX in it rendered.
+function textParagraph(content, katex, className = "board-text") {
+  const p = document.createElement("p");
+  p.className = className;
+  for (const seg of textSegments(content)) {
+    if (seg.type === "text") {
+      p.appendChild(document.createTextNode(seg.value));
+      continue;
+    }
+    const html = mathHtml(seg.value, katex);
+    if (html) {
+      const span = document.createElement("span");
+      span.className = "board-inline-math";
+      span.innerHTML = html;
+      p.appendChild(span);
+    } else {
+      p.appendChild(document.createTextNode(latexToPlain(seg.value)));
+    }
+  }
+  return p;
+}
+
 // Full HTML document for the sandboxed SVG iframe: SVG scaled to fit,
 // chalkboard-transparent background.
 export function svgSrcdoc(svg) {
@@ -67,25 +314,22 @@ export function renderBoard(container, board, { katex } = {}) {
   // Re-create the node so the fade-in animation replays.
   const next = container.cloneNode(false);
   if (board) {
-    if (board.kind === "text") {
-      const p = document.createElement("p");
-      p.className = "board-text";
-      p.textContent = board.content;
-      next.appendChild(p);
+    const latex = board.kind === "math" ? stripMathDelimiters(board.content) : "";
+    if (board.kind === "text" || (board.kind === "math" && hasInlineMath(latex))) {
+      next.appendChild(textParagraph(board.content, katex));
     } else if (board.kind === "math") {
-      const div = document.createElement("div");
-      div.className = "board-math";
-      if (katex) {
-        div.innerHTML = katex.renderToString(mathSource(board.content), {
-          displayMode: true,
-          throwOnError: false,
-          trust: false,
-        });
+      const html = mathHtml(latex, katex, { display: true });
+      if (html) {
+        const div = document.createElement("div");
+        div.className = "board-math";
+        div.innerHTML = html;
+        next.appendChild(div);
       } else {
-        div.classList.add("board-text");
-        div.textContent = board.content;
+        const p = document.createElement("p");
+        p.className = "board-text";
+        p.textContent = latexToPlain(latex);
+        next.appendChild(p);
       }
-      next.appendChild(div);
     } else if (board.kind === "svg") {
       const frame = document.createElement("iframe");
       frame.className = "board-svg";
@@ -106,10 +350,7 @@ export function renderBoard(container, board, { katex } = {}) {
       next.appendChild(video);
     }
     if (board.caption) {
-      const cap = document.createElement("p");
-      cap.className = "board-caption";
-      cap.textContent = board.caption;
-      next.appendChild(cap);
+      next.appendChild(textParagraph(board.caption, katex, "board-caption"));
     }
   }
   container.replaceWith(next);

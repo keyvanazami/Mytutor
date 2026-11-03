@@ -15,6 +15,17 @@
 // Camera access and canvas work need a browser; everything else in this
 // module is pure so tests can pin the shapes.
 
+import {
+  DETECT_SIDE,
+  ORIENT_SIDE,
+  PageOrienter,
+  detectPage,
+  quadSize,
+  rgbaToGrey,
+  smallSize,
+  textOrientation,
+} from "./page-detect.js";
+
 export const PAPER_TOOL_NAME = "lookAtPaper";
 
 export const PAPER_TOOL = Object.freeze({
@@ -293,6 +304,7 @@ export function openaiPaperResponseEvents(callId, snap) {
 
 // ---------- Browser-only below ----------
 
+
 function cameraConstraints(deviceId) {
   return {
     video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
@@ -315,22 +327,95 @@ function enhanceCanvas(canvas) {
   if (autoLevels(img.data)) ctx.putImageData(img, 0, 0);
 }
 
-function rotateCanvas180(src) {
+// Clockwise turn by 0/90/180/270.
+function rotateCanvas(src, turn) {
+  const t = ((turn % 360) + 360) % 360;
+  if (!t) return src;
   const canvas = document.createElement("canvas");
-  canvas.width = src.width;
-  canvas.height = src.height;
+  canvas.width = t === 180 ? src.width : src.height;
+  canvas.height = t === 180 ? src.height : src.width;
   const ctx = canvas.getContext("2d");
-  ctx.translate(src.width, src.height);
-  ctx.rotate(Math.PI);
-  ctx.drawImage(src, 0, 0);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((t * Math.PI) / 180);
+  ctx.drawImage(src, -src.width / 2, -src.height / 2);
   return canvas;
+}
+
+function scaledCanvas(src, maxSide, copy = false) {
+  const { width, height } = fitWithin(src.width, src.height, maxSide);
+  if (!copy && width === src.width && height === src.height) return src;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, 0, 0, width, height);
+  return canvas;
+}
+
+function greyOf(canvas, side) {
+  const { width, height } = smallSize(canvas.width, canvas.height, side);
+  const small = document.createElement("canvas");
+  small.width = width;
+  small.height = height;
+  const ctx = small.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(canvas, 0, 0, width, height);
+  return { grey: rgbaToGrey(ctx.getImageData(0, 0, width, height).data, width, height), width, height };
+}
+
+// Look for the page in `frame` (a canvas of the camera's view) and
+// flatten it. Returns { base, found, reason }: base is the flattened page
+// (long side up to `side`, never more pixels than the camera has on it),
+// or the whole frame when no page-shaped outline turns up.
+export function findAndFlattenPage(frame, side) {
+  const small = greyOf(frame, DETECT_SIDE);
+  const hit = detectPage(small.grey, small.width, small.height);
+  if (!hit.corners || hit.fills) {
+    return {
+      base: scaledCanvas(frame, side),
+      found: false,
+      reason: hit.corners ? "page fills the photo" : `no page outline (${hit.reason})`,
+      hit,
+    };
+  }
+  const k = frame.width / small.width;
+  const corners = hit.corners.map((p) => ({ x: p.x * k, y: p.y * k }));
+  const q = quadSize(corners);
+  const { width, height } = fitWithin(Math.round(q.width), Math.round(q.height), side);
+  const base = document.createElement("canvas");
+  base.width = width;
+  base.height = height;
+  const src = frame.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, frame.width, frame.height);
+  base.getContext("2d").putImageData(new ImageData(warpPage(src, corners, width, height), width, height), 0, 0);
+  return { base, found: true, reason: `page ${Math.round(hit.area * 100)}% of photo`, hit, corners };
+}
+
+// Turn a flattened page upright with `orienter` (a PageOrienter).
+export function turnUpright(base, orienter) {
+  const small = greyOf(base, ORIENT_SIDE);
+  const reading = textOrientation(small.grey, small.width, small.height);
+  const turn = orienter.update(reading);
+  return { canvas: rotateCanvas(base, turn), turn, reading };
 }
 
 // Owns the overhead camera stream and a hidden <video> to grab stills
 // from. open() asks for camera permission, so call it from a user
 // gesture (e.g. "Go live") rather than mid-conversation.
 export class PaperCamera {
-  constructor({ deviceId, labelMatch, crop, corners, flip, rotate180, maxSide, readSide, enhance, quality, preview } = {}) {
+  constructor({
+    deviceId,
+    labelMatch,
+    crop,
+    corners,
+    flip,
+    rotate180,
+    straighten,
+    maxSide,
+    readSide,
+    enhance,
+    quality,
+    preview,
+  } = {}) {
     this.opts = { deviceId, labelMatch };
     this.crop = crop ?? null;
     // corners (see parseCorners) flatten a slanted, mirrored view; flip
@@ -339,7 +424,13 @@ export class PaperCamera {
     this.flip = !!flip;
     // A camera mounted facing the student sees the page upside down;
     // models read upright handwriting much better.
-    this.rotate180 = !!rotate180;
+    this._rotate180 = !!rotate180;
+    // Scan-app style: find the page in the photo, flatten it and turn it
+    // so the writing reads upright (page-detect.js). Falls back to the
+    // plain photo when no page-shaped outline is found.
+    this.straighten = straighten ?? true;
+    this.orienter = new PageOrienter({ turn: this._rotate180 ? 180 : 0 });
+    this.lastPage = null; // { found, reason, turn, locked } for the debug panel
     this.maxSide = maxSide ?? DEFAULT_MAX_SIDE;
     // 0 turns the sharper reading copy off.
     this.readSide = readSide ?? READ_MAX_SIDE;
@@ -395,6 +486,23 @@ export class PaperCamera {
     return this.label;
   }
 
+  // "Turn the photo upside down": the starting guess for which way is
+  // up, and the whole answer when straightening is off.
+  get rotate180() {
+    return this._rotate180;
+  }
+
+  set rotate180(on) {
+    this._rotate180 = !!on;
+    if (!this.orienter.locked) this.orienter = new PageOrienter({ turn: on ? 180 : 0 });
+  }
+
+  // Pin the page's orientation (the pane's turn button); null unpins.
+  lockTurn(turn) {
+    if (turn == null) this.orienter = new PageOrienter({ turn: this._rotate180 ? 180 : 0 });
+    else this.orienter.lock(turn);
+  }
+
   // Grab one still. Returns { base64, width, height } or null if the
   // camera isn't open or hasn't produced a frame yet. When the camera
   // gives more pixels than maxSide, also `hires` (base64 JPEG up to
@@ -402,12 +510,31 @@ export class PaperCamera {
   snap() {
     const v = this.video;
     if (!v || !v.videoWidth) return null;
-    const grab = (side) => {
-      let canvas = this.corners ? this.flattenFrame(v, side) : this.cropFrame(v, side);
-      if (this.rotate180) canvas = rotateCanvas180(canvas);
-      if (this.enhance) enhanceCanvas(canvas);
-      return canvas;
-    };
+    let page;
+    if (this.straighten) {
+      try {
+        page = this.straightenFrame(v);
+      } catch (err) {
+        console.warn("page straightening failed", err);
+      }
+    }
+    let grab;
+    if (page) {
+      grab = (side) => {
+        // Always a fresh canvas: enhancing must not touch `page`, which
+        // the second (sharper) grab reuses.
+        const canvas = scaledCanvas(page, side, true);
+        if (this.enhance) enhanceCanvas(canvas);
+        return canvas;
+      };
+    } else {
+      grab = (side) => {
+        let canvas = this.corners ? this.flattenFrame(v, side) : this.cropFrame(v, side);
+        if (this._rotate180) canvas = rotateCanvas(canvas, 180);
+        if (this.enhance) enhanceCanvas(canvas);
+        return canvas;
+      };
+    }
     const canvas = grab(this.maxSide);
     const dataUrl = canvas.toDataURL("image/jpeg", this.quality);
     if (this.preview) this.preview.src = dataUrl;
@@ -421,6 +548,37 @@ export class PaperCamera {
       }
     }
     return out;
+  }
+
+  // Find, flatten and turn the page. Returns a canvas at up to readSide
+  // (never more pixels than the camera has on the page), turned upright.
+  straightenFrame(v) {
+    const side = Math.max(this.maxSide, this.readSide || 0);
+    // The page area: the manual corners (mirror clip) already flatten it;
+    // otherwise the crop, then look for the page inside it.
+    let base;
+    let found = false;
+    let reason = "";
+    if (this.corners) {
+      base = this.flattenFrame(v, side);
+      found = true;
+      reason = "manual corners";
+    } else {
+      const { sx, sy, sw, sh } = cropRect(v.videoWidth, v.videoHeight, this.crop);
+      const frame = document.createElement("canvas");
+      frame.width = sw;
+      frame.height = sh;
+      const fctx = frame.getContext("2d", { willReadFrequently: true });
+      if (this.flip) {
+        fctx.translate(sw, 0);
+        fctx.scale(-1, 1);
+      }
+      fctx.drawImage(v, sx, sy, sw, sh, 0, 0, sw, sh);
+      ({ base, found, reason } = findAndFlattenPage(frame, side));
+    }
+    const { canvas, turn, reading } = turnUpright(base, this.orienter);
+    this.lastPage = { found, reason, turn, locked: this.orienter.locked, reading };
+    return canvas;
   }
 
   cropFrame(v, maxSide = this.maxSide) {

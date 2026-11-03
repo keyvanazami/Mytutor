@@ -224,9 +224,13 @@ def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Too
                         "about, a hint, a rule, a similar worked example, or a "
                         "recap of the steps so far, while you explain it out loud. Never "
                         "show the final answer to the student's problem. "
-                        "kind='text': short plain text, a few lines at most. "
-                        "kind='math': a LaTeX expression (no $ delimiters); use "
-                        "\\\\ for line breaks. kind='svg': a complete <svg> element "
+                        "kind='text': short plain words, a few lines at most, with "
+                        "no LaTeX commands; if a sentence needs a little math, wrap "
+                        "only the math in $...$ (e.g. 'Choose $u$ so that $du$ is "
+                        "also in the integral'). "
+                        "kind='math': only a LaTeX expression, no $ delimiters and no "
+                        "sentences in \\text{}; put words in the caption or use "
+                        "kind='text'. Use \\\\ for line breaks. kind='svg': a complete <svg> element "
                         "with a viewBox, drawn in light colors on a dark chalkboard "
                         "background; you may animate it with SMIL (<animate>) or CSS "
                         "inside a <style> tag, but scripts will not run. Use svg only "
@@ -244,7 +248,10 @@ def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Too
                             ),
                             "content": types.Schema(
                                 type="STRING",
-                                description="The text, LaTeX, or <svg> markup.",
+                                description=(
+                                    "Plain text (math inside it in $...$), a LaTeX "
+                                    "expression, or <svg> markup."
+                                ),
                             ),
                             "caption": types.Schema(
                                 type="STRING",
@@ -455,7 +462,8 @@ BOARD_RULES = (
     "- Once you know the problem, write it on the board (showOnBoard, "
     "kind 'math' for equations and expressions, 'text' for word problems, "
     "boiled down to the key facts). Keep it there, or bring it back, while "
-    "you work on it.\n"
+    "you work on it. Sentences go in kind 'text' with any math wrapped in "
+    "$...$, never as \\text{...} pieces inside kind 'math'.\n"
     "- Show the step you are asking about: the student's current line as "
     "math, with the caption as your guiding question ('What can we do to "
     "both sides?'). When you point to a mistake, show their line and put "

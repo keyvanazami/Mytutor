@@ -34,6 +34,14 @@ class TutorModeTest(unittest.TestCase):
         self.assertIn("redraw the relevant part on the board with drawDiagram", text)
         self.assertIn("drawDiagram for every shape", text)
 
+    def test_board_keeps_prose_out_of_latex(self):
+        # 2026-11-03: a text board arrived as "\\text{Choose } u \\text{ such that } ...".
+        fd = next(f for f in build_tutor_tool_declarations()[0].function_declarations if f.name == "showOnBoard")
+        self.assertIn("no LaTeX commands", fd.description)
+        self.assertIn("Choose $u$ so that $du$", fd.description)
+        self.assertIn("no sentences in \\text{}", fd.description)
+        self.assertIn("never as \\text{...} pieces", BOARD_RULES)
+
     def test_instruction_mentions_tools(self):
         text = build_tutor_system_instruction()
         for name in ("lookAtPaper", "showOnBoard"):
@@ -90,8 +98,8 @@ class TutorModeTest(unittest.TestCase):
     def test_paper_nudge_is_short_and_skips_tool(self):
         self.assertIn("stopped writing", PAPER_NUDGE_TEXT)
         self.assertIn("do not call lookAtPaper", PAPER_NUDGE_TEXT)
-        from python_backend import server
-        self.assertIs(server.PAPER_NUDGE_TEXT, PAPER_NUDGE_TEXT)
+        from python_backend import tutor_session
+        self.assertIs(tutor_session.PAPER_NUDGE_TEXT, PAPER_NUDGE_TEXT)
 
     def test_focus_notes(self):
         from python_backend.tutor_mode import focus_away_text, focus_back_text

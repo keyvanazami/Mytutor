@@ -57,7 +57,10 @@
       <aside id="page-pane" class="page-pane" aria-label="Your page">
         <div class="page-pane-head">
           <span>Your page</span>
-          <button type="button" id="page-hide" class="page-hide" title="Hide your page" aria-label="Hide your page">&rsaquo;</button>
+          <span class="page-pane-tools">
+            <button type="button" id="page-turn" class="page-turn" title="Turn your page a quarter turn" aria-label="Turn your page a quarter turn">&#8635;</button>
+            <button type="button" id="page-hide" class="page-hide" title="Hide your page" aria-label="Hide your page">&rsaquo;</button>
+          </span>
         </div>
         <div class="page-pane-body">
           <img id="page-image" class="page-image" alt="The latest photo of your page" hidden />
@@ -83,6 +86,8 @@
               <option value="">Automatic (not the built-in one)</option>
             </select>
           </label>
+          <label class="debug-row"><input type="checkbox" id="straighten-toggle" checked /> Find the page and turn it upright (like a scanner app)</label>
+          <div class="debug-row">Page: <span id="page-detect-status">no photo yet</span> <button type="button" id="page-turn-auto" hidden>Back to automatic</button></div>
           <label class="debug-row"><input type="checkbox" id="rotate-toggle" /> Turn the photo upside down (camera faces the student)</label>
           <div class="debug-row">Camera status: <span id="paper-status">off</span></div>
           <img id="paper-preview" class="paper-preview" alt="Last photo of the paper the tutor looked at" />
