@@ -40,6 +40,9 @@ const paperStatus = $("paper-status");
 const paperPreview = $("paper-preview");
 const paperCameraSelect = $("paper-camera-select");
 const rotateToggle = $("rotate-toggle");
+const straightenToggle = $("straighten-toggle");
+const pageDetectStatus = $("page-detect-status");
+const pageTurnAuto = $("page-turn-auto");
 const transcriptEl = $("transcript");
 const eventLogEl = $("event-log");
 const thinkingBrain = $("thinking-brain");
@@ -370,6 +373,26 @@ const paperCamera = new PaperCamera({
   preview: paperPreview,
 });
 
+// Scanner-style straightening (page-detect.js): find the page in the
+// photo, flatten it and turn it upright, for the tutor, the page reader
+// and the "Your page" pane alike. On by default; ?paperStraighten=0 or
+// the Debug switch turns it off. A turn from the pane's button is
+// remembered on this device until "Back to automatic".
+const STRAIGHTEN_KEY = "mytutor.paperStraighten";
+const PAGE_TURN_KEY = "mytutor.pageTurn";
+try {
+  straightenToggle.checked =
+    params.get("paperStraighten") !== "0" && localStorage.getItem(STRAIGHTEN_KEY) !== "0";
+} catch {}
+paperCamera.straighten = straightenToggle.checked;
+straightenToggle.addEventListener("change", () => {
+  paperCamera.straighten = straightenToggle.checked;
+  try {
+    localStorage.setItem(STRAIGHTEN_KEY, straightenToggle.checked ? "1" : "0");
+  } catch {}
+  refreshPagePreview();
+});
+
 // Upside-down camera: remembered on this device; ?paperRotate=180 forces it.
 const ROTATE_KEY = "mytutor.paperRotate";
 try {
@@ -381,12 +404,46 @@ rotateToggle.addEventListener("change", () => {
   try {
     localStorage.setItem(ROTATE_KEY, rotateToggle.checked ? "180" : "0");
   } catch {}
+  refreshPagePreview();
 });
+
+try {
+  const saved = localStorage.getItem(PAGE_TURN_KEY);
+  if (saved !== null && saved !== "") paperCamera.lockTurn(Number(saved));
+} catch {}
+
+function setPageTurn(turn) {
+  paperCamera.lockTurn(turn);
+  try {
+    if (turn == null) localStorage.removeItem(PAGE_TURN_KEY);
+    else localStorage.setItem(PAGE_TURN_KEY, String(turn));
+  } catch {}
+  refreshPagePreview();
+}
+
+// Re-take the preview so a setting change shows at once. Nothing goes
+// to the tutor: snap() only updates the preview images.
+function refreshPagePreview() {
+  if (paperCamera.isOpen) paperCamera.snap();
+  showPageDetect();
+}
+
+function showPageDetect() {
+  const info = paperCamera.lastPage;
+  pageTurnAuto.hidden = !paperCamera.orienter.locked;
+  if (!paperCamera.straighten) {
+    pageDetectStatus.textContent = "straightening off";
+    return;
+  }
+  if (!info) return;
+  const turn = info.turn ? `turned ${info.turn}°` : "not turned";
+  pageDetectStatus.textContent = `${info.found ? "found" : "not found"} (${info.reason}), ${turn}${info.locked ? " by hand" : ""}`;
+}
 
 // ---------- Your page (side pane) ----------
 // Shows the student the last photo the tutor got, next to the board. It
-// mirrors the debug preview, so it is the same cropped (and, when the
-// camera is set up that way, turned) image the model saw: no extra capture.
+// mirrors the debug preview, so it is the same straightened, upright page
+// the model saw: no extra capture.
 
 const pagePane = $("page-pane");
 const pageBtn = $("page-btn");
@@ -415,7 +472,26 @@ paperPreview.addEventListener("load", () => {
   pageImage.src = paperPreview.src;
   pageImage.hidden = false;
   pageEmpty.hidden = true;
+  showPageDetect();
 });
+
+// A quarter turn clockwise per tap, kept from then on (the camera stays
+// put on its stand).
+$("page-turn").addEventListener("click", () => {
+  // Start from what the student sees: take a photo first if none yet.
+  if (paperCamera.isOpen && !paperCamera.lastPage && paperCamera.straighten) paperCamera.snap();
+  const now = paperCamera.straighten
+    ? paperCamera.lastPage?.turn ?? paperCamera.orienter.turn
+    : paperCamera.rotate180
+      ? 180
+      : 0;
+  if (!paperCamera.straighten) {
+    straightenToggle.checked = true;
+    paperCamera.straighten = true;
+  }
+  setPageTurn((now + 90) % 360);
+});
+pageTurnAuto.addEventListener("click", () => setPageTurn(null));
 
 // Debug panel camera picker. "Automatic" skips the laptop's own camera;
 // a pick is remembered on this device.

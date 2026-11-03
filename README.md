@@ -198,6 +198,30 @@ refuses. Each reading shows in the Debug panel
 transcript as "page read:". This works with OpenAI Realtime too, as long as
 `GEMINI_API_KEY` is set.
 
+### Finding the page and turning it upright
+
+Like a scanner app, the browser finds the page (or the open workbook) in each
+camera photo before anyone sees it (`frontend/page-detect.js`): the paper is
+the big bright shape on a darker desk, so it thresholds a small copy, wraps
+the largest bright blob in a hull, boils that down to four corners
+(restoring a corner that a thumb or the photo's edge cut off) and flattens
+the quad. Then it decides which way is up from the writing: lines run
+left to right, start at a common left margin with ragged right ends, and
+tall letters stick up more often than g, j, p, q, y hang down. Since the
+camera sits on a stand, one confident reading is trusted and a change needs
+two in a row. The tutor, the page reader and the "Your page" pane all get
+the same straightened, upright page. If no page-shaped outline turns up
+(page fills the photo, pale desk) the plain photo is used and only the turn
+is applied.
+
+The pane's turn button (&#8635;) turns the page a quarter turn and keeps
+that turn on this device; "Back to automatic" in the Debug panel undoes it.
+"Find the page and turn it upright" in the Debug panel (or
+`?paperStraighten=0`) switches straightening off, and "Turn the photo upside
+down" is then the only turn, as before; with straightening on it is just
+the starting guess. The Debug panel's "Page:" line says whether the page
+was found and how far it was turned.
+
 ### Background noise
 
 The tutor ignores most room noise in three layers. In the browser, the
