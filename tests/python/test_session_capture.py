@@ -71,7 +71,10 @@ class SessionCaptureTest(unittest.TestCase):
         self.assertTrue(is_valid_session_id(head["session_id"]))
         self.assertEqual(head["prompt"]["system_instruction"], build_tutor_system_instruction())
         names = [t["name"] for t in head["prompt"]["tools"]]
-        self.assertEqual(names, ["lookAtPaper", "showOnBoard", "drawDiagram", "showManipulative", "clearBoard"])
+        self.assertEqual(names, [
+            "lookAtPaper", "showOnBoard", "drawDiagram", "showManipulative", "clearBoard",
+            "showPracticeMenu", "givePracticeProblem",
+        ])
         self.assertEqual(len(head["prompt_version"]), 12)
 
     def test_prompt_version_tracks_prompt(self):

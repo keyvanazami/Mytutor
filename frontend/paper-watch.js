@@ -29,10 +29,17 @@ export const WATCH_DEFAULTS = {
 };
 
 // Share (0..1) of pixels whose grey level moved by more than pixelDelta.
+// The camera's auto exposure brightens or darkens the whole picture from
+// frame to frame, which made an untouched page look "changed" (so it was
+// sent again each response); the overall shift is taken out first, so
+// only local change such as new ink counts.
 export function diffFraction(a, b, pixelDelta = WATCH_DEFAULTS.pixelDelta) {
   if (!a || !b || a.length !== b.length || !a.length) return 1;
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += b[i] - a[i];
+  const shift = Math.round(sum / a.length);
   let n = 0;
-  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > pixelDelta) n++;
+  for (let i = 0; i < a.length; i++) if (Math.abs(b[i] - a[i] - shift) > pixelDelta) n++;
   return n / a.length;
 }
 
@@ -89,4 +96,82 @@ export function createResponseWatcher(opts = {}) {
   }
 
   return { update, markSent, looksUnchanged, reset };
+}
+
+// ---------- Older frames to send with the latest ----------
+//
+// The board keeps a low-frame-rate live view of the page (the "Your
+// page" pane). When the student starts talking, the newest photo goes
+// to the tutor as above. Asking for more than one frame (?pageFrames=N
+// or the Debug menu) also sends up to N-1 older frames from the live
+// view, so the tutor can see what was written since it last looked
+// (e.g. a line the hand now covers). Each extra frame costs about as
+// many tokens as the photo itself; only the newest is read sharply.
+//
+// A frame is kept only when the page changed since the last kept one and
+// at least minGapMs passed, so N frames span real writing, not the same
+// page N times.
+
+export const RECENT_DEFAULTS = {
+  keep: 0, // older frames wanted (pageFrames - 1); 0 keeps nothing
+  minGapMs: 2000,
+  maxAgeMs: 30000, // older than this is no longer "what was just written"
+  pixelDelta: WATCH_DEFAULTS.pixelDelta,
+  changeFraction: WATCH_DEFAULTS.changeFraction,
+};
+
+export function createRecentFrames(opts = {}) {
+  const o = { ...RECENT_DEFAULTS, ...opts };
+  let frames = []; // { at, sig, data }, oldest first
+
+  // Worth grabbing a frame now? (Lets the caller skip the straightening.)
+  function due(now) {
+    if (o.keep <= 0) return false;
+    const last = frames[frames.length - 1];
+    return !last || now - last.at >= o.minGapMs;
+  }
+
+  // Offer a frame; make() is only called when it will be kept. Returns
+  // whether it was kept.
+  function offer({ sig, now, make }) {
+    if (!due(now)) return false;
+    const last = frames[frames.length - 1];
+    if (last && sig && last.sig && diffFraction(sig, last.sig, o.pixelDelta) <= o.changeFraction) return false;
+    const data = make();
+    if (!data) return false;
+    frames.push({ at: now, sig, data });
+    if (frames.length > o.keep) frames = frames.slice(-o.keep);
+    return true;
+  }
+
+  // Older frames to send with a photo whose thumbnail is `latestSig`:
+  // newer than `since` (the last photo the tutor got), not too old, and
+  // visibly different from the photo itself. Oldest first.
+  function take({ since = -Infinity, now, latestSig = null }) {
+    return frames
+      .filter((f) => f.at > since && now - f.at <= o.maxAgeMs)
+      .filter((f) => !(latestSig && f.sig && diffFraction(f.sig, latestSig, o.pixelDelta) <= o.changeFraction))
+      .slice(-o.keep)
+      .map((f) => f.data);
+  }
+
+  function setKeep(n) {
+    o.keep = Math.max(0, Math.floor(n) || 0);
+    frames = o.keep ? frames.slice(-o.keep) : [];
+  }
+
+  function reset() {
+    frames = [];
+  }
+
+  return {
+    due,
+    offer,
+    take,
+    setKeep,
+    reset,
+    get keep() {
+      return o.keep;
+    },
+  };
 }

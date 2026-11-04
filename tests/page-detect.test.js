@@ -6,6 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   PageOrienter,
+  PageTracker,
+  quadDistance,
   convexHull,
   detectPage,
   orderCorners,
@@ -15,6 +17,7 @@ import {
   rotateGrey,
   textOrientation,
 } from "../frontend/page-detect.js";
+import { warpPage } from "../frontend/paper-capture.js";
 
 // Point-in-convex-polygon (screen coordinates).
 function inside(poly, x, y) {
@@ -173,4 +176,147 @@ test("PageOrienter lock wins until unlocked", () => {
   o.unlock();
   o.update({ turn: 0, sideways: 2, updown: 1 });
   assert.equal(o.update({ turn: 0, sideways: 2, updown: 1 }), 0);
+});
+
+// Overhead photo (RGBA) of the worksheet twisted `deg` clockwise on a
+// dark desk.
+function twistedPhoto(page, pw, ph, deg, w = 480, h = 360) {
+  const a = (deg * Math.PI) / 180;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - w / 2;
+      const dy = y + 0.5 - h / 2;
+      const u = Math.floor(c * dx + s * dy + pw / 2);
+      const v = Math.floor(-s * dx + c * dy + ph / 2);
+      const g = u >= 0 && v >= 0 && u < pw && v < ph ? page[v * pw + u] : 50;
+      rgba.set([g, g, g, 255], (y * w + x) * 4);
+    }
+  }
+  return { data: rgba, width: w, height: h };
+}
+
+// detect + flatten + turn, like straightenFrame; returns the upright
+// greyscale page.
+function straighten(photo, orienter, { peek = false } = {}) {
+  const { data, width, height } = photo;
+  const grey = new Uint8Array(width * height).map((_, i) => data[i * 4]);
+  const hit = detectPage(grey, width, height);
+  assert.ok(hit.corners, hit.reason);
+  const { width: w, height: h } = quadSize(hit.corners);
+  const [fw, fh] = [Math.round(w), Math.round(h)];
+  const flat = warpPage(photo, hit.corners, fw, fh);
+  const fgrey = new Uint8Array(fw * fh).map((_, i) => flat[i * 4]);
+  orienter.align(hit.corners);
+  const turn = peek && (orienter.locked || orienter.trusted) ? orienter.turn : orienter.update(textOrientation(fgrey, fw, fh));
+  return rotateGrey(fgrey, fw, fh, turn);
+}
+
+// Fraction of pixels that match the original worksheet.
+function matches(up, page, pw, ph) {
+  assert.ok(Math.abs(up.width / up.height - pw / ph) < 0.05, `shape ${up.width}x${up.height}`);
+  let same = 0;
+  let n = 0;
+  for (let y = 0; y < up.height; y += 3) {
+    for (let x = 0; x < up.width; x += 3) {
+      const ref = page[Math.floor((y * ph) / up.height) * pw + Math.floor((x * pw) / up.width)];
+      same += Math.abs(up.data[y * up.width + x] - ref) < 100 ? 1 : 0;
+      n++;
+    }
+  }
+  return same / n;
+}
+
+test("a page twisted past 45 degrees mid-session stays upright on the next photo", () => {
+  const [pw, ph] = [240, 320];
+  const page = worksheet(pw, ph);
+  const at40 = twistedPhoto(page, pw, ph, 40);
+  const at50 = twistedPhoto(page, pw, ph, 50);
+  for (const peek of [false, true]) {
+    const o = new PageOrienter();
+    assert.ok(matches(straighten(at40, o), page, pw, ph) > 0.9, "upright at 40");
+    assert.ok(matches(straighten(at50, o, { peek }), page, pw, ph) > 0.9, `upright at 50 (peek ${peek})`);
+    assert.ok(matches(straighten(at40, o, { peek }), page, pw, ph) > 0.9, `back at 40 (peek ${peek})`);
+  }
+  // A manual turn is kept in desk terms too: lock the page upside down
+  // at 40 and it is still upside down at 50.
+  const o = new PageOrienter();
+  straighten(at40, o);
+  o.lock(180);
+  const flipped = straighten(at50, o, { peek: true });
+  assert.ok(matches(rotateGrey(flipped.data, flipped.width, flipped.height, 180), page, pw, ph) > 0.9, "lock kept at 50");
+});
+
+test("PageOrienter.align leaves the turn alone for a plain photo", () => {
+  const o = new PageOrienter();
+  o.update({ turn: 90, sideways: 1, updown: 1 });
+  assert.equal(o.align(null), 90);
+  assert.equal(o.facing, null);
+});
+
+test("PageOrienter: a confident reading that agrees settles the starting guess", () => {
+  const o = new PageOrienter({ turn: 180 });
+  const sure = (turn) => ({ turn, sideways: 1, updown: 0.5 });
+  assert.equal(o.update(sure(180)), 180);
+  assert.equal(o.trusted, true);
+  // So a single odd reading (a hand over the page) no longer flips it.
+  assert.equal(o.update(sure(0)), 180);
+  assert.equal(o.update(sure(180)), 180);
+});
+
+// ---------- PageTracker ----------
+
+const quad = (x, y, w = 400, h = 500) => [
+  { x, y },
+  { x: x + w, y },
+  { x: x + w, y: y + h },
+  { x, y: y + h },
+];
+const DIAG = Math.hypot(1280, 720);
+
+test("quadDistance matches corners whichever one comes first", () => {
+  const a = quad(100, 100);
+  const b = [a[1], a[2], a[3], a[0]];
+  assert.deepEqual(quadDistance(a, b), { dist: 0, shift: 3 });
+});
+
+test("PageTracker holds the outline through small wobbles and a swapped top-left", () => {
+  const t = new PageTracker();
+  const first = quad(100, 100);
+  assert.deepEqual(t.update(first, DIAG).corners, first);
+  // Jitter of a few pixels: exactly the same outline comes back.
+  assert.equal(t.update(quad(108, 95), DIAG).corners, first);
+  // Same page, corners listed from another starting corner (page near 45 degrees).
+  const q = quad(104, 102);
+  assert.equal(t.update([q[2], q[3], q[0], q[1]], DIAG).corners, first);
+});
+
+test("PageTracker moves to a new outline only after it shows up a few frames running", () => {
+  const t = new PageTracker({ switchAfter: 3 });
+  const first = quad(100, 100);
+  t.update(first, DIAG);
+  // One odd frame (a hand), then back: never used.
+  assert.equal(t.update(quad(300, 50, 600, 600), DIAG).corners, first);
+  assert.equal(t.update(quad(102, 101), DIAG).corners, first);
+  // The page really moved: held for two frames, used on the third,
+  // keeping the old corner order.
+  const moved = quad(500, 150);
+  const listed = [moved[1], moved[2], moved[3], moved[0]];
+  assert.equal(t.update(listed, DIAG).corners, first);
+  assert.equal(t.update(listed, DIAG).corners, first);
+  const r = t.update(listed, DIAG);
+  assert.equal(r.changed, true);
+  assert.deepEqual(r.corners, moved);
+});
+
+test("PageTracker keeps the outline through missed frames, then lets go", () => {
+  const t = new PageTracker({ loseAfter: 3 });
+  const first = quad(100, 100);
+  t.update(first, DIAG);
+  assert.equal(t.update(null, DIAG).corners, first);
+  assert.equal(t.update(null, DIAG).corners, first);
+  assert.equal(t.update(null, DIAG).corners, null);
+  // A found page after that is used at once.
+  assert.deepEqual(t.update(quad(200, 200), DIAG).corners, quad(200, 200));
 });

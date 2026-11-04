@@ -43,6 +43,36 @@ class PageReaderTest(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_reading_under_way_finishes_and_newest_photo_is_read_next(self):
+        # 2026-11-04: a photo every few seconds cancelled every reading
+        # ("page read skipped (newer photo)" on a loop). A reading already
+        # under way now finishes, and only the newest photo waits for it.
+        async def run():
+            gate = asyncio.Event()
+            started = []
+
+            async def generate(image, mime):
+                started.append(image)
+                if image == b"a":
+                    await gate.wait()
+                return f"read {image.decode()}"
+
+            reader = PageReader(generate, timeout=1, keep_after=0)
+            a = reader.start(b"a")
+            await asyncio.sleep(0)  # "a" is now being read
+            b = reader.start(b"b")
+            c = reader.start(b"c")  # "b" never started: dropped for "c"
+            self.assertTrue(reader.running(a))
+            gate.set()
+            self.assertEqual(await reader.result(seq=a), "read a")
+            self.assertIsNone(await reader.result(seq=b))
+            self.assertEqual(await reader.result(seq=c), "read c")
+            self.assertEqual(await reader.result(), "read c")
+            self.assertEqual(started, [b"a", b"c"])
+            self.assertIsNotNone(reader.seconds(c))
+
+        asyncio.run(run())
+
     def test_timeout_and_errors_give_none(self):
         async def run():
             gate = asyncio.Event()
@@ -279,6 +309,26 @@ class TutorSocketTest(unittest.TestCase):
         self.assertEqual(self.session.images, [b"page", b"page"])
         self.assertEqual(self.reads, [b"page", b"page"])  # no hires: reads the frame
 
+    def test_older_live_frames_go_in_first_and_only_latest_is_read(self):
+        b64 = lambda b: base64.b64encode(b).decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(
+                json.dumps(
+                    {
+                        "type": "paper_update",
+                        "data": b64(b"page"),
+                        "recent": [b64(b"old0"), b64(b"old1"), b64(b"old2"), "%%bad%%", b64(b"old3")],
+                        "nudge": False,
+                    }
+                )
+            )
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+        # At most three older frames (the newest ones), malformed skipped,
+        # oldest first, latest page last.
+        self.assertEqual(self.session.images, [b"old2", b"old3", b"page"])
+        self.assertEqual(self.reads, [b"page"])
+
     def test_question_during_reading_gets_answered_after_it(self):
         # The student asks "is this right?" while the page is being read.
         # The tutor was told to only say "let me look"; once that turn
@@ -440,6 +490,39 @@ class TutorSocketTest(unittest.TestCase):
             time.sleep(0.1)
         notes = [t for t, _ in self.session.texts if "</page>" in t]
         self.assertEqual(len(notes), 1)  # only the newer page's reading
+
+    def test_photos_faster_than_readings_still_get_read(self):
+        # Photos arrive while a slow reading is under way: the reading
+        # still goes in (as the freshest one the tutor has), then the
+        # newest photo's reading follows. Nothing loops forever.
+        from python_backend.paper_reader import PageReader as RealReader
+        orig = self.server.PageReader
+        self.server.PageReader = lambda gen: RealReader(gen, timeout=5, keep_after=0)
+        self.addCleanup(setattr, self.server, "PageReader", orig)
+        img = base64.b64encode(b"page").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.reads) == 1)
+            for _ in range(3):
+                ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.wait_for(lambda: len(self.session.texts) >= 5)  # kickoff + 4 pending notes
+            self.read_gate.set()
+            seen = []
+            while seen.count("paper_read") < 2:
+                msg = json.loads(ws.receive_text())
+                if msg["type"] == "paper_read_status":
+                    seen.append(msg["state"])
+                elif msg["type"] == "paper_read":
+                    seen.append("paper_read")
+            time.sleep(0.1)
+        # Two never-started photos dropped, the first reading went in.
+        self.assertEqual(seen.count("replaced"), 2)
+        self.assertIn("older", seen)
+        self.assertEqual(len(self.reads), 2)  # the first and the newest only
+        notes = [t for t, _ in self.session.texts if "</page>" in t]
+        self.assertEqual(len(notes), 2)
 
     def test_look_at_unchanged_page_reuses_the_pushed_reading(self):
         # The tutor calls lookAtPaper right after the push sent as the

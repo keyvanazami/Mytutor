@@ -590,6 +590,12 @@ export function textOrientation(grey, w, h) {
 // a stand, so one confident reading is trusted, and a change needs two
 // confident readings in a row. lock(turn) pins it (manual turn button);
 // unlock() goes back to automatic.
+//
+// The turn is relative to the flattened page, and which detected corner
+// counts as top-left flips when the page is twisted past 45 degrees on
+// the desk. So once a turn is settled the orienter also remembers which
+// way "up" faces in the photo (`facing`), and align(corners) maps that
+// onto each new photo's corners before anything else looks at the turn.
 export const ORIENT_DEFAULTS = Object.freeze({ minSideways: 0.25, minUpdown: 0.12 });
 
 export class PageOrienter {
@@ -599,12 +605,34 @@ export class PageOrienter {
     this.opts = { ...ORIENT_DEFAULTS, ...opts };
     this.pending = null;
     this.trusted = false;
+    // Photo angle (degrees, y down) of the upright page's top edge, and
+    // of the current photo's flattened top edge; null without corners.
+    this.facing = null;
+    this.edge = null;
+  }
+
+  // Call with each photo's ordered page corners (null for a plain photo,
+  // which keeps the turn as it was). Returns the turn to use.
+  align(corners) {
+    this.edge = corners ? topEdgeAngle(corners) : null;
+    if (this.edge == null || this.facing == null) return this.turn;
+    const turn = quarterTurn(this.edge - this.facing);
+    if (turn !== this.turn) {
+      if (this.pending != null) this.pending = norm360(this.pending + turn - this.turn);
+      this.turn = turn;
+    }
+    return this.turn;
+  }
+
+  _remember() {
+    if (this.edge != null && (this.trusted || this.locked)) this.facing = norm360(this.edge - this.turn);
   }
 
   lock(turn) {
-    this.turn = ((turn % 360) + 360) % 360;
+    this.turn = norm360(turn);
     this.locked = true;
     this.pending = null;
+    this._remember();
   }
 
   unlock() {
@@ -614,6 +642,12 @@ export class PageOrienter {
 
   // Feed one textOrientation() result; returns the turn to use.
   update(reading) {
+    const turn = this._update(reading);
+    this._remember();
+    return turn;
+  }
+
+  _update(reading) {
     if (this.locked || !reading || reading.turn == null) return this.turn;
     const { minSideways, minUpdown } = this.opts;
     // Sideways confidence alone is enough to fix a quarter turn; keep
@@ -626,7 +660,11 @@ export class PageOrienter {
     }
     if (reading.sideways < minSideways && want % 180 !== this.turn % 180) return this.turn;
     if (want === this.turn) {
+      // A confident reading that agrees settles the guess too; until
+      // then a single odd reading (a hand, a blank ruled page) could
+      // flip it.
       this.pending = null;
+      this.trusted = true;
       return this.turn;
     }
     if (!this.trusted || this.pending === want) {
@@ -637,5 +675,112 @@ export class PageOrienter {
     }
     this.pending = want;
     return this.turn;
+  }
+}
+
+function norm360(deg) {
+  return ((deg % 360) + 360) % 360;
+}
+
+// Nearest quarter turn (0/90/180/270) to an angle in degrees.
+function quarterTurn(deg) {
+  return norm360(Math.round(deg / 90) * 90);
+}
+
+// Photo angle (degrees, y down) of the top edge of ordered corners.
+export function topEdgeAngle(corners) {
+  const [tl, tr] = corners;
+  return norm360((Math.atan2(tr.y - tl.y, tr.x - tl.x) * 180) / Math.PI);
+}
+
+// ---------- Holding the page still between frames ----------
+//
+// On a real desk the outline found in each frame wobbles: a pale desk,
+// a page running off the edge of the photo or a hand gives a slightly
+// (or very) different quad every time, and a page twisted near 45
+// degrees can swap which corner counts as top-left. Flattened one frame
+// at a time the live page view jumps about with every frame (Keyvan's
+// first live run, 2026-11-04). The camera and page sit still, so keep
+// the outline we have and only move to a new one after it has been seen
+// in several frames in a row. Corners keep the held outline's order so
+// "top-left" never swaps.
+export const TRACK_DEFAULTS = Object.freeze({
+  sameTol: 0.06, // mean corner move (share of the photo's diagonal) that is still the same page
+  switchAfter: 3, // frames in a row a new outline must show up before it is used
+  loseAfter: 8, // frames in a row with no outline before falling back to the plain photo
+});
+
+// Mean distance between two ordered quads, trying each starting corner
+// of b; returns { dist, shift } for the best one.
+export function quadDistance(a, b) {
+  let best = { dist: Infinity, shift: 0 };
+  for (let k = 0; k < 4; k++) {
+    let d = 0;
+    for (let i = 0; i < 4; i++) d += Math.hypot(a[i].x - b[(i + k) % 4].x, a[i].y - b[(i + k) % 4].y);
+    if (d / 4 < best.dist) best = { dist: d / 4, shift: k };
+  }
+  return best;
+}
+
+function shiftQuad(q, k) {
+  return [0, 1, 2, 3].map((i) => q[(i + k) % 4]);
+}
+
+export class PageTracker {
+  constructor(opts = {}) {
+    this.opts = { ...TRACK_DEFAULTS, ...opts };
+    this.reset();
+  }
+
+  reset() {
+    this.held = null; // ordered corners in use, or null (plain photo)
+    this.candidate = null; // a different outline seen lately
+    this.count = 0; // frames in a row the candidate was seen
+    this.misses = 0; // frames in a row with no outline
+  }
+
+  // corners: this frame's ordered page corners, or null when no page was
+  // found. diag: the photo's diagonal in the same pixels. Returns
+  // { corners, changed, held } where corners is what to flatten with
+  // (null = plain photo) and held says this frame's own outline was not used.
+  update(corners, diag) {
+    const o = this.opts;
+    const tol = o.sameTol * (diag || 1);
+    if (!corners) {
+      this.candidate = null;
+      this.count = 0;
+      this.misses += 1;
+      if (this.held && this.misses >= o.loseAfter) {
+        this.held = null;
+        return { corners: null, changed: true, held: false };
+      }
+      return { corners: this.held, changed: false, held: !!this.held };
+    }
+    this.misses = 0;
+    if (!this.held) {
+      this.held = corners;
+      return { corners, changed: true, held: false };
+    }
+    const near = quadDistance(this.held, corners);
+    if (near.dist <= tol) {
+      // Same page: keep the held outline exactly, so the view is still.
+      this.candidate = null;
+      this.count = 0;
+      return { corners: this.held, changed: false, held: true };
+    }
+    // Something else: wait until it shows up a few frames running.
+    const aligned = shiftQuad(corners, near.shift);
+    if (this.candidate && quadDistance(this.candidate, aligned).dist <= tol) this.count += 1;
+    else {
+      this.candidate = aligned;
+      this.count = 1;
+    }
+    if (this.count >= o.switchAfter) {
+      this.held = aligned;
+      this.candidate = null;
+      this.count = 0;
+      return { corners: aligned, changed: true, held: false };
+    }
+    return { corners: this.held, changed: false, held: true };
   }
 }

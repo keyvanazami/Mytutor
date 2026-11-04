@@ -46,6 +46,16 @@ try:
     PAPER_READ_LATE_LIMIT = float(os.environ.get("PAPER_READ_LATE_LIMIT", "15"))
 except ValueError:
     PAPER_READ_LATE_LIMIT = 15.0
+# A reading that has been running this long is not thrown away when a
+# newer photo arrives: it finishes (and still goes in), and the newer
+# photo is read right after it. Before this, a new photo every few
+# seconds cancelled each reading before it could land, so the Debug panel
+# looped "page sent / skipped (newer photo) / slow" and the tutor never
+# got a reading (2026-11-04). 0 restores always-cancel.
+try:
+    PAPER_READ_KEEP_AFTER = float(os.environ.get("PAPER_READ_KEEP_AFTER", "1.5"))
+except ValueError:
+    PAPER_READ_KEEP_AFTER = 1.5
 
 READ_PROMPT = (
     "This is a photo of a student's homework page from an overhead camera. "
@@ -212,16 +222,30 @@ def gemini_reader(client: Any, model: str = DEFAULT_PAPER_MODEL, *, thinking: st
 
 
 class PageReader:
-    """One reading at a time per session; a newer photo replaces an
-    older reading still in flight (the old page is stale anyway)."""
+    """One reading at a time per session. A newer photo replaces an older
+    one that has only just started (``keep_after``); a reading already
+    well under way finishes first and the newest photo is read right
+    after it, so readings keep landing however often photos come. Only
+    the newest photo waits; one that never started reading is dropped."""
 
-    def __init__(self, generate: GenerateFn, *, timeout: float = PAPER_READ_TIMEOUT) -> None:
+    def __init__(
+        self,
+        generate: GenerateFn,
+        *,
+        timeout: float = PAPER_READ_TIMEOUT,
+        keep_after: float = PAPER_READ_KEEP_AFTER,
+    ) -> None:
         self._generate = generate
         self.timeout = timeout
-        self._task: asyncio.Task | None = None
+        self.keep_after = keep_after
+        self._task: asyncio.Task | None = None  # the newest photo's reading
+        self._tasks: dict[int, asyncio.Task] = {}  # recent readings by seq
+        self._running: asyncio.Task | None = None  # the one calling the model now
+        self._running_since = 0.0
         self._seq = 0
-        # How the latest finished reading went, for the Debug panel and
-        # the prompt capture: seconds taken and the error, if any.
+        # How each reading went, for the Debug panel and the prompt
+        # capture: seconds taken and the error, if any.
+        self._timing: dict[int, tuple[float, str | None]] = {}
         self.last_seconds: float | None = None
         self.last_error: str | None = None
 
@@ -229,13 +253,31 @@ class PageReader:
     def busy(self) -> bool:
         return self._task is not None and not self._task.done()
 
+    def running(self, seq: int) -> bool:
+        """Photo ``seq``'s reading is still going (or waiting its turn)."""
+        task = self._tasks.get(seq)
+        return task is not None and not task.done()
+
     def start(self, image: bytes, mime: str = "image/jpeg") -> int:
         """Begin reading ``image``; returns its sequence number."""
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
+        loop = asyncio.get_running_loop()
+        running = self._running if self._running is not None and not self._running.done() else None
+        latest = self._task
+        if latest is not None and not latest.done() and latest is not running:
+            latest.cancel()  # queued behind a reading, never started: drop it
         self._seq += 1
-        self._task = asyncio.create_task(self._read(image, mime))
-        return self._seq
+        seq = self._seq
+        if running is not None and loop.time() - self._running_since >= self.keep_after:
+            self._task = asyncio.create_task(self._read_after(running, image, mime, seq))
+        else:
+            if running is not None:
+                running.cancel()
+            self._task = asyncio.create_task(self._read(image, mime, seq))
+        self._tasks[seq] = self._task
+        for old in [s for s in self._tasks if s <= seq - 4]:
+            del self._tasks[old]
+            self._timing.pop(old, None)
+        return seq
 
     @property
     def seq(self) -> int:
@@ -253,9 +295,23 @@ class PageReader:
     def is_latest(self, seq: int) -> bool:
         return seq == self._seq
 
-    async def _read(self, image: bytes, mime: str) -> str | None:
+    def seconds(self, seq: int) -> float | None:
+        timing = self._timing.get(seq)
+        return timing[0] if timing else None
+
+    def error(self, seq: int) -> str | None:
+        timing = self._timing.get(seq)
+        return timing[1] if timing else None
+
+    async def _read_after(self, before: asyncio.Task, image: bytes, mime: str, seq: int) -> str | None:
+        await asyncio.wait({before})  # its result goes to its own waiters
+        return await self._read(image, mime, seq)
+
+    async def _read(self, image: bytes, mime: str, seq: int = 0) -> str | None:
         loop = asyncio.get_running_loop()
         began = loop.time()
+        self._running = asyncio.current_task()
+        self._running_since = began
         try:
             text = await self._generate(image, mime)
         except asyncio.CancelledError:
@@ -264,17 +320,20 @@ class PageReader:
             log.exception("paper read failed")
             self.last_seconds = loop.time() - began
             self.last_error = f"{type(err).__name__}: {err}"[:300]
+            self._timing[seq] = (self.last_seconds, self.last_error)
             return None
         self.last_seconds = loop.time() - began
         self.last_error = None if text else "empty reading"
+        self._timing[seq] = (self.last_seconds, self.last_error)
         log.info("page read in %.1f s (%d chars, %d bytes in)", self.last_seconds, len(text or ""), len(image))
         return text or None
 
-    async def result(self, timeout: float | None = None) -> str | None:
-        """The current reading, or None on error, timeout or no photo.
-        Timing out leaves the read running so a later call can use it.
-        ``timeout`` defaults to the reader's own."""
-        task = self._task
+    async def result(self, timeout: float | None = None, seq: int | None = None) -> str | None:
+        """Photo ``seq``'s reading (default the newest photo's), or None on
+        error, timeout, no photo or a reading that was dropped. Timing out
+        leaves the read running so a later call can use it. ``timeout``
+        defaults to the reader's own."""
+        task = self._task if seq is None else self._tasks.get(seq)
         if task is None:
             return None
         try:
@@ -287,6 +346,8 @@ class PageReader:
             raise
 
     def close(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            self._task = None
+        for task in {self._task, self._running, *self._tasks.values()}:
+            if task is not None:
+                task.cancel()
+        self._task = self._running = None
+        self._tasks.clear()
