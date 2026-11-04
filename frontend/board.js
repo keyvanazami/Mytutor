@@ -18,6 +18,7 @@ import { createLatencyPanel } from "/latency-panel.js";
 import {
   PAPER_TOOL_NAME,
   PaperCamera,
+  dataUrlToBase64,
   geminiPaperToolResponse,
   listPaperCameras,
 } from "/paper-capture.js";
@@ -25,7 +26,7 @@ import { extractToolCalls } from "/live-mode.js";
 import { animationBoard, normalizeBoardArgs, renderBoard } from "/board-render.js";
 import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
-import { WATCH_DEFAULTS, createResponseWatcher } from "/paper-watch.js";
+import { WATCH_DEFAULTS, createRecentFrames, createResponseWatcher } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
 import { createAvatar } from "/avatar.js";
 
@@ -441,9 +442,11 @@ function showPageDetect() {
 }
 
 // ---------- Your page (side pane) ----------
-// Shows the student the last photo the tutor got, next to the board. It
-// mirrors the debug preview, so it is the same straightened, upright page
-// the model saw: no extra capture.
+// Shows the student their page live, next to the board: a straightened,
+// upright frame a couple of times a second (pageLive below), so their
+// handwriting appears as they write. Nothing in the live view goes to
+// the tutor; the tutor gets a photo when the student talks (paperWatch).
+// With ?pageFps=0 the pane falls back to the last photo the tutor got.
 
 const pagePane = $("page-pane");
 const pageBtn = $("page-btn");
@@ -468,12 +471,106 @@ setPagePane(pagePaneInitial);
 pageBtn.addEventListener("click", () => setPagePane(pagePane.hidden));
 $("page-hide").addEventListener("click", () => setPagePane(false));
 
-paperPreview.addEventListener("load", () => {
-  pageImage.src = paperPreview.src;
+function showOnPane(src) {
+  pageImage.src = src;
   pageImage.hidden = false;
   pageEmpty.hidden = true;
+}
+
+paperPreview.addEventListener("load", () => {
+  if (!pageLive.running) showOnPane(paperPreview.src);
   showPageDetect();
 });
+
+// How many page frames go to the tutor when the student starts talking:
+// the newest photo plus up to N-1 older frames from the live view (see
+// createRecentFrames). Debug menu, or ?pageFrames=N; remembered here.
+const PAGE_FRAMES_KEY = "mytutor.pageFrames";
+const pageFramesSelect = $("page-frames");
+function clampFrames(n) {
+  return Math.min(4, Math.max(1, Math.floor(Number(n)) || 1));
+}
+let pageFrames = 1;
+try {
+  pageFrames = clampFrames(localStorage.getItem(PAGE_FRAMES_KEY) ?? 1);
+} catch {}
+if (params.has("pageFrames")) pageFrames = clampFrames(params.get("pageFrames"));
+pageFramesSelect.value = String(pageFrames);
+pageFramesSelect.addEventListener("change", () => {
+  pageFrames = clampFrames(pageFramesSelect.value);
+  try {
+    localStorage.setItem(PAGE_FRAMES_KEY, String(pageFrames));
+  } catch {}
+  pageLive.setFrames(pageFrames);
+});
+
+// Live page view: a few straightened frames a second (?pageFps, default
+// 2, 0 = off) while the camera is on and the pane is open (or older
+// frames are wanted). Backs off on a slow device so it never takes more
+// than about a fifth of the time.
+const PAGE_FPS = (() => {
+  const raw = params.get("pageFps");
+  const n = raw == null ? 2 : Number(raw);
+  return Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : 2;
+})();
+const LIVE_JPEG_QUALITY = 0.8;
+
+const pageLive = (() => {
+  const recent = createRecentFrames({ keep: pageFrames - 1 });
+  let timer = null;
+  let running = false;
+
+  function tick() {
+    const started = performance.now();
+    try {
+      if (!paperCamera.isOpen || document.hidden) return;
+      const wantPane = !pagePane.hidden;
+      const wantRecent = recent.due(started);
+      if (!wantPane && !wantRecent) return;
+      const canvas = paperCamera.liveFrame();
+      if (!canvas) return;
+      const dataUrl = canvas.toDataURL("image/jpeg", LIVE_JPEG_QUALITY);
+      if (wantPane) {
+        showOnPane(dataUrl);
+        if (!debugPanel.hidden) showPageDetect();
+      }
+      if (wantRecent) {
+        recent.offer({ sig: paperCamera.signature(), now: started, make: () => dataUrlToBase64(dataUrl) });
+      }
+    } catch (err) {
+      console.warn("live page view failed", err);
+    } finally {
+      if (running) {
+        const took = performance.now() - started;
+        timer = setTimeout(tick, Math.max(1000 / PAGE_FPS, took * 5));
+      }
+    }
+  }
+
+  return {
+    get running() {
+      return running;
+    },
+    start() {
+      if (running || PAGE_FPS <= 0) return;
+      running = true;
+      recent.reset();
+      tick();
+    },
+    stop() {
+      running = false;
+      clearTimeout(timer);
+      timer = null;
+    },
+    setFrames(n) {
+      recent.setKeep(n - 1);
+    },
+    // Older frames to send with a photo just taken (oldest first).
+    olderFrames(since, latestSig) {
+      return recent.take({ since, now: performance.now(), latestSig });
+    },
+  };
+})();
 
 // A quarter turn clockwise per tap, kept from then on (the camera stays
 // put on its stand).
@@ -635,6 +732,7 @@ const paperWatch = (() => {
   const watcher = createResponseWatcher();
   let timer = null;
   let sends = 0;
+  let lastSentAt = -Infinity; // last photo the tutor got, any route
 
   function tick() {
     if (!watchToggle.checked || !paperCamera.isOpen) return;
@@ -652,15 +750,21 @@ const paperWatch = (() => {
     const snap = paperCamera.snap();
     if (!snap) return;
     sends += 1;
-    wsSend({ type: "paper_update", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", nudge: false });
+    const recent = pageLive.olderFrames(lastSentAt, paperCamera.signature());
+    lastSentAt = performance.now();
+    const msg = { type: "paper_update", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", nudge: false };
+    if (recent.length) msg.recent = recent;
+    wsSend(msg);
     watchStatus.textContent = `${sends} sent`;
-    pushTranscript("tool", `page sent ${snap.width}×${snap.height}`);
+    const extra = recent.length ? ` + ${recent.length} older` : "";
+    pushTranscript("tool", `page sent ${snap.width}×${snap.height}${extra}`);
   }
 
   return {
     start() {
       watcher.reset();
       sends = 0;
+      lastSentAt = -Infinity;
       watchStatus.textContent = "waiting for the student to talk";
       clearInterval(timer);
       timer = setInterval(tick, WATCH_DEFAULTS.sampleMs);
@@ -675,6 +779,7 @@ const paperWatch = (() => {
     },
     // lookAtPaper just sent a photo: don't send the same page again.
     sentElsewhere() {
+      lastSentAt = performance.now();
       watcher.markSent(paperCamera.signature(), performance.now());
     },
   };
@@ -879,6 +984,7 @@ async function startSession() {
   // Resume audio inside the click handler (autoplay policy).
   await getAudioCtx().resume();
   openPaperCamera();
+  pageLive.start(); // waits for the camera's first frame by itself
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   // Debug mode records the session server-side for prompt tuning.
   const capture = debugPanel.hidden ? "" : "&capture=1";
@@ -907,6 +1013,7 @@ function stopSession(boardText = "Tap Start and say hi.") {
   startBtn.classList.remove("is-live");
   closeMic();
   paperWatch.stop();
+  pageLive.stop();
   focusWatch.stop();
   stopPlayback();
   lookingAtPage = false;

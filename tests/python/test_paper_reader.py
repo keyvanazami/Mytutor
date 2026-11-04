@@ -279,6 +279,26 @@ class TutorSocketTest(unittest.TestCase):
         self.assertEqual(self.session.images, [b"page", b"page"])
         self.assertEqual(self.reads, [b"page", b"page"])  # no hires: reads the frame
 
+    def test_older_live_frames_go_in_first_and_only_latest_is_read(self):
+        b64 = lambda b: base64.b64encode(b).decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(
+                json.dumps(
+                    {
+                        "type": "paper_update",
+                        "data": b64(b"page"),
+                        "recent": [b64(b"old0"), b64(b"old1"), b64(b"old2"), "%%bad%%", b64(b"old3")],
+                        "nudge": False,
+                    }
+                )
+            )
+            self.wait_for(lambda: len(self.session.texts) >= 3)
+        # At most three older frames (the newest ones), malformed skipped,
+        # oldest first, latest page last.
+        self.assertEqual(self.session.images, [b"old2", b"old3", b"page"])
+        self.assertEqual(self.reads, [b"page"])
+
     def test_question_during_reading_gets_answered_after_it(self):
         # The student asks "is this right?" while the page is being read.
         # The tutor was told to only say "let me look"; once that turn

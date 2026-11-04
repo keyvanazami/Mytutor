@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createResponseWatcher, diffFraction } from "../frontend/paper-watch.js";
+import { createRecentFrames, createResponseWatcher, diffFraction } from "../frontend/paper-watch.js";
 
 const N = 1000;
 const page = (ink = 0) => {
@@ -120,4 +120,46 @@ test("looksUnchanged lets lookAtPaper reuse the pushed photo's reading", () => {
   assert.equal(w.looksUnchanged(page(11)), true); // noise-level change
   assert.equal(w.looksUnchanged(page(13)), false); // stricter than the send check
   assert.equal(w.looksUnchanged(null), false);
+});
+
+// ---------- createRecentFrames ----------
+
+test("one frame (the default) keeps no older frames", () => {
+  const r = createRecentFrames({ ...opts });
+  assert.equal(r.due(0), false);
+  assert.equal(r.offer({ sig: page(10), now: 0, make: () => "a" }), false);
+  assert.deepEqual(r.take({ now: 100 }), []);
+});
+
+test("older frames are kept only when the page changed and time passed", () => {
+  const r = createRecentFrames({ ...opts, keep: 2, minGapMs: 1000 });
+  const offer = (ink, now) => r.offer({ sig: page(ink), now, make: () => `f${ink}@${now}` });
+  assert.equal(offer(10, 0), true);
+  assert.equal(offer(30, 500), false); // too soon
+  assert.equal(offer(10, 1500), false); // same page
+  assert.equal(offer(30, 2000), true);
+  assert.equal(offer(60, 3000), true);
+  // Only the newest `keep` survive, oldest first.
+  assert.deepEqual(r.take({ now: 3500 }), ["f30@2000", "f60@3000"]);
+});
+
+test("take skips frames the tutor already saw, stale ones, and copies of the photo", () => {
+  const r = createRecentFrames({ ...opts, keep: 3, minGapMs: 0, maxAgeMs: 10000 });
+  r.offer({ sig: page(10), now: 0, make: () => "old" });
+  r.offer({ sig: page(30), now: 8000, make: () => "mid" });
+  r.offer({ sig: page(60), now: 9000, make: () => "same" });
+  // Photo at 11000 shows page(60): "same" adds nothing, "old" is stale.
+  assert.deepEqual(r.take({ now: 11000, latestSig: page(60) }), ["mid"]);
+  // Tutor last looked at 8500: "mid" was before that.
+  assert.deepEqual(r.take({ since: 8500, now: 11000, latestSig: page(90) }), ["same"]);
+});
+
+test("setKeep changes how many frames are kept", () => {
+  const r = createRecentFrames({ ...opts, keep: 3, minGapMs: 0 });
+  for (let i = 1; i <= 3; i++) r.offer({ sig: page(i * 20), now: i, make: () => `f${i}` });
+  r.setKeep(1);
+  assert.deepEqual(r.take({ now: 10 }), ["f3"]);
+  r.setKeep(0);
+  assert.equal(r.due(20), false);
+  assert.deepEqual(r.take({ now: 20 }), []);
 });

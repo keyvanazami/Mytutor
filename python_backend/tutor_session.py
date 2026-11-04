@@ -111,6 +111,28 @@ KICKOFF_TEXT = {
     ),
 }
 
+# Older live-view frames a paper_update may carry besides the latest one.
+MAX_RECENT_FRAMES = 3
+
+
+def recent_frames(parsed: dict) -> list[bytes]:
+    """Decoded older page frames from a paper_update's "recent" list
+    (base64, oldest first), at most MAX_RECENT_FRAMES of the newest.
+    Anything malformed is skipped."""
+    raw = parsed.get("recent")
+    if not isinstance(raw, list):
+        return []
+    out: list[bytes] = []
+    for item in raw[-MAX_RECENT_FRAMES:]:
+        if not isinstance(item, str) or not item:
+            continue
+        try:
+            out.append(base64.b64decode(item, validate=True))
+        except (ValueError, TypeError):
+            continue
+    return out
+
+
 Send = Callable[[dict], Awaitable[None]]
 
 
@@ -532,11 +554,13 @@ class TutorSession:
         if data_b64:
             image = base64.b64decode(data_b64)
             mime = parsed.get("mimeType") or "image/jpeg"
-            add_image = getattr(self.session, "add_image", None)
-            if add_image is not None:
-                await add_image(image, mime)
-            else:
-                await self.session.send_realtime_input(video=types.Blob(data=image, mime_type=mime))
+            # Older frames from the live page view (?pageFrames=N on the
+            # board, default none) go in first, oldest first, so the
+            # latest page is the last image the tutor sees. Only the
+            # latest one is read by the page reader.
+            for older in recent_frames(parsed):
+                await self.push_image(older, mime)
+            await self.push_image(image, mime)
             if self.paper is not None:
                 await self.paper.page_pushed(parsed, data_b64, mime, nudge)
                 nudge = False
@@ -546,6 +570,15 @@ class TutorSession:
             nudge = False
         if nudge:
             await self.send_nudge()
+
+    async def push_image(self, image: bytes, mime: str) -> None:
+        """Add a page photo without asking for a reply: a realtime video
+        frame on Gemini Live, a conversation image on OpenAI."""
+        add_image = getattr(self.session, "add_image", None)
+        if add_image is not None:
+            await add_image(image, mime)
+        else:
+            await self.session.send_realtime_input(video=types.Blob(data=image, mime_type=mime))
 
     async def on_focus(self, parsed: dict) -> None:
         """Student left / came back to the tutor window (frontend/focus-watch.js)."""

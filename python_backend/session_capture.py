@@ -211,6 +211,9 @@ class SessionCapture:
             photo = self._save_photo(msg)
             if photo is not None:
                 photo["source"] = "paper_watch"
+                recent = msg.get("recent")
+                if isinstance(recent, list) and recent:
+                    photo["older_frames"] = len(recent)  # sent before it, not saved
                 self._open_turn()["user"]["photos"].append(photo)
         elif kind == "tool_response":
             self._tool_response(msg)

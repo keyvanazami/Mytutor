@@ -63,8 +63,8 @@
           </span>
         </div>
         <div class="page-pane-body">
-          <img id="page-image" class="page-image" alt="The latest photo of your page" hidden />
-          <p id="page-empty" class="page-empty">Your page shows here once the tutor looks at it.</p>
+          <img id="page-image" class="page-image" alt="Your page, live from the camera" hidden />
+          <p id="page-empty" class="page-empty">Your page shows here once the camera is on.</p>
         </div>
       </aside>
 
@@ -106,6 +106,14 @@
         </div>
         <div class="debug-section">
           <label class="debug-row"><input type="checkbox" id="watch-toggle" checked /> Send the page when the student talks</label>
+          <label class="debug-row">Frames sent when the student talks:
+            <select id="page-frames">
+              <option value="1">1 (newest photo)</option>
+              <option value="2">2 (+1 older)</option>
+              <option value="3">3 (+2 older)</option>
+              <option value="4">4 (+3 older)</option>
+            </select>
+          </label>
           <div class="debug-row">Paper watch: <span id="watch-status">off</span></div>
         </div>
         <div class="debug-section">

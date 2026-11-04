@@ -61,6 +61,9 @@ export const DEFAULT_JPEG_QUALITY = 0.85;
 // The live model looks at photos at low resolution; a full vision call on
 // this copy reads the exact digits and signs and hands the tutor text.
 export const READ_MAX_SIDE = 2048;
+// Long side of the live page view (the "Your page" pane, a couple of
+// frames a second). Small enough to straighten in a few tens of ms.
+export const LIVE_MAX_SIDE = 768;
 
 // Stretch contrast so the paper is near white and pencil near black.
 // Cheap cameras (and night-vision boards in B/W mode) give grey, washed
@@ -390,8 +393,14 @@ export function findAndFlattenPage(frame, side) {
   return { base, found: true, reason: `page ${Math.round(hit.area * 100)}% of photo`, hit, corners };
 }
 
-// Turn a flattened page upright with `orienter` (a PageOrienter).
-export function turnUpright(base, orienter) {
+// Turn a flattened page upright with `orienter` (a PageOrienter). With
+// peek, an orienter that already knows the page's turn is not asked
+// again: the live view runs a couple of times a second and a hand over
+// the page must not flip it. Photos for the tutor still update it.
+export function turnUpright(base, orienter, { peek = false } = {}) {
+  if (peek && (orienter.locked || orienter.trusted)) {
+    return { canvas: rotateCanvas(base, orienter.turn), turn: orienter.turn, reading: null };
+  }
   const small = greyOf(base, ORIENT_SIDE);
   const reading = textOrientation(small.grey, small.width, small.height);
   const turn = orienter.update(reading);
@@ -550,10 +559,31 @@ export class PaperCamera {
     return out;
   }
 
+  // One small straightened, upright frame for the live page view, or
+  // null before the camera has a frame. Nothing goes to the tutor and
+  // the debug preview (last photo the tutor got) is left alone.
+  liveFrame(side = LIVE_MAX_SIDE) {
+    const v = this.video;
+    if (!v || !v.videoWidth) return null;
+    let canvas = null;
+    if (this.straighten) {
+      try {
+        canvas = this.straightenFrame(v, { side, peek: true });
+      } catch (err) {
+        console.warn("live page straightening failed", err);
+      }
+    }
+    if (!canvas) {
+      canvas = this.corners ? this.flattenFrame(v, side) : this.cropFrame(v, side);
+      if (this._rotate180) canvas = rotateCanvas(canvas, 180);
+    }
+    if (this.enhance) enhanceCanvas(canvas);
+    return canvas;
+  }
+
   // Find, flatten and turn the page. Returns a canvas at up to readSide
   // (never more pixels than the camera has on the page), turned upright.
-  straightenFrame(v) {
-    const side = Math.max(this.maxSide, this.readSide || 0);
+  straightenFrame(v, { side = Math.max(this.maxSide, this.readSide || 0), peek = false } = {}) {
     // The page area: the manual corners (mirror clip) already flatten it;
     // otherwise the crop, then look for the page inside it.
     let base;
@@ -576,8 +606,8 @@ export class PaperCamera {
       fctx.drawImage(v, sx, sy, sw, sh, 0, 0, sw, sh);
       ({ base, found, reason } = findAndFlattenPage(frame, side));
     }
-    const { canvas, turn, reading } = turnUpright(base, this.orienter);
-    this.lastPage = { found, reason, turn, locked: this.orienter.locked, reading };
+    const { canvas, turn, reading } = turnUpright(base, this.orienter, { peek });
+    this.lastPage = { found, reason, turn, locked: this.orienter.locked, reading: reading ?? this.lastPage?.reading ?? null };
     return canvas;
   }
 
