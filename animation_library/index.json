@@ -1,5 +1,5 @@
 {
-  "about": "Prebuilt Manim animations for AP Precalculus and AP Calculus AB/BC. Generated from the META dicts in scenes/ by scripts/animation_library.py index; edit the scene files, not this file. Videos are rendered locally into videos/.",
+  "about": "Prebuilt Manim animations for AP Precalculus, AP Calculus AB/BC and AP Statistics. Generated from the META dicts in scenes/ by scripts/animation_library.py index; edit the scene files, not this file. Videos are rendered locally into videos/.",
   "version": 1,
   "animations": [
     {
@@ -2483,6 +2483,1009 @@
       "scene_file": "scenes/precalc-3-trig-polar/unit-circle.py",
       "scene_class": "UnitCircle",
       "video": "videos/unit-circle.mp4"
+    },
+    {
+      "id": "boxplot-five-number-summary",
+      "title": "Five-number summary, boxplots and the 1.5 IQR outlier rule",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 1: Exploring one-variable data",
+      "ced_topics": [
+        "1.7",
+        "1.8"
+      ],
+      "concept": "The five-number summary (min, Q1, median, Q3, max) draws a boxplot; IQR = Q3 − Q1 and any value beyond 1.5 IQR from the quartiles is an outlier",
+      "description": "Fifteen sorted values on a dot plot: the median splits them, Q1 and Q3 split each half, the box and whiskers are drawn, the fences Q3 + 1.5·IQR = 22.5 is marked and the value 30 is flagged as an outlier.",
+      "tags": [
+        "boxplot",
+        "box and whisker plot",
+        "five-number summary",
+        "quartiles",
+        "Q1",
+        "Q3",
+        "IQR",
+        "interquartile range",
+        "outlier rule",
+        "1.5 IQR",
+        "fences"
+      ],
+      "aliases": [
+        "box plot",
+        "how to find quartiles",
+        "is it an outlier",
+        "modified boxplot"
+      ],
+      "example": "2, 4, 5, 5, 6, 7, 7, 8, 9, 10, 11, 12, 13, 14, 30",
+      "scene_file": "scenes/stats-1-one-variable-data/boxplot-five-number-summary.py",
+      "scene_class": "BoxplotFiveNumberSummary",
+      "video": "videos/boxplot-five-number-summary.mp4"
+    },
+    {
+      "id": "describing-distributions",
+      "title": "Describing a distribution: shape, center, spread, outliers",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 1: Exploring one-variable data",
+      "ced_topics": [
+        "1.5",
+        "1.6"
+      ],
+      "concept": "Describe a quantitative distribution by its shape, center, spread and any unusual values, always in the context of the data",
+      "description": "A histogram of 37 students' commute times is described piece by piece: skewed right (the long tail is lit), center (median about 14 minutes), spread (range and IQR), and an outlier near 47 minutes.",
+      "tags": [
+        "describe a distribution",
+        "shape center spread",
+        "skewed right",
+        "skewed left",
+        "symmetric",
+        "histogram",
+        "outlier",
+        "unimodal",
+        "SOCS"
+      ],
+      "aliases": [
+        "SOCS",
+        "shape outliers center spread",
+        "describe the histogram",
+        "what does skewed mean"
+      ],
+      "example": "commute times of 37 students",
+      "scene_file": "scenes/stats-1-one-variable-data/describing-distributions.py",
+      "scene_class": "DescribingDistributions",
+      "video": "videos/describing-distributions.mp4"
+    },
+    {
+      "id": "mean-vs-median",
+      "title": "Mean versus median: resistance and skew",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 1: Exploring one-variable data",
+      "ced_topics": [
+        "1.7",
+        "1.8"
+      ],
+      "concept": "The median is resistant to extreme values but the mean is pulled toward the tail, so in a right-skewed distribution the mean is greater than the median",
+      "description": "Eleven values on a dot plot have mean and median 6; one value is dragged from 9 out to 30, the mean marker slides to 7.9 while the median stays at 6, showing the mean follows the tail.",
+      "tags": [
+        "mean",
+        "median",
+        "resistant",
+        "nonresistant",
+        "skew",
+        "mean vs median",
+        "measures of center",
+        "balance point",
+        "outlier effect"
+      ],
+      "aliases": [
+        "which is bigger mean or median",
+        "why is the median resistant",
+        "effect of an outlier on the mean"
+      ],
+      "example": "3, 4, 5, 5, 6, 6, 6, 7, 7, 8, 9 then 9 becomes 30",
+      "scene_file": "scenes/stats-1-one-variable-data/mean-vs-median.py",
+      "scene_class": "MeanVsMedian",
+      "video": "videos/mean-vs-median.mp4"
+    },
+    {
+      "id": "normal-distribution-empirical-rule",
+      "title": "The normal distribution and the 68-95-99.7 rule",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 1: Exploring one-variable data",
+      "ced_topics": [
+        "1.10",
+        "5.2"
+      ],
+      "concept": "In a normal distribution about 68% of values lie within 1 SD of the mean, 95% within 2 SD and 99.7% within 3 SD; areas under the curve are proportions",
+      "description": "Heights with mean 64 in and SD 3 in: the bell curve is shaded within 1, 2 and 3 SDs (68%, 95%, 99.7%), then the area above 70 inches (z = 2) is shaded as about 2.5%.",
+      "tags": [
+        "normal distribution",
+        "empirical rule",
+        "68-95-99.7",
+        "bell curve",
+        "normal model",
+        "area under the normal curve",
+        "normalcdf",
+        "percent within standard deviations",
+        "proportion"
+      ],
+      "aliases": [
+        "68 95 99.7 rule",
+        "normal curve percentages",
+        "what percent are above"
+      ],
+      "example": "heights, mean 64 in, SD 3 in; P(height > 70)",
+      "scene_file": "scenes/stats-1-one-variable-data/normal-distribution-empirical-rule.py",
+      "scene_class": "NormalDistributionEmpiricalRule",
+      "video": "videos/normal-distribution-empirical-rule.mp4"
+    },
+    {
+      "id": "standard-deviation",
+      "title": "Standard deviation: typical distance from the mean",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 1: Exploring one-variable data",
+      "ced_topics": [
+        "1.7"
+      ],
+      "concept": "Standard deviation measures spread as roughly the typical distance of values from the mean: square the deviations, add, divide by n − 1, take the square root",
+      "description": "For 2, 4, 4, 5, 7, 8 (mean 5) each deviation is drawn as an arrow from the mean, squared into a box, summed to 24, divided by n − 1 = 5 and square-rooted to s ≈ 2.19.",
+      "tags": [
+        "standard deviation",
+        "variance",
+        "deviation from the mean",
+        "spread",
+        "n − 1",
+        "sample standard deviation",
+        "measures of spread",
+        "sum of squared deviations"
+      ],
+      "aliases": [
+        "how to calculate standard deviation",
+        "what does standard deviation mean",
+        "why divide by n minus 1"
+      ],
+      "example": "2, 4, 4, 5, 7, 8",
+      "scene_file": "scenes/stats-1-one-variable-data/standard-deviation.py",
+      "scene_class": "StandardDeviation",
+      "video": "videos/standard-deviation.mp4"
+    },
+    {
+      "id": "z-scores",
+      "title": "z-scores: how many standard deviations from the mean",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 1: Exploring one-variable data",
+      "ced_topics": [
+        "1.7",
+        "1.10"
+      ],
+      "concept": "A z-score (value − mean) / SD says how many standard deviations a value is from the mean, so values from different distributions can be compared",
+      "description": "A math score of 85 (mean 75, SD 5) and an English score of 90 (mean 82, SD 8) are placed on their own bell curves; z = 2 versus z = 1 shows the math score is the more unusual one.",
+      "tags": [
+        "z-score",
+        "standardized score",
+        "standardize",
+        "standard deviations from the mean",
+        "compare scores",
+        "relative standing",
+        "z = (x − mean)/SD"
+      ],
+      "aliases": [
+        "z score formula",
+        "which score is better relatively",
+        "standardizing a value"
+      ],
+      "example": "math 85 (mean 75, SD 5) vs English 90 (mean 82, SD 8)",
+      "scene_file": "scenes/stats-1-one-variable-data/z-scores.py",
+      "scene_class": "ZScores",
+      "video": "videos/z-scores.mp4"
+    },
+    {
+      "id": "least-squares-regression",
+      "title": "The least-squares regression line: slope and intercept in context",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 2: Exploring two-variable data",
+      "ced_topics": [
+        "2.6",
+        "2.8"
+      ],
+      "concept": "The least-squares line ŷ = a + bx makes the sum of squared residuals as small as possible, passes through (x̄, ȳ), and its slope is the predicted change in y per one unit of x",
+      "description": "Hours studied vs test score: a line is tilted until the squared residuals are smallest, landing on ŷ = 52 + 6x through (x̄, ȳ); a slope triangle reads '6 more points per extra hour' and a prediction at 5 hours gives 82.",
+      "tags": [
+        "least-squares regression line",
+        "LSRL",
+        "line of best fit",
+        "slope interpretation",
+        "y-intercept interpretation",
+        "predicted value",
+        "y-hat",
+        "regression equation",
+        "extrapolation"
+      ],
+      "aliases": [
+        "interpret the slope",
+        "line of best fit",
+        "regression line equation",
+        "predict y from x"
+      ],
+      "example": "hours studied vs test score, ŷ = 52 + 6x",
+      "scene_file": "scenes/stats-2-two-variable-data/least-squares-regression.py",
+      "scene_class": "LeastSquaresRegression",
+      "video": "videos/least-squares-regression.mp4"
+    },
+    {
+      "id": "residuals-r-squared",
+      "title": "Residuals, residual plots and r²",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 2: Exploring two-variable data",
+      "ced_topics": [
+        "2.7",
+        "2.8",
+        "2.9"
+      ],
+      "concept": "A residual is actual − predicted (y − ŷ); a residual plot with no pattern means a line fits, a curve means it doesn't; r² is the fraction of the variation in y explained by the line",
+      "description": "Each point's residual is drawn as a vertical segment to the line, one is computed (91 − 88 = 3), the residuals drop onto a residual plot that scatters randomly around 0, a curved data set shows a U pattern instead, and r² = 0.97 is read as 97% of the variation explained.",
+      "tags": [
+        "residual",
+        "residual plot",
+        "actual minus predicted",
+        "y − ŷ",
+        "coefficient of determination",
+        "r squared",
+        "r²",
+        "appropriate linear model",
+        "pattern in residuals",
+        "standard deviation of residuals"
+      ],
+      "aliases": [
+        "how to find a residual",
+        "is a linear model appropriate",
+        "interpret r squared"
+      ],
+      "example": "hours vs score, residual 91 − 88 = 3, r² = 0.97",
+      "scene_file": "scenes/stats-2-two-variable-data/residuals-r-squared.py",
+      "scene_class": "ResidualsRSquared",
+      "video": "videos/residuals-r-squared.mp4"
+    },
+    {
+      "id": "scatterplots-correlation",
+      "title": "Scatterplots and the correlation r",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 2: Exploring two-variable data",
+      "ced_topics": [
+        "2.4",
+        "2.5"
+      ],
+      "concept": "Describe a scatterplot by direction, form, strength and unusual points; the correlation r (−1 to 1) measures the direction and strength of a linear relationship only",
+      "description": "Point clouds morph through r = 0.95, 0.5, 0, −0.8 so strength and direction can be seen, then a perfect curve with r near 0 shows r only measures straight-line association.",
+      "tags": [
+        "scatterplot",
+        "correlation",
+        "correlation coefficient",
+        "r",
+        "direction form strength",
+        "positive association",
+        "negative association",
+        "linear relationship",
+        "correlation is not causation"
+      ],
+      "aliases": [
+        "what does r mean",
+        "strong vs weak correlation",
+        "describe the scatterplot"
+      ],
+      "example": "point clouds with r = 0.95, 0.5, 0, −0.8 and a parabola",
+      "scene_file": "scenes/stats-2-two-variable-data/scatterplots-correlation.py",
+      "scene_class": "ScatterplotsCorrelation",
+      "video": "videos/scatterplots-correlation.mp4"
+    },
+    {
+      "id": "two-way-tables",
+      "title": "Two-way tables: marginal and conditional relative frequencies",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 2: Exploring two-variable data",
+      "ced_topics": [
+        "2.2",
+        "2.3"
+      ],
+      "concept": "In a two-way table, marginal relative frequencies use the row or column totals over the grand total; conditional relative frequencies divide by the total of just one row or column and are compared to look for association",
+      "description": "A table of 9th and 12th graders by whether they own a car: the totals light up for marginal frequencies (60/200), then each grade's own column becomes the denominator (10/100 vs 50/100), and a segmented bar chart shows the difference as an association.",
+      "tags": [
+        "two-way table",
+        "contingency table",
+        "marginal relative frequency",
+        "conditional relative frequency",
+        "joint relative frequency",
+        "segmented bar graph",
+        "association between categorical variables",
+        "mosaic plot"
+      ],
+      "aliases": [
+        "conditional proportion from a table",
+        "row and column totals",
+        "is there an association"
+      ],
+      "example": "grade (9th, 12th) by owns a car: 10/100 vs 50/100",
+      "scene_file": "scenes/stats-2-two-variable-data/two-way-tables.py",
+      "scene_class": "TwoWayTables",
+      "video": "videos/two-way-tables.mp4"
+    },
+    {
+      "id": "bias-in-sampling",
+      "title": "Bias and variability in sampling",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 3: Collecting data",
+      "ced_topics": [
+        "3.4",
+        "5.4"
+      ],
+      "concept": "Bias is a method that misses the truth in the same direction every time (voluntary response, undercoverage, nonresponse, response bias); variability is scatter from sample to sample, reduced by larger samples but bias is not",
+      "description": "Four targets with repeated sample estimates as shots: unbiased with high variability, biased with low variability, both, and the goal; then the four common sources of sampling bias are listed with one-line examples.",
+      "tags": [
+        "bias",
+        "sampling bias",
+        "voluntary response bias",
+        "undercoverage",
+        "nonresponse bias",
+        "response bias",
+        "wording of questions",
+        "variability",
+        "unbiased estimator",
+        "bias vs variability"
+      ],
+      "aliases": [
+        "types of bias",
+        "does a bigger sample fix bias",
+        "what is undercoverage"
+      ],
+      "example": "target diagrams and an online poll",
+      "scene_file": "scenes/stats-3-collecting-data/bias-in-sampling.py",
+      "scene_class": "BiasInSampling",
+      "video": "videos/bias-in-sampling.mp4"
+    },
+    {
+      "id": "experiments-random-assignment",
+      "title": "Experiments: random assignment, control groups and causation",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 3: Collecting data",
+      "ced_topics": [
+        "3.2",
+        "3.5",
+        "3.6",
+        "3.7"
+      ],
+      "concept": "In an experiment the researcher imposes treatments; randomly assigning subjects to treatment and control groups balances confounding variables so a difference in response can be blamed on the treatment",
+      "description": "Twenty volunteers (some already athletic, shown in orange) are shuffled at random into a new-drink group and a water group; both groups end up with a similar mix, the groups are compared, and an observational study where athletes chose the drink is shown to be confounded.",
+      "tags": [
+        "experiment",
+        "random assignment",
+        "control group",
+        "treatment",
+        "confounding variable",
+        "observational study",
+        "cause and effect",
+        "placebo",
+        "blinding",
+        "completely randomized design",
+        "replication"
+      ],
+      "aliases": [
+        "why randomly assign",
+        "experiment vs observational study",
+        "can we conclude causation"
+      ],
+      "example": "20 volunteers, sports drink vs water, some already athletic",
+      "scene_file": "scenes/stats-3-collecting-data/experiments-random-assignment.py",
+      "scene_class": "ExperimentsRandomAssignment",
+      "video": "videos/experiments-random-assignment.mp4"
+    },
+    {
+      "id": "sampling-methods",
+      "title": "Sampling methods: SRS, stratified, cluster, systematic",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 3: Collecting data",
+      "ced_topics": [
+        "3.3"
+      ],
+      "concept": "A simple random sample gives every group of n the same chance; stratified samples randomly within similar groups (strata), cluster samples take whole groups at random, systematic takes every kth after a random start",
+      "description": "A school of 100 students drawn as 5 rows (grades) of 20 dots split into 10 homerooms: a sample of 10 is picked four ways (SRS, two from each row, one whole homeroom, every 10th) and the difference is shown.",
+      "tags": [
+        "simple random sample",
+        "SRS",
+        "stratified random sample",
+        "strata",
+        "cluster sample",
+        "systematic random sample",
+        "random sampling",
+        "sampling methods",
+        "convenience sample"
+      ],
+      "aliases": [
+        "stratified vs cluster",
+        "how to take a random sample",
+        "types of sampling"
+      ],
+      "example": "100 students in 5 rows of 20, samples of 10",
+      "scene_file": "scenes/stats-3-collecting-data/sampling-methods.py",
+      "scene_class": "SamplingMethods",
+      "video": "videos/sampling-methods.mp4"
+    },
+    {
+      "id": "addition-rule-venn",
+      "title": "The addition rule and mutually exclusive events (Venn diagram)",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 4: Probability, random variables and probability distributions",
+      "ced_topics": [
+        "4.3",
+        "4.4",
+        "4.6"
+      ],
+      "concept": "P(A or B) = P(A) + P(B) − P(A and B): the overlap is counted twice so it is subtracted once; mutually exclusive events have no overlap so their probabilities just add",
+      "description": "In a class of 30, 18 play a sport and 12 play music with 5 doing both: the Venn circles fill in (13, 5, 7, 5 outside), adding 18 + 12 double counts the middle, so P(sport or music) = (18 + 12 − 5)/30 = 25/30; then two circles pulled apart show the mutually exclusive case.",
+      "tags": [
+        "addition rule",
+        "general addition rule",
+        "P(A or B)",
+        "union",
+        "intersection",
+        "Venn diagram",
+        "mutually exclusive",
+        "disjoint events",
+        "complement",
+        "double counting"
+      ],
+      "aliases": [
+        "probability of A or B",
+        "or probability",
+        "what does mutually exclusive mean"
+      ],
+      "example": "30 students, 18 sport, 12 music, 5 both",
+      "scene_file": "scenes/stats-4-probability/addition-rule-venn.py",
+      "scene_class": "AdditionRuleVenn",
+      "video": "videos/addition-rule-venn.mp4"
+    },
+    {
+      "id": "binomial-distribution",
+      "title": "The binomial distribution",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 4: Probability, random variables and probability distributions",
+      "ced_topics": [
+        "4.10",
+        "4.11"
+      ],
+      "concept": "A binomial count X has a fixed number n of independent trials with the same success probability p; P(X = k) = (n choose k) p^k (1 − p)^(n − k), with mean np and SD √(np(1 − p))",
+      "description": "Five free throws at 70%: the BINS conditions are checked, one order of 3 makes and 2 misses gets 0.7³·0.3², there are 10 such orders so P(X = 3) = 0.309, the full histogram for k = 0 to 5 is drawn, and the mean np = 3.5 and SD 1.02 are marked.",
+      "tags": [
+        "binomial distribution",
+        "binomial probability",
+        "BINS",
+        "n choose k",
+        "combinations",
+        "binompdf",
+        "binomcdf",
+        "number of successes",
+        "mean np",
+        "standard deviation of binomial",
+        "independent trials"
+      ],
+      "aliases": [
+        "binomial formula",
+        "probability of exactly k successes",
+        "is it binomial"
+      ],
+      "example": "5 free throws, p = 0.7, P(X = 3)",
+      "scene_file": "scenes/stats-4-probability/binomial-distribution.py",
+      "scene_class": "BinomialDistribution",
+      "video": "videos/binomial-distribution.mp4"
+    },
+    {
+      "id": "conditional-probability-tree",
+      "title": "Conditional probability with a tree diagram",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 4: Probability, random variables and probability distributions",
+      "ced_topics": [
+        "4.5",
+        "4.6"
+      ],
+      "concept": "P(A | B) = P(A and B) / P(B); a tree diagram multiplies along branches for 'and' probabilities, adds the branches that end in B for P(B), and then divides to reverse the condition",
+      "description": "20% of students ride the bus; 30% of bus riders and 10% of the others are late. The tree multiplies along branches (0.06 and 0.08), adds them for P(late) = 0.14, then P(bus | late) = 0.06/0.14 ≈ 0.43.",
+      "tags": [
+        "conditional probability",
+        "P(A given B)",
+        "tree diagram",
+        "multiplication rule",
+        "general multiplication rule",
+        "total probability",
+        "Bayes",
+        "reverse conditional",
+        "given that"
+      ],
+      "aliases": [
+        "probability given that",
+        "tree diagram probability",
+        "given they were late what is the probability"
+      ],
+      "example": "20% ride the bus, 30% of riders late, 10% of others late; P(bus | late)",
+      "scene_file": "scenes/stats-4-probability/conditional-probability-tree.py",
+      "scene_class": "ConditionalProbabilityTree",
+      "video": "videos/conditional-probability-tree.mp4"
+    },
+    {
+      "id": "expected-value",
+      "title": "Expected value of a discrete random variable",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 4: Probability, random variables and probability distributions",
+      "ced_topics": [
+        "4.7",
+        "4.8"
+      ],
+      "concept": "The expected value (mean) of a discrete random variable is the probability-weighted average Σ x·P(x), the long-run average outcome and the balance point of its probability histogram",
+      "description": "A spinner pays $10 with probability 0.2, $2 with 0.3 and $0 with 0.5: the probability histogram is drawn, each x·P(x) is computed and summed to E(X) = $2.60, a fulcrum balances the histogram at 2.6, and a $3 ticket loses 40 cents a play in the long run.",
+      "tags": [
+        "expected value",
+        "mean of a random variable",
+        "discrete random variable",
+        "probability distribution",
+        "probability histogram",
+        "sum of x times P(x)",
+        "long-run average",
+        "fair game",
+        "mu x"
+      ],
+      "aliases": [
+        "how to find expected value",
+        "is the game fair",
+        "average winnings"
+      ],
+      "example": "spinner: $10 (0.2), $2 (0.3), $0 (0.5); costs $3",
+      "scene_file": "scenes/stats-4-probability/expected-value.py",
+      "scene_class": "ExpectedValue",
+      "video": "videos/expected-value.mp4"
+    },
+    {
+      "id": "geometric-distribution",
+      "title": "The geometric distribution: waiting for the first success",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 4: Probability, random variables and probability distributions",
+      "ced_topics": [
+        "4.12"
+      ],
+      "concept": "A geometric random variable counts trials until the first success; P(X = k) = (1 − p)^(k − 1) p, the bars always decrease, and the mean number of trials is 1/p",
+      "description": "Each cereal box has a 20% chance of a prize: the path fail, fail, win gives 0.8 × 0.8 × 0.2 = 0.128 for the 3rd box, the shrinking bars for k = 1 to 12 are drawn, the mean 1/p = 5 boxes is marked, and P(X > 3) = 0.8³ is shown as 'first three all fail'.",
+      "tags": [
+        "geometric distribution",
+        "geometric probability",
+        "first success",
+        "trials until success",
+        "geompdf",
+        "geomcdf",
+        "mean 1/p",
+        "waiting time",
+        "at least one success"
+      ],
+      "aliases": [
+        "how many tries until",
+        "probability first success on the kth trial",
+        "geometric vs binomial"
+      ],
+      "example": "20% chance of a prize per box, P(X = 3)",
+      "scene_file": "scenes/stats-4-probability/geometric-distribution.py",
+      "scene_class": "GeometricDistribution",
+      "video": "videos/geometric-distribution.mp4"
+    },
+    {
+      "id": "independence",
+      "title": "Independent events: P(A | B) = P(A)",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 4: Probability, random variables and probability distributions",
+      "ced_topics": [
+        "4.6"
+      ],
+      "concept": "Events are independent when knowing one happened does not change the chance of the other, P(A | B) = P(A); then P(A and B) = P(A) · P(B). Independent is not the same as mutually exclusive",
+      "description": "A unit square area model: P(A) = 0.6 splits it one way, then B is split at the same 0.5 height in both columns so P(B | A) = P(B) and the A-and-B corner has area 0.6 × 0.5 = 0.3; then the split heights differ (0.7 and 0.2) to show dependent events.",
+      "tags": [
+        "independent events",
+        "independence",
+        "P(A and B) = P(A)P(B)",
+        "multiplication rule for independent events",
+        "dependent events",
+        "area model",
+        "check for independence",
+        "independent vs mutually exclusive"
+      ],
+      "aliases": [
+        "how to check if events are independent",
+        "are these events independent",
+        "independent or mutually exclusive"
+      ],
+      "example": "P(A) = 0.6, P(B) = 0.5 area model",
+      "scene_file": "scenes/stats-4-probability/independence.py",
+      "scene_class": "Independence",
+      "video": "videos/independence.mp4"
+    },
+    {
+      "id": "central-limit-theorem",
+      "title": "Sampling distribution of the sample mean and the central limit theorem",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 5: Sampling distributions",
+      "ced_topics": [
+        "5.3",
+        "5.7"
+      ],
+      "concept": "The sampling distribution of x̄ is centered at μ with SD σ/√n, and by the central limit theorem it is approximately normal for large n (n ≥ 30) even when the population is skewed",
+      "description": "A strongly right-skewed population (mean 4, SD 4) is shown, then histograms of 2000 sample means for n = 2, 5 and 30 morph from skewed to bell-shaped while narrowing; the SD σ/√n shrinks to 0.73 for n = 30.",
+      "tags": [
+        "central limit theorem",
+        "CLT",
+        "sampling distribution",
+        "sample mean",
+        "x-bar",
+        "standard error",
+        "sigma over root n",
+        "n ≥ 30",
+        "approximately normal",
+        "sampling variability"
+      ],
+      "aliases": [
+        "why is the sampling distribution normal",
+        "standard deviation of the sample mean",
+        "what does the CLT say"
+      ],
+      "example": "skewed population mean 4 SD 4, samples of n = 2, 5, 30",
+      "scene_file": "scenes/stats-5-sampling-distributions/central-limit-theorem.py",
+      "scene_class": "CentralLimitTheorem",
+      "video": "videos/central-limit-theorem.mp4"
+    },
+    {
+      "id": "sampling-distribution-proportion",
+      "title": "The sampling distribution of a sample proportion",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 5: Sampling distributions",
+      "ced_topics": [
+        "5.4",
+        "5.5"
+      ],
+      "concept": "Sample proportions p̂ vary from sample to sample; their distribution is centered at p (unbiased) with SD √(p(1 − p)/n), and is approximately normal when np ≥ 10 and n(1 − p) ≥ 10",
+      "description": "A population where 60% like a new lunch menu: samples of 50 are drawn one at a time and their p̂ values stack into a dot plot centered at 0.60; the SD √(0.6·0.4/50) ≈ 0.069 is marked, the large counts check (30 and 20) is done, and a normal curve is laid over it.",
+      "tags": [
+        "sampling distribution of p-hat",
+        "sample proportion",
+        "p-hat",
+        "standard deviation of p-hat",
+        "large counts condition",
+        "10% condition",
+        "unbiased estimator",
+        "sampling variability",
+        "normal approximation"
+      ],
+      "aliases": [
+        "distribution of sample proportions",
+        "how much does p hat vary",
+        "np at least 10"
+      ],
+      "example": "p = 0.6, samples of n = 50",
+      "scene_file": "scenes/stats-5-sampling-distributions/sampling-distribution-proportion.py",
+      "scene_class": "SamplingDistributionProportion",
+      "video": "videos/sampling-distribution-proportion.mp4"
+    },
+    {
+      "id": "confidence-interval-proportion",
+      "title": "Confidence intervals for a proportion and what 95% confident means",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 6: Inference for categorical data: proportions",
+      "ced_topics": [
+        "6.2",
+        "6.3"
+      ],
+      "concept": "A confidence interval is estimate ± margin of error, p̂ ± z*√(p̂(1 − p̂)/n); 95% confidence means that about 95% of intervals made this way capture the true p, not that p has a 95% chance of being in this one",
+      "description": "A poll of 200 finds p̂ = 0.62: the standard error 0.034 and z* = 1.96 build the margin of error 0.067 and the interval 0.553 to 0.687; then 20 intervals from repeated samples are stacked against the true p and 19 of them capture it.",
+      "tags": [
+        "confidence interval",
+        "one-proportion z-interval",
+        "margin of error",
+        "standard error",
+        "critical value",
+        "z star",
+        "confidence level",
+        "interpret a confidence interval",
+        "95% confident",
+        "point estimate"
+      ],
+      "aliases": [
+        "what does 95 percent confident mean",
+        "how to build a confidence interval",
+        "margin of error formula"
+      ],
+      "example": "n = 200, p̂ = 0.62, 95% interval",
+      "scene_file": "scenes/stats-6-inference-proportions/confidence-interval-proportion.py",
+      "scene_class": "ConfidenceIntervalProportion",
+      "video": "videos/confidence-interval-proportion.mp4"
+    },
+    {
+      "id": "significance-test-p-value",
+      "title": "Significance tests and p-values for a proportion",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 6: Inference for categorical data: proportions",
+      "ced_topics": [
+        "6.4",
+        "6.5",
+        "6.6"
+      ],
+      "concept": "A test assumes H0 is true, measures how far the sample is from it with z = (p̂ − p0)/√(p0(1 − p0)/n), and the p-value is the probability of a result at least that extreme if H0 were true; a p-value below α is convincing evidence for Ha",
+      "description": "Is a coin biased toward heads? H0: p = 0.5, Ha: p > 0.5, 59 heads in 100 flips: the null sampling distribution is drawn, p̂ = 0.59 sits at z = 1.8, the tail beyond is shaded as p-value 0.036, which is compared with α = 0.05 to reject H0 with a conclusion in context.",
+      "tags": [
+        "significance test",
+        "hypothesis test",
+        "null hypothesis",
+        "alternative hypothesis",
+        "p-value",
+        "test statistic",
+        "one-proportion z-test",
+        "significance level",
+        "alpha",
+        "reject H0",
+        "fail to reject",
+        "statistically significant"
+      ],
+      "aliases": [
+        "what is a p-value",
+        "how to do a hypothesis test",
+        "reject or fail to reject"
+      ],
+      "example": "59 heads in 100 flips, H0: p = 0.5, Ha: p > 0.5",
+      "scene_file": "scenes/stats-6-inference-proportions/significance-test-p-value.py",
+      "scene_class": "SignificanceTestPValue",
+      "video": "videos/significance-test-p-value.mp4"
+    },
+    {
+      "id": "type-i-type-ii-errors",
+      "title": "Type I and Type II errors and power",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 6: Inference for categorical data: proportions",
+      "ced_topics": [
+        "6.7"
+      ],
+      "concept": "A Type I error rejects a true H0 (probability α); a Type II error fails to reject a false H0 (probability β); power = 1 − β is the chance of correctly rejecting, and it grows with larger n, larger α or a bigger true effect",
+      "description": "A 2 by 2 grid of truth versus decision names the two mistakes, then two overlapping curves (H0 true and Ha true) share a cutoff: the H0 tail past it is α, the Ha area before it is β, the rest is power; sliding the Ha curve right or narrowing both (bigger n) shrinks β.",
+      "tags": [
+        "Type I error",
+        "Type II error",
+        "power",
+        "alpha",
+        "beta",
+        "significance level",
+        "false positive",
+        "false negative",
+        "consequences of errors",
+        "increase power",
+        "sample size"
+      ],
+      "aliases": [
+        "type 1 vs type 2 error",
+        "what is power of a test",
+        "how to increase power"
+      ],
+      "example": "drug trial: reject H0 that the drug does nothing",
+      "scene_file": "scenes/stats-6-inference-proportions/type-i-type-ii-errors.py",
+      "scene_class": "TypeITypeIIErrors",
+      "video": "videos/type-i-type-ii-errors.mp4"
+    },
+    {
+      "id": "t-distribution-confidence-interval-mean",
+      "title": "The t distribution and a confidence interval for a mean",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 7: Inference for quantitative data: means",
+      "ced_topics": [
+        "7.2",
+        "7.3"
+      ],
+      "concept": "When σ is unknown we use s and the t distribution, which has heavier tails than the normal and approaches it as degrees of freedom n − 1 grow; the interval is x̄ ± t*·s/√n",
+      "description": "t curves with 2, 5 and 30 degrees of freedom grow toward the normal curve with lighter tails; then 16 students' sleep (x̄ = 7.2 h, s = 1.2) gives SE 0.3, t* = 2.131 with df 15, margin 0.64 and the interval 6.56 to 7.84 hours.",
+      "tags": [
+        "t distribution",
+        "degrees of freedom",
+        "t star",
+        "one-sample t-interval",
+        "confidence interval for a mean",
+        "standard error of the mean",
+        "s over root n",
+        "sigma unknown",
+        "heavier tails"
+      ],
+      "aliases": [
+        "why use t instead of z",
+        "how to find t star",
+        "confidence interval for mu"
+      ],
+      "example": "n = 16, x̄ = 7.2 hours, s = 1.2, 95%",
+      "scene_file": "scenes/stats-7-inference-means/t-distribution-confidence-interval-mean.py",
+      "scene_class": "TDistributionConfidenceIntervalMean",
+      "video": "videos/t-distribution-confidence-interval-mean.mp4"
+    },
+    {
+      "id": "two-sample-t-test",
+      "title": "Comparing two means: the two-sample t test",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 7: Inference for quantitative data: means",
+      "ced_topics": [
+        "7.6",
+        "7.7",
+        "7.8",
+        "7.9"
+      ],
+      "concept": "To compare two independent groups, the statistic is the difference x̄1 − x̄2 over its standard error √(s1²/n1 + s2²/n2); a large t (small p-value) is evidence the population means differ",
+      "description": "Plant heights with fertilizer A (n = 20, mean 24 cm, s = 4) and B (n = 20, mean 21, s = 5) are shown as two dot plots; the difference 3 cm, SE 1.43 and t = 2.09 are built, the two-sided p-value ≈ 0.04 is shaded under a t curve, and the conclusion is stated.",
+      "tags": [
+        "two-sample t test",
+        "difference of means",
+        "two-sample t interval",
+        "comparing two groups",
+        "standard error of the difference",
+        "independent samples",
+        "mu1 − mu2",
+        "paired vs two-sample"
+      ],
+      "aliases": [
+        "compare two means",
+        "is the difference significant",
+        "two sample t formula"
+      ],
+      "example": "fertilizer A 24 cm (s 4) vs B 21 cm (s 5), n = 20 each",
+      "scene_file": "scenes/stats-7-inference-means/two-sample-t-test.py",
+      "scene_class": "TwoSampleTTest",
+      "video": "videos/two-sample-t-test.mp4"
+    },
+    {
+      "id": "chi-square-goodness-of-fit",
+      "title": "Chi-square goodness-of-fit test",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 8: Inference for categorical data: chi-square",
+      "ced_topics": [
+        "8.2",
+        "8.3"
+      ],
+      "concept": "A goodness-of-fit test compares observed counts with the counts expected under H0; χ² = Σ (O − E)²/E, with df = categories − 1, and a big χ² in the right tail is evidence against the claimed distribution",
+      "description": "Is a die fair? 60 rolls give 5, 8, 9, 8, 10, 20 against 10 expected for each face: observed and expected bars are drawn, each (O − E)²/E term is added to χ² = 13.4, and with df = 5 the right tail of the chi-square curve gives p ≈ 0.02.",
+      "tags": [
+        "chi-square",
+        "goodness of fit",
+        "chi-square test",
+        "observed vs expected",
+        "(O − E)²/E",
+        "degrees of freedom",
+        "chi-square distribution",
+        "categorical data"
+      ],
+      "aliases": [
+        "is the die fair",
+        "chi square formula",
+        "chi-square GOF"
+      ],
+      "example": "60 die rolls: 5, 8, 9, 8, 10, 20",
+      "scene_file": "scenes/stats-8-chi-square/chi-square-goodness-of-fit.py",
+      "scene_class": "ChiSquareGoodnessOfFit",
+      "video": "videos/chi-square-goodness-of-fit.mp4"
+    },
+    {
+      "id": "chi-square-independence",
+      "title": "Chi-square tests for independence and homogeneity: expected counts",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 8: Inference for categorical data: chi-square",
+      "ced_topics": [
+        "8.4",
+        "8.5",
+        "8.6"
+      ],
+      "concept": "In a two-way table the expected count for a cell is (row total × column total) / grand total; χ² sums (O − E)²/E over all cells with df = (rows − 1)(columns − 1); independence uses one sample, homogeneity compares separate groups",
+      "description": "How 9th and 12th graders get to school (bus, car, walk): one expected count is built as 60 × 45 / 120 = 22.5, the full expected table fills in beside the observed one, the biggest mismatches light up, and χ² = 22.2 with df = (2 − 1)(3 − 1) = 2 gives a tiny p-value: grade and travel are associated.",
+      "tags": [
+        "chi-square test for independence",
+        "chi-square test for homogeneity",
+        "expected counts",
+        "two-way table",
+        "row total times column total over grand total",
+        "degrees of freedom (r − 1)(c − 1)",
+        "association",
+        "contribution to chi-square"
+      ],
+      "aliases": [
+        "how to find expected counts",
+        "independence vs homogeneity",
+        "chi-square two-way table"
+      ],
+      "example": "9th vs 12th grade by bus/car/walk, 120 students",
+      "scene_file": "scenes/stats-8-chi-square/chi-square-independence.py",
+      "scene_class": "ChiSquareIndependence",
+      "video": "videos/chi-square-independence.mp4"
+    },
+    {
+      "id": "inference-for-slope",
+      "title": "Inference for the slope of a regression line",
+      "courses": [
+        "AP Statistics"
+      ],
+      "unit": "Stats 9: Inference for quantitative data: slopes",
+      "ced_topics": [
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5"
+      ],
+      "concept": "The sample slope b varies from sample to sample around the true slope β; t = (b − 0)/SE_b tests H0: β = 0 with df = n − 2, and b ± t*·SE_b is a confidence interval for β",
+      "description": "Several random samples from the same population each give a slightly different least-squares line, showing slopes vary; then a sample of 20 with b = 2.4 and SE_b = 0.8 gives t = 3.0 (df 18, p ≈ 0.008) and a 95% interval 0.72 to 4.08 that does not include 0.",
+      "tags": [
+        "inference for slope",
+        "slope of regression",
+        "t test for slope",
+        "confidence interval for slope",
+        "standard error of the slope",
+        "SE b",
+        "beta",
+        "df = n − 2",
+        "LINER conditions",
+        "regression output"
+      ],
+      "aliases": [
+        "is there a linear relationship",
+        "test the slope",
+        "computer regression output"
+      ],
+      "example": "n = 20, b = 2.4, SE_b = 0.8",
+      "scene_file": "scenes/stats-9-inference-slopes/inference-for-slope.py",
+      "scene_class": "InferenceForSlope",
+      "video": "videos/inference-for-slope.mp4"
     }
   ]
 }

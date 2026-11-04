@@ -143,4 +143,78 @@ Topic numbers follow the College Board course and exam descriptions ("P" = AP Pr
 | **Lagrange error bound** (`lagrange-error-bound`) | Calculus BC | 10.12 | The cubic Taylor polynomial of eˣ at 0 is compared with eˣ at x = 1.5; the gap (about 0.29) is bounded by M · 1.5⁴ / 4! with M = e^1.5 < 4.5, giving error < 0.95. |
 | **Radius and interval of convergence** (`power-series-interval`) | Calculus BC | 10.13, 10.14, 10.15 | For Σ (x − 1)ⁿ / (n·2ⁿ), the ratio test gives \|x − 1\|/2 < 1, so the radius is 2 around x = 1; the endpoints −1 (alternating harmonic, converges) and 3 (harmonic, diverges) are tested one by one, giving [−1, 3). |
 
-75 animations.
+## Stats 1: Exploring one-variable data
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **Describing a distribution: shape, center, spread, outliers** (`describing-distributions`) | Statistics | 1.5, 1.6 | A histogram of 37 students' commute times is described piece by piece: skewed right (the long tail is lit), center (median about 14 minutes), spread (range and IQR), and an outlier near 47 minutes. |
+| **Five-number summary, boxplots and the 1.5 IQR outlier rule** (`boxplot-five-number-summary`) | Statistics | 1.7, 1.8 | Fifteen sorted values on a dot plot: the median splits them, Q1 and Q3 split each half, the box and whiskers are drawn, the fences Q3 + 1.5·IQR = 22.5 is marked and the value 30 is flagged as an outlier. |
+| **Mean versus median: resistance and skew** (`mean-vs-median`) | Statistics | 1.7, 1.8 | Eleven values on a dot plot have mean and median 6; one value is dragged from 9 out to 30, the mean marker slides to 7.9 while the median stays at 6, showing the mean follows the tail. |
+| **Standard deviation: typical distance from the mean** (`standard-deviation`) | Statistics | 1.7 | For 2, 4, 4, 5, 7, 8 (mean 5) each deviation is drawn as an arrow from the mean, squared into a box, summed to 24, divided by n − 1 = 5 and square-rooted to s ≈ 2.19. |
+| **z-scores: how many standard deviations from the mean** (`z-scores`) | Statistics | 1.7, 1.10 | A math score of 85 (mean 75, SD 5) and an English score of 90 (mean 82, SD 8) are placed on their own bell curves; z = 2 versus z = 1 shows the math score is the more unusual one. |
+| **The normal distribution and the 68-95-99.7 rule** (`normal-distribution-empirical-rule`) | Statistics | 1.10, 5.2 | Heights with mean 64 in and SD 3 in: the bell curve is shaded within 1, 2 and 3 SDs (68%, 95%, 99.7%), then the area above 70 inches (z = 2) is shaded as about 2.5%. |
+
+## Stats 2: Exploring two-variable data
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **Two-way tables: marginal and conditional relative frequencies** (`two-way-tables`) | Statistics | 2.2, 2.3 | A table of 9th and 12th graders by whether they own a car: the totals light up for marginal frequencies (60/200), then each grade's own column becomes the denominator (10/100 vs 50/100), and a segmented bar chart shows the difference as an association. |
+| **Scatterplots and the correlation r** (`scatterplots-correlation`) | Statistics | 2.4, 2.5 | Point clouds morph through r = 0.95, 0.5, 0, −0.8 so strength and direction can be seen, then a perfect curve with r near 0 shows r only measures straight-line association. |
+| **The least-squares regression line: slope and intercept in context** (`least-squares-regression`) | Statistics | 2.6, 2.8 | Hours studied vs test score: a line is tilted until the squared residuals are smallest, landing on ŷ = 52 + 6x through (x̄, ȳ); a slope triangle reads '6 more points per extra hour' and a prediction at 5 hours gives 82. |
+| **Residuals, residual plots and r²** (`residuals-r-squared`) | Statistics | 2.7, 2.8, 2.9 | Each point's residual is drawn as a vertical segment to the line, one is computed (91 − 88 = 3), the residuals drop onto a residual plot that scatters randomly around 0, a curved data set shows a U pattern instead, and r² = 0.97 is read as 97% of the variation explained. |
+
+## Stats 3: Collecting data
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **Experiments: random assignment, control groups and causation** (`experiments-random-assignment`) | Statistics | 3.2, 3.5, 3.6, 3.7 | Twenty volunteers (some already athletic, shown in orange) are shuffled at random into a new-drink group and a water group; both groups end up with a similar mix, the groups are compared, and an observational study where athletes chose the drink is shown to be confounded. |
+| **Sampling methods: SRS, stratified, cluster, systematic** (`sampling-methods`) | Statistics | 3.3 | A school of 100 students drawn as 5 rows (grades) of 20 dots split into 10 homerooms: a sample of 10 is picked four ways (SRS, two from each row, one whole homeroom, every 10th) and the difference is shown. |
+| **Bias and variability in sampling** (`bias-in-sampling`) | Statistics | 3.4, 5.4 | Four targets with repeated sample estimates as shots: unbiased with high variability, biased with low variability, both, and the goal; then the four common sources of sampling bias are listed with one-line examples. |
+
+## Stats 4: Probability, random variables and probability distributions
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **The addition rule and mutually exclusive events (Venn diagram)** (`addition-rule-venn`) | Statistics | 4.3, 4.4, 4.6 | In a class of 30, 18 play a sport and 12 play music with 5 doing both: the Venn circles fill in (13, 5, 7, 5 outside), adding 18 + 12 double counts the middle, so P(sport or music) = (18 + 12 − 5)/30 = 25/30; then two circles pulled apart show the mutually exclusive case. |
+| **Conditional probability with a tree diagram** (`conditional-probability-tree`) | Statistics | 4.5, 4.6 | 20% of students ride the bus; 30% of bus riders and 10% of the others are late. The tree multiplies along branches (0.06 and 0.08), adds them for P(late) = 0.14, then P(bus \| late) = 0.06/0.14 ≈ 0.43. |
+| **Independent events: P(A | B) = P(A)** (`independence`) | Statistics | 4.6 | A unit square area model: P(A) = 0.6 splits it one way, then B is split at the same 0.5 height in both columns so P(B \| A) = P(B) and the A-and-B corner has area 0.6 × 0.5 = 0.3; then the split heights differ (0.7 and 0.2) to show dependent events. |
+| **Expected value of a discrete random variable** (`expected-value`) | Statistics | 4.7, 4.8 | A spinner pays $10 with probability 0.2, $2 with 0.3 and $0 with 0.5: the probability histogram is drawn, each x·P(x) is computed and summed to E(X) = $2.60, a fulcrum balances the histogram at 2.6, and a $3 ticket loses 40 cents a play in the long run. |
+| **The binomial distribution** (`binomial-distribution`) | Statistics | 4.10, 4.11 | Five free throws at 70%: the BINS conditions are checked, one order of 3 makes and 2 misses gets 0.7³·0.3², there are 10 such orders so P(X = 3) = 0.309, the full histogram for k = 0 to 5 is drawn, and the mean np = 3.5 and SD 1.02 are marked. |
+| **The geometric distribution: waiting for the first success** (`geometric-distribution`) | Statistics | 4.12 | Each cereal box has a 20% chance of a prize: the path fail, fail, win gives 0.8 × 0.8 × 0.2 = 0.128 for the 3rd box, the shrinking bars for k = 1 to 12 are drawn, the mean 1/p = 5 boxes is marked, and P(X > 3) = 0.8³ is shown as 'first three all fail'. |
+
+## Stats 5: Sampling distributions
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **Sampling distribution of the sample mean and the central limit theorem** (`central-limit-theorem`) | Statistics | 5.3, 5.7 | A strongly right-skewed population (mean 4, SD 4) is shown, then histograms of 2000 sample means for n = 2, 5 and 30 morph from skewed to bell-shaped while narrowing; the SD σ/√n shrinks to 0.73 for n = 30. |
+| **The sampling distribution of a sample proportion** (`sampling-distribution-proportion`) | Statistics | 5.4, 5.5 | A population where 60% like a new lunch menu: samples of 50 are drawn one at a time and their p̂ values stack into a dot plot centered at 0.60; the SD √(0.6·0.4/50) ≈ 0.069 is marked, the large counts check (30 and 20) is done, and a normal curve is laid over it. |
+
+## Stats 6: Inference for categorical data: proportions
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **Confidence intervals for a proportion and what 95% confident means** (`confidence-interval-proportion`) | Statistics | 6.2, 6.3 | A poll of 200 finds p̂ = 0.62: the standard error 0.034 and z* = 1.96 build the margin of error 0.067 and the interval 0.553 to 0.687; then 20 intervals from repeated samples are stacked against the true p and 19 of them capture it. |
+| **Significance tests and p-values for a proportion** (`significance-test-p-value`) | Statistics | 6.4, 6.5, 6.6 | Is a coin biased toward heads? H0: p = 0.5, Ha: p > 0.5, 59 heads in 100 flips: the null sampling distribution is drawn, p̂ = 0.59 sits at z = 1.8, the tail beyond is shaded as p-value 0.036, which is compared with α = 0.05 to reject H0 with a conclusion in context. |
+| **Type I and Type II errors and power** (`type-i-type-ii-errors`) | Statistics | 6.7 | A 2 by 2 grid of truth versus decision names the two mistakes, then two overlapping curves (H0 true and Ha true) share a cutoff: the H0 tail past it is α, the Ha area before it is β, the rest is power; sliding the Ha curve right or narrowing both (bigger n) shrinks β. |
+
+## Stats 7: Inference for quantitative data: means
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **The t distribution and a confidence interval for a mean** (`t-distribution-confidence-interval-mean`) | Statistics | 7.2, 7.3 | t curves with 2, 5 and 30 degrees of freedom grow toward the normal curve with lighter tails; then 16 students' sleep (x̄ = 7.2 h, s = 1.2) gives SE 0.3, t* = 2.131 with df 15, margin 0.64 and the interval 6.56 to 7.84 hours. |
+| **Comparing two means: the two-sample t test** (`two-sample-t-test`) | Statistics | 7.6, 7.7, 7.8, 7.9 | Plant heights with fertilizer A (n = 20, mean 24 cm, s = 4) and B (n = 20, mean 21, s = 5) are shown as two dot plots; the difference 3 cm, SE 1.43 and t = 2.09 are built, the two-sided p-value ≈ 0.04 is shaded under a t curve, and the conclusion is stated. |
+
+## Stats 8: Inference for categorical data: chi-square
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **Chi-square goodness-of-fit test** (`chi-square-goodness-of-fit`) | Statistics | 8.2, 8.3 | Is a die fair? 60 rolls give 5, 8, 9, 8, 10, 20 against 10 expected for each face: observed and expected bars are drawn, each (O − E)²/E term is added to χ² = 13.4, and with df = 5 the right tail of the chi-square curve gives p ≈ 0.02. |
+| **Chi-square tests for independence and homogeneity: expected counts** (`chi-square-independence`) | Statistics | 8.4, 8.5, 8.6 | How 9th and 12th graders get to school (bus, car, walk): one expected count is built as 60 × 45 / 120 = 22.5, the full expected table fills in beside the observed one, the biggest mismatches light up, and χ² = 22.2 with df = (2 − 1)(3 − 1) = 2 gives a tiny p-value: grade and travel are associated. |
+
+## Stats 9: Inference for quantitative data: slopes
+
+| Animation | Courses | CED topics | What it shows |
+|---|---|---|---|
+| **Inference for the slope of a regression line** (`inference-for-slope`) | Statistics | 9.2, 9.3, 9.4, 9.5 | Several random samples from the same population each give a slightly different least-squares line, showing slopes vary; then a sample of 20 with b = 2.4 and SE_b = 0.8 gives t = 3.0 (df 18, p ≈ 0.008) and a 95% interval 0.72 to 4.08 that does not include 0. |
+
+104 animations.

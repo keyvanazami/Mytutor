@@ -558,7 +558,8 @@ def build_studio(client: Any) -> AnimationStudio | None:
 
 def started_message() -> str:
     return (
-        "Drawing it now; it takes about half a minute to a minute. Do not wait "
+        "Getting it now: a ready-made one shows up in a few seconds, a new one "
+        "takes about half a minute to a minute to draw. Do not wait "
         "in silence and do not say it is on the board yet: keep helping with a "
         "small hint or question meanwhile. You will get a note when it appears."
     )

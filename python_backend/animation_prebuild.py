@@ -152,10 +152,11 @@ def prepared_note(concept: str) -> str:
     return (
         f"(Note, do not reply to this note: a short animation teaching '{concept}' "
         "has been prepared for this problem and can play at once. Do not mention "
-        "it now. Offer it only per the animation rule: when the student is really "
-        "stuck on that idea after two hints, or as a quick recap once they have "
-        "finished the problem ('Want to see a short animation of how this "
-        "works?'). If they say yes, call explainWithAnimation with usePrepared "
+        "it now. Offer it when the student is struggling a lot with that idea "
+        "(two hints haven't helped, several wrong tries, or they say they are "
+        "lost or frustrated): 'I have a short animation on this. Want to see "
+        "it?' You may also offer it as a quick recap once they have finished the "
+        "problem. If they say yes, call explainWithAnimation with usePrepared "
         "true.)"
     )
 
