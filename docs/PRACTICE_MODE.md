@@ -1,0 +1,64 @@
+# Practice mode
+
+When the student says something like "I want to practice", the tutor puts
+a picker on the blackboard with the courses we have catalogued, then the
+units of the chosen course, then a problem from the chosen unit. The
+student can tap a tile on the board (iPad) or just say it.
+
+## Courses menu
+
+The top bar's **Courses** button shows the same course picker at any
+time. During a session it goes through the server (`practice_pick` with
+`open`) so the tutor knows and asks which course. Before Start, the
+pickers come from `GET /api/practice/catalog` and the student can browse
+them; tapping a unit starts a session, and once the tutor's greeting is
+over the board sends that unit (`pending`), so the session opens on its
+first problem.
+
+## What is catalogued
+
+The courses and units come from the animation library index
+(`animation_library/index.json`), so practice uses the same College Board
+unit list as the animations:
+
+- AP Precalculus, units 1-3
+- AP Calculus AB / BC, units 1-10 (9 and 10 are marked "BC only")
+- AP Statistics, units 1-9
+
+Add a unit to the library and it shows up in the picker; give it problems
+in the bank too.
+
+## Where the problems come from
+
+`python_backend/practice_problems.py` holds hand-written problems, 3 to 6
+per unit, each with a level (1 warm-up, 2 standard, 3 exam style) and an
+answer the tutor uses only to check work. A session starts at a warm-up
+and moves with the tutor's `difficulty` (`easier`, `same`, `harder`),
+never repeating a problem. When a unit runs out, or the student asks for
+a topic the bank lacks, the tool asks the live tutor to write one in the
+same style and pass it back as `ownProblem`; it then goes on the board
+the same way. No extra model call or latency.
+
+## How it fits together
+
+- Tools (declared in `tutor_mode.py`): `showPracticeMenu(course?)` and
+  `givePracticeProblem(unit, topic?, difficulty?, ownProblem?)`.
+- The browser (`frontend/board.js`) passes those calls to the server as
+  `practice_request`. `tutor_session.py` asks `practice.py` for the board
+  and the result, sends the board (`practice_board`) and answers the call.
+- A tap on a tile sends `practice_pick`; the server shows the next board
+  and sends the tutor a note (with the problem and answer when a unit was
+  picked) so it carries on talking.
+- `frontend/board-render.js` draws `practice_menu` (tiles) and
+  `practice_problem` (unit heading, level, problem with KaTeX) boards.
+
+## Socratic rules while practising
+
+The usual rules hold. The prompt (`practice_rules` in `practice.py`)
+adds: the answer is only for checking, never said or shown; read the
+problem out, then let them work on paper quietly; hints only when asked,
+stuck, or the page shows a mistake; when they finish, the check-it
+question, then offer another one (harder if it went smoothly, same if it
+took a lot of help, easier after two hard ones) or a different unit.
+
+Tests: `tests/python/test_practice.py`, `tests/practice-board.test.js`.

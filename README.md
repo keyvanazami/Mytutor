@@ -191,7 +191,10 @@ to `PAPER_READ_LATE_LIMIT` more seconds (default 15). For lookAtPaper the call i
 "still reading" (the tutor says it is still looking rather than reading the page off the low-res photo),
 then the reading follows with a request to answer. When the tutor calls lookAtPaper on a page that has not
 changed since the photo pushed as the student started talking, that photo's reading (often nearly done)
-is reused rather than started over. Debug shows how each reading went ("page read slow",
+is reused rather than started over. A newer photo only cancels a reading that started less than
+`PAPER_READ_KEEP_AFTER` seconds ago (default 1.5); a reading further along finishes and goes in, and the
+newest photo is read right after it, so photos arriving faster than readings can no longer starve the
+tutor of every reading. Debug shows how each reading went ("page read slow",
 "landed late after 11.2 s", "failed: ..."), and the prompt capture logs it as `event` lines. Only if the
 reading fails outright does the tutor carry on from the photo alone, asking the student to read out
 anything it cannot make out.
@@ -334,10 +337,13 @@ animation" shows drawing / ready / cancelled / failed. Cost knobs:
 problem didn't change skip the call.
 
 **Prebuilt AP library** (`animation_library/`, `python_backend/animation_library.py`).
-75 hand-written scenes cover AP Precalculus (units 1 to 3) and AP Calculus
-AB/BC (units 1 to 10): limits, the derivative rules, related rates, MVT,
-Riemann sums, the FTC, volumes, slope fields, series tests, Taylor
-polynomials, the unit circle, logs and more. `animation_library/index.json`
+104 hand-written scenes cover AP Precalculus (units 1 to 3), AP Calculus
+AB/BC (units 1 to 10) and AP Statistics (units 1 to 9): limits, the
+derivative rules, related rates, MVT, Riemann sums, the FTC, volumes, slope
+fields, series tests, Taylor polynomials, the unit circle, logs, boxplots,
+z-scores, regression and residuals, sampling and experiments, probability
+rules, binomial and geometric models, the CLT, confidence intervals,
+significance tests, t procedures, chi-square and inference for slope. `animation_library/index.json`
 lists each one's course, unit, CED topics, concept, tags, description,
 scene file and video path, and `animation_library/CURRICULUM.md` is the
 readable list. Before the studio writes a new scene (for a live

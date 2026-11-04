@@ -2,7 +2,8 @@
 //
 // Blackboard content for the tutor's showOnBoard / clearBoard tools, and
 // the Manim videos explainWithAnimation draws (kind "video", board only:
-// the model can't pick it in showOnBoard).
+// the model can't pick it in showOnBoard), and the practice-mode picker
+// and problem boards (practiceBoard).
 // normalizeBoardArgs, animationBoard, mathSource, svgSrcdoc and the
 // LaTeX helpers (textSegments, stripMathDelimiters, latexToPlain,
 // mathHtml) are pure (unit tested); renderBoard touches the DOM.
@@ -46,6 +47,120 @@ export function animationBoard(msg) {
   const src = String(msg?.url ?? "");
   if (!ANIMATION_URL.test(src)) return null;
   return { kind: "video", src, caption: String(msg?.concept ?? "").trim().slice(0, 300) };
+}
+
+// Practice mode boards from the server ("practice_board", built by
+// python_backend/practice.py): a picker of courses or units the student
+// can tap, or a practice problem with its unit as a heading. Returns a
+// clean board or null.
+const PRACTICE_ID = /^[a-z]+(?:-\d+)?$/;
+const clip = (v, n) => String(v ?? "").trim().slice(0, n);
+export function practiceBoard(board) {
+  if (board?.kind === "practice_menu") {
+    const items = [];
+    for (const it of Array.isArray(board.items) ? board.items.slice(0, 16) : []) {
+      const item = {
+        kicker: clip(it?.kicker, 40),
+        label: clip(it?.label, 120),
+        sub: clip(it?.sub, 200),
+        badge: clip(it?.badge, 20),
+      };
+      if (!item.label) continue;
+      if (it.back === true) item.back = true;
+      else if (PRACTICE_ID.test(String(it.unit ?? ""))) item.unit = String(it.unit);
+      else if (PRACTICE_ID.test(String(it.course ?? ""))) item.course = String(it.course);
+      else continue;
+      items.push(item);
+    }
+    if (!items.length) return null;
+    return { kind: "practice_menu", title: clip(board.title, 120), items, caption: clip(board.caption, 300) };
+  }
+  if (board?.kind === "practice_problem") {
+    const content = clip(board.content, 2000);
+    if (!content) return null;
+    return {
+      kind: "practice_problem",
+      heading: clip(board.heading, 200),
+      level: clip(board.level, 40),
+      content,
+      caption: clip(board.caption, 300),
+    };
+  }
+  return null;
+}
+
+// What a tap on a picker tile sends to the server, or null.
+export function practicePick(dataset) {
+  if (dataset?.practiceBack === "1") return { type: "practice_pick", back: true };
+  if (dataset?.practiceUnit) return { type: "practice_pick", unit: dataset.practiceUnit };
+  if (dataset?.practiceCourse) return { type: "practice_pick", course: dataset.practiceCourse };
+  return null;
+}
+
+function practiceMenu(board, katex) {
+  const wrap = document.createElement("div");
+  wrap.className = "practice-menu";
+  if (board.title) {
+    const h = document.createElement("h2");
+    h.className = "practice-title";
+    h.textContent = board.title;
+    wrap.appendChild(h);
+  }
+  const grid = document.createElement("div");
+  grid.className = "practice-grid";
+  if (board.items.length > 6) {
+    grid.classList.add("is-dense");
+    wrap.classList.add("is-dense");
+  }
+  for (const it of board.items) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "practice-tile" + (it.back ? " is-back" : "");
+    if (it.back) btn.dataset.practiceBack = "1";
+    else if (it.unit) btn.dataset.practiceUnit = it.unit;
+    else btn.dataset.practiceCourse = it.course;
+    if (it.kicker || it.badge) {
+      const top = document.createElement("span");
+      top.className = "practice-top";
+      const k = document.createElement("span");
+      k.className = "practice-kicker";
+      k.textContent = it.kicker;
+      top.appendChild(k);
+      if (it.badge) {
+        const b = document.createElement("span");
+        b.className = "practice-badge";
+        b.textContent = it.badge;
+        top.appendChild(b);
+      }
+      btn.appendChild(top);
+    }
+    const label = document.createElement("span");
+    label.className = "practice-label";
+    label.textContent = it.label;
+    btn.appendChild(label);
+    if (it.sub) {
+      const sub = document.createElement("span");
+      sub.className = "practice-sub";
+      sub.textContent = it.sub;
+      btn.appendChild(sub);
+    }
+    grid.appendChild(btn);
+  }
+  wrap.appendChild(grid);
+  return wrap;
+}
+
+function practiceProblem(board, katex) {
+  const wrap = document.createElement("div");
+  wrap.className = "practice-problem";
+  if (board.heading || board.level) {
+    const h = document.createElement("p");
+    h.className = "practice-heading";
+    h.textContent = board.heading + (board.level ? `  ·  ${board.level}` : "");
+    wrap.appendChild(h);
+  }
+  wrap.appendChild(textParagraph(board.content, katex, "board-text practice-text"));
+  return wrap;
 }
 
 // KaTeX ignores \\ in display mode unless it sits inside an environment,
@@ -337,6 +452,10 @@ export function renderBoard(container, board, { katex } = {}) {
       frame.setAttribute("title", board.caption || "Tutor drawing");
       frame.srcdoc = svgSrcdoc(board.content);
       next.appendChild(frame);
+    } else if (board.kind === "practice_menu") {
+      next.appendChild(practiceMenu(board, katex));
+    } else if (board.kind === "practice_problem") {
+      next.appendChild(practiceProblem(board, katex));
     } else if (board.kind === "video") {
       // Muted + playsinline so iPad Safari autoplays it in place.
       const video = document.createElement("video");

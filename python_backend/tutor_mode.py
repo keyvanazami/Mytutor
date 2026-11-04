@@ -14,6 +14,7 @@ from __future__ import annotations
 from google.genai import types
 
 from .live_tools import build_live_tool_declarations
+from .practice import DIFFICULTIES, MENU_TOOL_NAME, PROBLEM_TOOL_NAME, practice_rules
 
 BOARD_KINDS = ("text", "math", "svg")
 # Must match MANIPULATIVE_KINDS / _VARIANTS in frontend/manipulatives.js.
@@ -209,6 +210,64 @@ def _animation_tool() -> types.FunctionDeclaration:
     )
 
 
+def _practice_tools() -> list[types.FunctionDeclaration]:
+    # Answered by the server (practice.py via tutor_session.py), which
+    # also puts the picker or the problem on the board.
+    return [
+        types.FunctionDeclaration(
+            name=MENU_TOOL_NAME,
+            description=(
+                "Practice mode: put a picker on the blackboard. With no course, "
+                "it shows the courses we have; with a course, its units. The "
+                "student can tap a choice or say it. The result lists what is "
+                "shown (unit ids, names, topics)."
+            ),
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "course": types.Schema(
+                        type="STRING",
+                        description="Optional course, e.g. 'AP Calculus', 'AP Statistics', 'AP Precalculus'.",
+                    ),
+                },
+            ),
+        ),
+        types.FunctionDeclaration(
+            name=PROBLEM_TOOL_NAME,
+            description=(
+                "Practice mode: put a practice problem from a unit on the "
+                "blackboard (replaces what is there). The result has the "
+                "problem and its answer, which is only for you to check their "
+                "work. If it says to write your own, call again with "
+                "ownProblem."
+            ),
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "unit": types.Schema(
+                        type="STRING",
+                        description="Unit id from the menu result (e.g. 'calc-2', 'stats-4') or its name.",
+                    ),
+                    "topic": types.Schema(
+                        type="STRING",
+                        description="Optional topic within the unit the student asked for, e.g. 'chain rule'.",
+                    ),
+                    "difficulty": types.Schema(
+                        type="STRING",
+                        enum=list(DIFFICULTIES),
+                        description="Compared with the last problem; 'same' for the first.",
+                    ),
+                    "ownProblem": types.Schema(
+                        type="STRING",
+                        description="Only when the result asked you to write one: the problem text, math in $...$.",
+                    ),
+                },
+                required=["unit"],
+            ),
+        ),
+    ]
+
+
 def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Tool]:
     extra = [_animation_tool()] if animations else []
     return [
@@ -268,6 +327,7 @@ def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Too
                     description="Wipe the blackboard clean.",
                     parameters=types.Schema(type="OBJECT", properties={}),
                 ),
+                *_practice_tools(),
                 *extra,
             ]
         )
@@ -356,7 +416,9 @@ def focus_back_text(away_sec: int) -> str:
 
 
 # Board tools: the ones that put something new on the board.
-BOARD_TOOL_NAMES = frozenset({"showOnBoard", "drawDiagram", "showManipulative", ANIMATION_TOOL_NAME})
+BOARD_TOOL_NAMES = frozenset(
+    {"showOnBoard", "drawDiagram", "showManipulative", ANIMATION_TOOL_NAME, MENU_TOOL_NAME, PROBLEM_TOOL_NAME}
+)
 # Tutor turns without a board tool before the next page note carries a
 # reminder. Live models drift away from the system prompt over a long
 # session; riding on the note costs no extra turn.
@@ -399,6 +461,24 @@ ANIMATION_RULES = (
     "explainWithAnimation with usePrepared true; it plays at once. If they say "
     "no, move on and don't offer it again for that problem."
 )
+
+
+def ready_animation_rules(topics: list[str]) -> str:
+    """Prompt text listing the prebuilt animations (animation_library.py)
+    that play at once, so the tutor can offer one to a struggling student."""
+    if not topics:
+        return ""
+    return (
+        "\n\nReady-made animations: short tutorial animations already exist "
+        "for these ideas and play at once: " + "; ".join(topics) + ". "
+        "When the student is struggling a lot with one of these ideas (two "
+        "hints on it haven't helped, several wrong tries in a row, or they say "
+        "they are lost, confused or frustrated), offer it before explaining "
+        "again: 'I have a short animation on this. Want to see it?' If they say "
+        "yes, call explainWithAnimation with that idea as the concept. Offer "
+        "each one once; if they say no, carry on with hints. Never offer one "
+        "for a careless slip, or before they have tried."
+    )
 
 
 # How the voice model should sound. Live models drift into lecturing or
@@ -541,5 +621,15 @@ def build_tutor_system_instruction(*, animations: bool = False) -> str:
         "instead of guessing.\n"
         "Start by greeting the student in one sentence and asking what they are "
         "working on. As soon as you know the problem, put it on the board."
-        + (ANIMATION_RULES if animations else "")
+        + practice_rules()
+        + (ANIMATION_RULES + ready_animation_rules(_ready_topics()) if animations else "")
     )
+
+
+def _ready_topics() -> list[str]:
+    try:
+        from .animation_library import ready_topics
+
+        return ready_topics()
+    except Exception:  # noqa: BLE001 - the prompt must build regardless
+        return []

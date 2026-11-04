@@ -60,6 +60,7 @@ from .paper_reader import (
     reading_note,
     tool_page_text,
 )
+from .practice import MENU_TOOL_NAME, PROBLEM_TOOL_NAME, PracticeSession
 from .session_capture import SessionCapture
 from .tutor_mode import (
     ANIMATION_TOOL_NAME,
@@ -110,6 +111,28 @@ KICKOFF_TEXT = {
         "presentInteractiveQuestion. Do not wait for them to speak first.)"
     ),
 }
+
+# Older live-view frames a paper_update may carry besides the latest one.
+MAX_RECENT_FRAMES = 3
+
+
+def recent_frames(parsed: dict) -> list[bytes]:
+    """Decoded older page frames from a paper_update's "recent" list
+    (base64, oldest first), at most MAX_RECENT_FRAMES of the newest.
+    Anything malformed is skipped."""
+    raw = parsed.get("recent")
+    if not isinstance(raw, list):
+        return []
+    out: list[bytes] = []
+    for item in raw[-MAX_RECENT_FRAMES:]:
+        if not isinstance(item, str) or not item:
+            continue
+        try:
+            out.append(base64.b64decode(item, validate=True))
+        except (ValueError, TypeError):
+            continue
+    return out
+
 
 Send = Callable[[dict], Awaitable[None]]
 
@@ -288,6 +311,8 @@ class TutorSession:
         # Draws the current problem's animation ahead of time (needs the
         # page reader to know the problem); created once the session opens.
         self.prebuilder: AnimationPrebuilder | None = None
+        # Practice mode (practice.py): course/unit picker and problems.
+        self.practice: PracticeSession | None = PracticeSession() if mode == "tutor" else None
 
     # ---- plumbing ----
 
@@ -493,6 +518,12 @@ class TutorSession:
             reply = bool(parsed.get("nudge"))
             text = shown_text(concept) if reply else shown_note(concept)
             await self.note(text, "animation_shown", reply=reply)
+        elif msg_type == "practice_request" and self.practice is not None:
+            # showPracticeMenu / givePracticeProblem, passed on by the browser.
+            args = parsed.get("args")
+            await self.on_practice_call(parsed.get("id"), parsed.get("name"), args if isinstance(args, dict) else {})
+        elif msg_type == "practice_pick" and self.practice is not None:
+            await self.on_practice_pick(parsed)
         elif msg_type == "tool_response":
             await self.on_tool_response(parsed)
         elif msg_type == "debate_response":
@@ -532,11 +563,13 @@ class TutorSession:
         if data_b64:
             image = base64.b64decode(data_b64)
             mime = parsed.get("mimeType") or "image/jpeg"
-            add_image = getattr(self.session, "add_image", None)
-            if add_image is not None:
-                await add_image(image, mime)
-            else:
-                await self.session.send_realtime_input(video=types.Blob(data=image, mime_type=mime))
+            # Older frames from the live page view (?pageFrames=N on the
+            # board, default none) go in first, oldest first, so the
+            # latest page is the last image the tutor sees. Only the
+            # latest one is read by the page reader.
+            for older in recent_frames(parsed):
+                await self.push_image(older, mime)
+            await self.push_image(image, mime)
             if self.paper is not None:
                 await self.paper.page_pushed(parsed, data_b64, mime, nudge)
                 nudge = False
@@ -546,6 +579,15 @@ class TutorSession:
             nudge = False
         if nudge:
             await self.send_nudge()
+
+    async def push_image(self, image: bytes, mime: str) -> None:
+        """Add a page photo without asking for a reply: a realtime video
+        frame on Gemini Live, a conversation image on OpenAI."""
+        add_image = getattr(self.session, "add_image", None)
+        if add_image is not None:
+            await add_image(image, mime)
+        else:
+            await self.session.send_realtime_input(video=types.Blob(data=image, mime_type=mime))
 
     async def on_focus(self, parsed: dict) -> None:
         """Student left / came back to the tutor window (frontend/focus-watch.js)."""
@@ -587,6 +629,56 @@ class TutorSession:
             self.state.look_page = None
         else:
             await self.session.send_tool_response(function_responses=[fr])
+
+    # ---- practice mode ----
+
+    async def on_practice_call(self, call_id: Any, name: Any, args: dict) -> None:
+        """The tutor asked for the practice picker or a problem: show it on
+        the board and answer the call."""
+        practice = self.practice
+        assert practice is not None
+        if name == MENU_TOOL_NAME:
+            board, result = practice.menu(args.get("course"))
+        elif name == PROBLEM_TOOL_NAME:
+            board, result = practice.problem(
+                args.get("unit"),
+                topic=str(args.get("topic") or ""),
+                difficulty=str(args.get("difficulty") or "same"),
+                own_problem=str(args.get("ownProblem") or ""),
+            )
+        else:
+            board, result = None, {"ok": False, "error": f"unknown tool: {name}"}
+        if board is not None:
+            await self.send({"type": "practice_board", "board": board})
+        self.cap("event", "practice", tool=str(name), ok=bool(result.get("ok")))
+        await self.session.send_tool_response(
+            function_responses=[{"id": call_id, "name": name, "response": result}]
+        )
+
+    async def on_practice_pick(self, parsed: dict) -> None:
+        """The student tapped the practice picker on the board: show the
+        next board and tell the tutor (it answers)."""
+        practice = self.practice
+        assert practice is not None
+        if parsed.get("back") or parsed.get("open"):
+            board, result = practice.menu()
+            picked = "Courses" if parsed.get("open") else "Other courses"
+            result = {**result, "opened": True} if parsed.get("open") else {**result, "back": True}
+        elif parsed.get("unit"):
+            board, result = practice.problem(parsed.get("unit"))
+            unit = practice.catalog.units.get(str(parsed.get("unit")))
+            picked = unit.name if unit is not None else str(parsed.get("unit"))
+        else:
+            board, result = practice.menu(parsed.get("course"))
+            picked = practice.course.name if practice.course is not None else str(parsed.get("course"))
+        if parsed.get("pending") and result.get("ok"):
+            # Picked from the Courses menu before Start (board.js sends it
+            # once the greeting is over).
+            result = {**result, "pending": True}
+        if board is not None:
+            await self.send({"type": "practice_board", "board": board})
+        self.cap("event", "practice_pick", picked=picked, ok=bool(result.get("ok")))
+        await self.note(practice.pick_note(picked, result), "practice_pick", reply=True)
 
     # ---- animations ----
 
@@ -678,6 +770,7 @@ class PageReading:
         self.owner = owner
         self.reader = reader
         self.state = owner.state
+        self.landed_seq = 0  # newest photo whose reading went in
 
     async def page_pushed(self, parsed: dict, data_b64: str, mime: str, nudge: bool) -> None:
         owner, state = self.owner, self.state
@@ -705,28 +798,31 @@ class PageReading:
         """Wait for photo ``seq``'s reading: (text, late). A reading slower
         than PAPER_READ_TIMEOUT is still waited for, up to
         PAPER_READ_LATE_LIMIT more, so it can go in when it lands instead
-        of being dropped. Reports how it went to the Debug panel and the
-        capture."""
+        of being dropped. A reading kept going after a newer photo came
+        (see PageReader) is waited for too and comes back as "older".
+        Reports how it went to the Debug panel and the capture."""
         reader, send = self.reader, self.owner.send
-        text = await reader.result()
+        text = await reader.result(seq=seq)
         late = False
-        if text is None and reader.is_latest(seq) and reader.busy:
+        if text is None and reader.running(seq):
             late = True
-            await send({"type": "paper_read_status", "state": "slow"})
-            text = await reader.result(timeout=PAPER_READ_LATE_LIMIT)
+            if reader.is_latest(seq):
+                await send({"type": "paper_read_status", "state": "slow"})
+            text = await reader.result(timeout=PAPER_READ_LATE_LIMIT, seq=seq)
         if not reader.is_latest(seq):
-            state = "replaced"
+            state = "older" if text else "replaced"
         elif text:
             state = "late" if late else "done"
-        elif reader.busy:
+        elif reader.running(seq):
             state = "timeout"
         else:
             state = "failed"
         status = {"type": "paper_read_status", "state": state}
-        if state != "replaced" and reader.last_seconds is not None and not reader.busy:
-            status["seconds"] = round(reader.last_seconds, 1)
-        if state == "failed" and reader.last_error:
-            status["error"] = reader.last_error
+        seconds = reader.seconds(seq)
+        if state != "replaced" and seconds is not None and not reader.running(seq):
+            status["seconds"] = round(seconds, 1)
+        if state == "failed" and reader.error(seq):
+            status["error"] = reader.error(seq)
         if state != "done":
             await send(status)
         self.owner.cap("event", "paper_read", **{k: v for k, v in status.items() if k != "type"})
@@ -756,7 +852,16 @@ class PageReading:
         try:
             text, _late = await self.read_page(seq)
             if not self.reader.is_latest(seq):
-                return  # a newer page replaced this one
+                # A newer photo came while this one was being read. Its
+                # reading follows; until then this one is the freshest
+                # the tutor has, so it goes in as a quiet note.
+                if text and seq > self.landed_seq:
+                    self.landed_seq = seq
+                    owner.emit("reading_landed", text)
+                    await owner.send({"type": "paper_read", "text": text})
+                    await owner.note(reading_note(text), "paper_read")
+                return
+            self.landed_seq = seq
             if state.look_reused_page == seq:
                 return  # lookAtPaper's answer carries this reading
             if text:
@@ -793,10 +898,12 @@ class PageReading:
                 text, _late = await self.read_page(seq)
                 if not reader.is_latest(seq):
                     return  # a newer photo's reading takes over
+                self.landed_seq = max(self.landed_seq, seq)
                 await self.landed(text)
                 await self.answer_when_idle(text)
                 return
             if text and reader.is_latest(seq):
+                self.landed_seq = max(self.landed_seq, seq)
                 owner.emit("reading_landed", text)
                 owner.cap("injected_text", tool_page_text(text), source="paper_read")
                 fr = {**fr, "response": {**fr["response"], "page_text": tool_page_text(text)}}

@@ -13,6 +13,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <link rel="stylesheet" href="/board.css" />
   <link rel="stylesheet" href="/thinking.css" />
+  <link rel="stylesheet" href="/avatar.css" />
 </head>
 
 <body>
@@ -22,9 +23,13 @@
       <span id="status-dot" class="status-dot" title="Not connected"></span>
       <span class="spacer"></span>
       <select id="voice-select" class="voice-select" title="The tutor's voice (used from the next Start)" aria-label="Tutor's voice" hidden></select>
+      <button id="courses-btn" class="courses-btn" aria-pressed="false" title="See the courses you can practise">Courses</button>
       <button id="start-btn" class="start-btn">Start</button>
       <button id="page-btn" class="page-btn" aria-pressed="true" aria-controls="page-pane" title="Show or hide your page">My page</button>
-      <button id="avatar-btn" class="avatar-btn" aria-pressed="true" aria-controls="tutor-bar" title="Show or hide the tutor's face">Avatar</button>
+      <span class="avatar-menu-wrap">
+        <button id="avatar-btn" class="avatar-btn" aria-pressed="true" aria-haspopup="menu" aria-expanded="false" aria-controls="avatar-menu" title="Choose your tutor, or hide it">Avatar <span class="avatar-caret" aria-hidden="true">&#9662;</span></button>
+        <div id="avatar-menu" class="avatar-menu" role="menu" aria-label="Choose your tutor" hidden></div>
+      </span>
       <button id="debug-btn" class="debug-btn" aria-pressed="false" title="Show debug panel">Debug</button>
     </header>
 
@@ -63,8 +68,8 @@
           </span>
         </div>
         <div class="page-pane-body">
-          <img id="page-image" class="page-image" alt="The latest photo of your page" hidden />
-          <p id="page-empty" class="page-empty">Your page shows here once the tutor looks at it.</p>
+          <img id="page-image" class="page-image" alt="Your page, live from the camera" hidden />
+          <p id="page-empty" class="page-empty">Your page shows here once the camera is on.</p>
         </div>
       </aside>
 
@@ -106,6 +111,14 @@
         </div>
         <div class="debug-section">
           <label class="debug-row"><input type="checkbox" id="watch-toggle" checked /> Send the page when the student talks</label>
+          <label class="debug-row">Frames sent when the student talks:
+            <select id="page-frames">
+              <option value="1">1 (newest photo)</option>
+              <option value="2">2 (+1 older)</option>
+              <option value="3">3 (+2 older)</option>
+              <option value="4">4 (+3 older)</option>
+            </select>
+          </label>
           <div class="debug-row">Paper watch: <span id="watch-status">off</span></div>
         </div>
         <div class="debug-section">

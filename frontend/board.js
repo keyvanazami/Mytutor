@@ -8,7 +8,8 @@
 // When the student is really stuck it can ask for a Manim animation
 // (explainWithAnimation): the server draws it in the background and the
 // board plays it when it is ready.
-// The top bar has the tutor's voice and an optional avatar (bottom-left).
+// The top bar has the tutor's voice and the Avatar menu (pick the tutor's
+// character or hide it; the avatar sits bottom-left).
 // Everything else (transcript, event log, camera, voice model) lives in
 // the debug panel. The old lesson UI is still at /classic.html.
 
@@ -18,16 +19,17 @@ import { createLatencyPanel } from "/latency-panel.js";
 import {
   PAPER_TOOL_NAME,
   PaperCamera,
+  dataUrlToBase64,
   geminiPaperToolResponse,
   listPaperCameras,
 } from "/paper-capture.js";
 import { extractToolCalls } from "/live-mode.js";
-import { animationBoard, normalizeBoardArgs, renderBoard } from "/board-render.js";
+import { animationBoard, normalizeBoardArgs, practiceBoard, practicePick, renderBoard } from "/board-render.js";
 import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
-import { WATCH_DEFAULTS, createResponseWatcher } from "/paper-watch.js";
+import { WATCH_DEFAULTS, createRecentFrames, createResponseWatcher } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
-import { createAvatar } from "/avatar.js";
+import { CHARACTERS, DEFAULT_CHARACTER, avatarSvg, createAvatar, menuPick } from "/avatar.js";
 
 const $ = (id) => document.getElementById(id);
 const startBtn = $("start-btn");
@@ -441,9 +443,11 @@ function showPageDetect() {
 }
 
 // ---------- Your page (side pane) ----------
-// Shows the student the last photo the tutor got, next to the board. It
-// mirrors the debug preview, so it is the same straightened, upright page
-// the model saw: no extra capture.
+// Shows the student their page live, next to the board: a straightened,
+// upright frame a couple of times a second (pageLive below), so their
+// handwriting appears as they write. Nothing in the live view goes to
+// the tutor; the tutor gets a photo when the student talks (paperWatch).
+// With ?pageFps=0 the pane falls back to the last photo the tutor got.
 
 const pagePane = $("page-pane");
 const pageBtn = $("page-btn");
@@ -468,12 +472,106 @@ setPagePane(pagePaneInitial);
 pageBtn.addEventListener("click", () => setPagePane(pagePane.hidden));
 $("page-hide").addEventListener("click", () => setPagePane(false));
 
-paperPreview.addEventListener("load", () => {
-  pageImage.src = paperPreview.src;
+function showOnPane(src) {
+  pageImage.src = src;
   pageImage.hidden = false;
   pageEmpty.hidden = true;
+}
+
+paperPreview.addEventListener("load", () => {
+  if (!pageLive.running) showOnPane(paperPreview.src);
   showPageDetect();
 });
+
+// How many page frames go to the tutor when the student starts talking:
+// the newest photo plus up to N-1 older frames from the live view (see
+// createRecentFrames). Debug menu, or ?pageFrames=N; remembered here.
+const PAGE_FRAMES_KEY = "mytutor.pageFrames";
+const pageFramesSelect = $("page-frames");
+function clampFrames(n) {
+  return Math.min(4, Math.max(1, Math.floor(Number(n)) || 1));
+}
+let pageFrames = 1;
+try {
+  pageFrames = clampFrames(localStorage.getItem(PAGE_FRAMES_KEY) ?? 1);
+} catch {}
+if (params.has("pageFrames")) pageFrames = clampFrames(params.get("pageFrames"));
+pageFramesSelect.value = String(pageFrames);
+pageFramesSelect.addEventListener("change", () => {
+  pageFrames = clampFrames(pageFramesSelect.value);
+  try {
+    localStorage.setItem(PAGE_FRAMES_KEY, String(pageFrames));
+  } catch {}
+  pageLive.setFrames(pageFrames);
+});
+
+// Live page view: a few straightened frames a second (?pageFps, default
+// 2, 0 = off) while the camera is on and the pane is open (or older
+// frames are wanted). Backs off on a slow device so it never takes more
+// than about a fifth of the time.
+const PAGE_FPS = (() => {
+  const raw = params.get("pageFps");
+  const n = raw == null ? 2 : Number(raw);
+  return Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : 2;
+})();
+const LIVE_JPEG_QUALITY = 0.8;
+
+const pageLive = (() => {
+  const recent = createRecentFrames({ keep: pageFrames - 1 });
+  let timer = null;
+  let running = false;
+
+  function tick() {
+    const started = performance.now();
+    try {
+      if (!paperCamera.isOpen || document.hidden) return;
+      const wantPane = !pagePane.hidden;
+      const wantRecent = recent.due(started);
+      if (!wantPane && !wantRecent) return;
+      const canvas = paperCamera.liveFrame();
+      if (!canvas) return;
+      const dataUrl = canvas.toDataURL("image/jpeg", LIVE_JPEG_QUALITY);
+      if (wantPane) {
+        showOnPane(dataUrl);
+        if (!debugPanel.hidden) showPageDetect();
+      }
+      if (wantRecent) {
+        recent.offer({ sig: paperCamera.signature(), now: started, make: () => dataUrlToBase64(dataUrl) });
+      }
+    } catch (err) {
+      console.warn("live page view failed", err);
+    } finally {
+      if (running) {
+        const took = performance.now() - started;
+        timer = setTimeout(tick, Math.max(1000 / PAGE_FPS, took * 5));
+      }
+    }
+  }
+
+  return {
+    get running() {
+      return running;
+    },
+    start() {
+      if (running || PAGE_FPS <= 0) return;
+      running = true;
+      recent.reset();
+      tick();
+    },
+    stop() {
+      running = false;
+      clearTimeout(timer);
+      timer = null;
+    },
+    setFrames(n) {
+      recent.setKeep(n - 1);
+    },
+    // Older frames to send with a photo just taken (oldest first).
+    olderFrames(since, latestSig) {
+      return recent.take({ since, now: performance.now(), latestSig });
+    },
+  };
+})();
 
 // A quarter turn clockwise per tap, kept from then on (the camera stays
 // put on its stand).
@@ -600,6 +698,14 @@ function dispatchTool(call) {
     pushTranscript("tool", `explainWithAnimation(${call.args?.concept ?? ""})`);
     return null;
   }
+  if (call.name === "showPracticeMenu" || call.name === "givePracticeProblem") {
+    // Practice mode: the server picks the menu or problem, sends the
+    // board (practice_board) and answers the call itself.
+    wsSend({ type: "practice_request", id: call.id, name: call.name, args: call.args ?? {} });
+    const a = call.args ?? {};
+    pushTranscript("tool", `${call.name}(${a.unit ?? a.course ?? ""}${a.topic ? `, ${a.topic}` : ""}${a.difficulty ? `, ${a.difficulty}` : ""})`);
+    return null;
+  }
   if (call.name === "clearBoard") {
     showBoard(null);
     pushTranscript("tool", "clearBoard");
@@ -635,6 +741,7 @@ const paperWatch = (() => {
   const watcher = createResponseWatcher();
   let timer = null;
   let sends = 0;
+  let lastSentAt = -Infinity; // last photo the tutor got, any route
 
   function tick() {
     if (!watchToggle.checked || !paperCamera.isOpen) return;
@@ -652,15 +759,21 @@ const paperWatch = (() => {
     const snap = paperCamera.snap();
     if (!snap) return;
     sends += 1;
-    wsSend({ type: "paper_update", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", nudge: false });
+    const recent = pageLive.olderFrames(lastSentAt, paperCamera.signature());
+    lastSentAt = performance.now();
+    const msg = { type: "paper_update", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", nudge: false };
+    if (recent.length) msg.recent = recent;
+    wsSend(msg);
     watchStatus.textContent = `${sends} sent`;
-    pushTranscript("tool", `page sent ${snap.width}×${snap.height}`);
+    const extra = recent.length ? ` + ${recent.length} older` : "";
+    pushTranscript("tool", `page sent ${snap.width}×${snap.height}${extra}`);
   }
 
   return {
     start() {
       watcher.reset();
       sends = 0;
+      lastSentAt = -Infinity;
       watchStatus.textContent = "waiting for the student to talk";
       clearInterval(timer);
       timer = setInterval(tick, WATCH_DEFAULTS.sampleMs);
@@ -675,6 +788,7 @@ const paperWatch = (() => {
     },
     // lookAtPaper just sent a photo: don't send the same page again.
     sentElsewhere() {
+      lastSentAt = performance.now();
       watcher.markSent(paperCamera.signature(), performance.now());
     },
   };
@@ -719,7 +833,7 @@ const focusWatch = (() => {
 
 // ---------- Avatar (bottom-left) ----------
 // The tutor's face under the board (avatar.js): asleep until Start, then
-// listening / thinking / looking / talking. Optional; the Avatar button
+// listening / thinking / looking / talking. Optional; the Avatar menu
 // hides it and that is remembered on this device (?avatar=0|1 overrides).
 
 const tutorBar = $("tutor-bar");
@@ -751,7 +865,79 @@ function setAvatar(on) {
   avatarFrame = on ? requestAnimationFrame(avatarTick) : null;
 }
 
-avatarBtn.addEventListener("click", () => setAvatar(tutorBar.hidden));
+// Avatar menu (the Avatar button opens it): who the tutor looks like. The
+// characters are data in avatar-characters.js. Picking one shows it; tapping
+// the one already showing hides the avatar. The character is remembered on
+// this device; ?character=<id> overrides it for one visit.
+const avatarMenu = $("avatar-menu");
+const CHARACTER_KEY = "mytutor.character";
+
+function fillAvatarMenu() {
+  const showing = !tutorBar.hidden;
+  const current = avatar.character.id;
+  avatarMenu.replaceChildren(
+    ...CHARACTERS.map((c) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "avatar-menu-item";
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(showing && c.id === current));
+      item.dataset.character = c.id;
+      item.innerHTML = `<span class="avatar-menu-face">${avatarSvg(c, `avmenu-${c.id}`)}</span>`;
+      const text = document.createElement("span");
+      text.className = "avatar-menu-text";
+      text.append(Object.assign(document.createElement("b"), { textContent: c.name }));
+      if (c.kind) text.append(Object.assign(document.createElement("small"), { textContent: c.kind }));
+      item.append(text);
+      return item;
+    }),
+    Object.assign(document.createElement("p"), {
+      className: "avatar-menu-hint",
+      textContent: showing ? "Tap your tutor again to hide it." : "The avatar is hidden. Pick one to show it.",
+    }),
+  );
+}
+
+function setAvatarMenu(open) {
+  if (open) fillAvatarMenu();
+  avatarMenu.hidden = !open;
+  avatarBtn.setAttribute("aria-expanded", String(open));
+  if (open) avatarMenu.querySelector('[aria-checked="true"], .avatar-menu-item')?.focus();
+}
+
+avatarBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setAvatarMenu(avatarMenu.hidden);
+});
+avatarMenu.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const item = e.target.closest(".avatar-menu-item");
+  if (!item) return;
+  const next = menuPick({ current: avatar.character.id, visible: !tutorBar.hidden }, item.dataset.character);
+  const c = avatar.setCharacter(next.character);
+  try {
+    localStorage.setItem(CHARACTER_KEY, c.id);
+  } catch {}
+  setAvatar(next.visible);
+  setAvatarMenu(false);
+  avatarBtn.focus();
+});
+document.addEventListener("click", () => {
+  if (!avatarMenu.hidden) setAvatarMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !avatarMenu.hidden) {
+    setAvatarMenu(false);
+    avatarBtn.focus();
+  }
+});
+
+let characterInitial = DEFAULT_CHARACTER;
+try {
+  characterInitial = localStorage.getItem(CHARACTER_KEY) || DEFAULT_CHARACTER;
+} catch {}
+if (params.get("character")) characterInitial = params.get("character");
+avatar.setCharacter(characterInitial);
 
 // ---------- Session ----------
 
@@ -802,6 +988,7 @@ function handleServerMessage(msg) {
         timeout: "page read gave up (too slow)",
         failed: `page read failed${secs}${msg.error ? `: ${msg.error}` : ""}`,
         replaced: "page read skipped (newer photo)",
+        older: `page read of the previous photo landed${secs}; reading the newer one`,
       }[msg.state] ?? `page read ${msg.state}`;
       pushTranscript("tool", label);
       logEvent(label);
@@ -837,6 +1024,13 @@ function handleServerMessage(msg) {
       wsSend({ type: "animation_shown", concept: msg.concept, nudge });
       break;
     }
+    case "practice_board": {
+      const board = practiceBoard(msg.board);
+      if (!board) break;
+      showBoard(board);
+      logEvent(`practice: ${board.kind === "practice_menu" ? board.title : board.heading}`);
+      break;
+    }
     case "error":
       logEvent(`error: ${msg.message}`);
       setStatus(`Error: ${msg.message}`, "error");
@@ -853,6 +1047,8 @@ function handleServerMessage(msg) {
         }
       }
       if (sc?.turnComplete) latency.turnEnd();
+      // A unit picked before Start goes in once the greeting is done.
+      if (sc?.turnComplete) sendPendingPractice();
       if (typeof sc?.outputTranscription?.text === "string") pushTranscript("tutor", sc.outputTranscription.text);
       if (typeof sc?.inputTranscription?.text === "string") pushTranscript("user", sc.inputTranscription.text);
       for (const call of extractToolCalls(msg.payload)) {
@@ -879,6 +1075,7 @@ async function startSession() {
   // Resume audio inside the click handler (autoplay policy).
   await getAudioCtx().resume();
   openPaperCamera();
+  pageLive.start(); // waits for the camera's first frame by itself
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   // Debug mode records the session server-side for prompt tuning.
   const capture = debugPanel.hidden ? "" : "&capture=1";
@@ -903,10 +1100,12 @@ async function startSession() {
 
 function stopSession(boardText = "Tap Start and say hi.") {
   live = false;
+  pendingPractice = null;
   startBtn.textContent = "Start";
   startBtn.classList.remove("is-live");
   closeMic();
   paperWatch.stop();
+  pageLive.stop();
   focusWatch.stop();
   stopPlayback();
   lookingAtPage = false;
@@ -929,6 +1128,75 @@ function stopSession(boardText = "Tap Start and say hi.") {
 }
 
 startBtn.addEventListener("click", () => (live ? stopSession() : startSession()));
+
+// ---------- Courses menu and practice picker ----------
+//
+// The Courses button shows the catalogued courses on the board at any
+// time. In a session the server shows them and tells the tutor; before
+// Start the pickers come from /api/practice/catalog and are browsed
+// here, and tapping a unit starts a session with that unit's first
+// problem (sent once the tutor's greeting is over).
+
+const coursesBtn = $("courses-btn");
+let practiceCatalog = null;
+let pendingPractice = null; // unit picked before Start
+
+async function loadPracticeCatalog() {
+  if (!practiceCatalog) {
+    const res = await fetch("/api/practice/catalog");
+    if (!res.ok) throw new Error(`catalog ${res.status}`);
+    practiceCatalog = await res.json();
+  }
+  return practiceCatalog;
+}
+
+async function showOfflinePicker(courseId = null) {
+  try {
+    const cat = await loadPracticeCatalog();
+    const board = practiceBoard(courseId ? cat.units?.[courseId] : cat.courses);
+    if (board) showBoard(board);
+  } catch (err) {
+    logEvent(`courses menu: ${err?.message ?? err}`);
+  }
+}
+
+coursesBtn.addEventListener("click", () => {
+  if (live) {
+    pushTranscript("tool", "opened Courses");
+    thinking.expectReply();
+    wsSend({ type: "practice_pick", open: true });
+  } else {
+    showOfflinePicker();
+  }
+});
+
+function sendPendingPractice() {
+  if (!pendingPractice) return;
+  wsSend({ type: "practice_pick", unit: pendingPractice, pending: true });
+  thinking.expectReply();
+  pendingPractice = null;
+}
+
+// Taps on the practice picker (course or unit tiles on the board).
+$("board").addEventListener("click", (ev) => {
+  const tile = ev.target.closest?.(".practice-tile");
+  if (!tile) return;
+  const pick = practicePick(tile.dataset);
+  if (!pick) return;
+  tile.classList.add("is-picked");
+  if (!live) {
+    if (pick.unit) {
+      pendingPractice = pick.unit;
+      startSession();
+    } else {
+      showOfflinePicker(pick.course ?? null);
+    }
+    return;
+  }
+  pushTranscript("tool", `tapped ${tile.querySelector(".practice-label")?.textContent ?? "a choice"}`);
+  thinking.expectReply();
+  wsSend(pick);
+});
 
 let avatarInitial = true;
 try {

@@ -2,6 +2,7 @@
 
 Routes:
   GET  /healthz                                 — health probe
+  GET  /api/practice/catalog                    — practice course/unit pickers
   GET  /paragraphs.json                         — static paragraph fixture
   GET  /api/research?q=&sources=                — Wikipedia/arXiv/OpenAlex
   GET  /api/sources                             — registry for the UI
@@ -65,6 +66,7 @@ from .progress_store import ProgressStore
 from .tutor_transcript import TutorTranscript
 from .voices import pick_voice, voice_catalog
 from .openai_realtime import DEFAULT_OPENAI_REALTIME_MODEL, openai_realtime_session
+from .practice import catalog_boards
 from .tutor_mode import (
     ANIMATION_TOOL_NAME,
     build_tutor_system_instruction,
@@ -214,6 +216,12 @@ async def healthz() -> dict:
         "voices": voice_catalog(),
         "backend": "python",
     }
+
+
+@app.get("/api/practice/catalog")
+async def practice_catalog() -> dict:
+    """Course and unit picker boards for the top bar's Courses menu."""
+    return catalog_boards()
 
 
 @app.get("/paragraphs.json")
