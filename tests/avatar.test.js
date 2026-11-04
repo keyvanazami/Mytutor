@@ -2,7 +2,18 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MOOD_LABELS, MOODS, avatarMood, nextMouth } from "../frontend/avatar.js";
+import {
+  CHARACTERS,
+  DEFAULT_CHARACTER,
+  MOOD_LABELS,
+  MOODS,
+  avatarMood,
+  avatarSvg,
+  characterLabel,
+  menuPick,
+  nextMouth,
+  pickCharacter,
+} from "../frontend/avatar.js";
 
 const base = { live: true, speaking: false, listening: false, thinking: false, looking: false };
 
@@ -39,4 +50,66 @@ test("mouth opens fast, closes slower, stays in [0, 1]", () => {
   let m = 0;
   for (let i = 0; i < 50; i++) m = nextMouth(m, 5);
   assert.ok(m <= 1);
+});
+
+test("characters have unique ids, colours and a default", () => {
+  const ids = CHARACTERS.map((c) => c.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.includes(DEFAULT_CHARACTER));
+  assert.ok(CHARACTERS.length >= 6);
+  for (const c of CHARACTERS) {
+    assert.match(c.id, /^[a-z0-9-]+$/, c.id);
+    assert.ok(c.name, c.id);
+    for (const k of ["skin", "outline", "cheek", "pupil", "ring"]) assert.ok(c.colors?.[k], `${c.id}.${k}`);
+  }
+});
+
+test("characters are original: no franchise names or characters", () => {
+  const banned = /one ?piece|luffy|pok[eé]mon|pikachu|toy ?story|woody|buzz|lightyear|marvel|avenger|spider|iron ?man|star ?wars|jedi|sith|light ?saber|skywalker|vader|yoda/i;
+  for (const c of CHARACTERS) assert.doesNotMatch(`${c.id} ${c.name} ${c.kind}`, banned, c.id);
+});
+
+test("unknown or missing character falls back to the default", () => {
+  assert.equal(pickCharacter("pirate").id, "pirate");
+  assert.equal(pickCharacter(" PIRATE ").id, "pirate");
+  assert.equal(pickCharacter("nope").id, DEFAULT_CHARACTER);
+  assert.equal(pickCharacter(null).id, DEFAULT_CHARACTER);
+});
+
+test("every drawn character has the face parts the moods animate", () => {
+  for (const c of CHARACTERS) {
+    const svg = avatarSvg(c);
+    for (const part of ["avatar-ring", "avatar-eyes-open", "avatar-eyes-closed", "avatar-pupils", "avatar-smile", "avatar-talk", "avatar-spark"]) {
+      assert.ok(svg.includes(`class="${part}`), `${c.id} ${part}`);
+    }
+    assert.equal(svg.split("<svg").length, 2, c.id); // one well-formed root
+  }
+});
+
+test("licensed art replaces the face and keeps the talking mouth if placed", () => {
+  const art = { id: "art", name: "Art", colors: { ring: "#fff" }, image: "/avatars/x.png", mouth: { cx: 50, cy: 70 } };
+  const svg = avatarSvg(art);
+  assert.ok(svg.includes('href="/avatars/x.png"'));
+  assert.ok(svg.includes('class="avatar-talk"'));
+  assert.ok(!svg.includes("avatar-eyes-open"));
+  assert.ok(!avatarSvg({ ...art, mouth: undefined }).includes("avatar-talk"));
+});
+
+test("menu label names the kind of character", () => {
+  assert.equal(characterLabel({ name: "Captain Sunny", kind: "straw-hat pirate" }), "Captain Sunny · straw-hat pirate");
+  assert.equal(characterLabel({ name: "Solo" }), "Solo");
+});
+
+test("Avatar menu: pick shows a character, picking it again hides the avatar", () => {
+  assert.deepEqual(menuPick({ current: "chalky", visible: true }, "pirate"), { character: "pirate", visible: true });
+  assert.deepEqual(menuPick({ current: "pirate", visible: true }, "pirate"), { character: "pirate", visible: false });
+  // Hidden: any pick, even the same one, shows it again.
+  assert.deepEqual(menuPick({ current: "pirate", visible: false }, "pirate"), { character: "pirate", visible: true });
+});
+
+test("menu pictures get their own SVG ids", () => {
+  const knight = CHARACTERS.find((c) => c.id === "knight");
+  const svg = avatarSvg(knight, "avmenu-knight");
+  assert.ok(svg.includes('id="avmenu-knight-glow"') && svg.includes("url(#avmenu-knight-glow)"));
+  assert.ok(!svg.includes("#avatar-glow"));
 });
