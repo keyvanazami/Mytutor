@@ -31,7 +31,8 @@ ROOT = Path(__file__).resolve().parent.parent
 LIB = Path(os.environ.get("ANIMATION_LIBRARY_DIR") or ROOT / "animation_library")
 SCENES = LIB / "scenes"
 REQUIRED = ("id", "title", "courses", "unit", "concept", "description", "tags")
-COURSE_ORDER = ("AP Precalculus", "AP Calculus AB", "AP Calculus BC")
+COURSE_ORDER = ("AP Precalculus", "AP Calculus AB", "AP Calculus BC", "AP Statistics")
+UNIT_ORDER = ("Precalc", "Calc", "Stats")
 
 
 def read_scene(path: Path) -> dict:
@@ -73,7 +74,7 @@ def build_index() -> dict:
         raise ValueError(f"duplicate ids: {sorted(dupes)}")
     return {
         "about": (
-            "Prebuilt Manim animations for AP Precalculus and AP Calculus AB/BC. "
+            "Prebuilt Manim animations for AP Precalculus, AP Calculus AB/BC and AP Statistics. "
             "Generated from the META dicts in scenes/ by scripts/animation_library.py index; "
             "edit the scene files, not this file. Videos are rendered locally into videos/."
         ),
@@ -95,7 +96,8 @@ def curriculum_markdown(index: dict) -> str:
         units.setdefault(e["unit"], []).append(e)
 
     def unit_key(name: str) -> tuple:
-        course = 0 if name.startswith("Precalc") else 1
+        prefix = name.split(" ")[0]
+        course = UNIT_ORDER.index(prefix) if prefix in UNIT_ORDER else len(UNIT_ORDER)
         num = int("".join(ch for ch in name.split(":")[0] if ch.isdigit()) or 0)
         return (course, num)
 

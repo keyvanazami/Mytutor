@@ -401,6 +401,24 @@ ANIMATION_RULES = (
 )
 
 
+def ready_animation_rules(topics: list[str]) -> str:
+    """Prompt text listing the prebuilt animations (animation_library.py)
+    that play at once, so the tutor can offer one to a struggling student."""
+    if not topics:
+        return ""
+    return (
+        "\n\nReady-made animations: short tutorial animations already exist "
+        "for these ideas and play at once: " + "; ".join(topics) + ". "
+        "When the student is struggling a lot with one of these ideas (two "
+        "hints on it haven't helped, several wrong tries in a row, or they say "
+        "they are lost, confused or frustrated), offer it before explaining "
+        "again: 'I have a short animation on this. Want to see it?' If they say "
+        "yes, call explainWithAnimation with that idea as the concept. Offer "
+        "each one once; if they say no, carry on with hints. Never offer one "
+        "for a careless slip, or before they have tried."
+    )
+
+
 # How the voice model should sound. Live models drift into lecturing or
 # narrating their tools; this keeps them talking like a person sitting
 # next to the student. Kept short for the same reason as SOCRATIC_RULES.
@@ -541,5 +559,14 @@ def build_tutor_system_instruction(*, animations: bool = False) -> str:
         "instead of guessing.\n"
         "Start by greeting the student in one sentence and asking what they are "
         "working on. As soon as you know the problem, put it on the board."
-        + (ANIMATION_RULES if animations else "")
+        + (ANIMATION_RULES + ready_animation_rules(_ready_topics()) if animations else "")
     )
+
+
+def _ready_topics() -> list[str]:
+    try:
+        from .animation_library import ready_topics
+
+        return ready_topics()
+    except Exception:  # noqa: BLE001 - the prompt must build regardless
+        return []

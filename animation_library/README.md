@@ -1,7 +1,7 @@
 # Prebuilt animation library
 
-Short (about 25 second) Manim animations for **AP Precalculus** (units 1 to 3)
-and **AP Calculus AB/BC** (units 1 to 10), drawn on the same chalkboard green as
+Short (about 25 second) Manim animations for **AP Precalculus** (units 1 to 3),
+**AP Calculus AB/BC** (units 1 to 10) and **AP Statistics** (units 1 to 9), drawn on the same chalkboard green as
 the tutor's board. The tutor looks here before it asks a model to write a new
 animation; see "Math animations" in the main README.
 

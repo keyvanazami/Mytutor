@@ -55,7 +55,7 @@ class IndexTest(unittest.TestCase):
             self.assertEqual(classes, [e["scene_class"]], e["id"])
             self.assertEqual(e["video"], f"videos/{e['id']}.mp4")
             self.assertTrue(e["tags"] and e["concept"] and e["description"], e["id"])
-            self.assertTrue(set(e["courses"]) <= {"AP Precalculus", "AP Calculus AB", "AP Calculus BC"}, e["id"])
+            self.assertTrue(set(e["courses"]) <= {"AP Precalculus", "AP Calculus AB", "AP Calculus BC", "AP Statistics"}, e["id"])
 
     def test_covers_every_course_unit(self):
         units = {e["unit"].split(":")[0] for e in self.entries}
@@ -63,6 +63,8 @@ class IndexTest(unittest.TestCase):
             self.assertIn(f"Calc {n}", units)
         for n in range(1, 4):
             self.assertIn(f"Precalc {n}", units)
+        for n in range(1, 10):
+            self.assertIn(f"Stats {n}", units)
 
     def test_scenes_only_use_text_so_no_latex_is_needed(self):
         for e in self.entries:
@@ -95,6 +97,13 @@ class WordMatchTest(unittest.TestCase):
             "separating variables in dy/dt = ky": "separation-of-variables",
             "l'hopital's rule for a 0/0 limit": "lhopitals-rule",
             "related rates ladder sliding down a wall": "related-rates",
+            "is it an outlier using the 1.5 IQR rule": "boxplot-five-number-summary",
+            "what does 95% confident mean": "confidence-interval-proportion",
+            "probability of exactly 3 successes in 5 trials binomial": "binomial-distribution",
+            "central limit theorem sample means": "central-limit-theorem",
+            "chi-square test expected counts in a two-way table": "chi-square-independence",
+            "conditional probability with a tree diagram": "conditional-probability-tree",
+            "stratified vs cluster sample": "sampling-methods",
         }
         for query, want in cases.items():
             self.assertEqual(self.top(query)[0], want, query)
@@ -291,6 +300,30 @@ class ServerToolStatusTest(unittest.TestCase):
         with mock.patch.object(animations, "manim_command", return_value=None), \
                 mock.patch.object(animations, "rendered_count", return_value=0):
             self.assertIn("manim not installed", animations.animations_off_reason(object()))
+
+
+class OfferWhenStrugglingTest(unittest.TestCase):
+    def test_prompt_lists_ready_animations_and_when_to_offer(self):
+        from python_backend import tutor_mode
+
+        with mock.patch.object(tutor_mode, "_ready_topics", return_value=["The unit circle", "Riemann sums"]):
+            text = tutor_mode.build_tutor_system_instruction(animations=True)
+        self.assertIn("The unit circle; Riemann sums", text)
+        self.assertIn("struggling a lot", text)
+        self.assertIn("Want to see it?", text)
+        with mock.patch.object(tutor_mode, "_ready_topics", return_value=["The unit circle"]):
+            self.assertNotIn("Ready-made animations", tutor_mode.build_tutor_system_instruction(animations=False))
+        with mock.patch.object(tutor_mode, "_ready_topics", return_value=[]):
+            self.assertNotIn("Ready-made animations", tutor_mode.build_tutor_system_instruction(animations=True))
+
+    def test_ready_topics_are_the_rendered_entries(self):
+        from python_backend import animation_library as al
+
+        lib = al.AnimationLibrary.load()
+        with mock.patch.object(al.AnimationLibrary, "has_video", lambda self, e: e.id == "unit-circle"):
+            self.assertEqual(al.ready_topics(), [lib.get("unit-circle").title])
+        with mock.patch.object(al.AnimationLibrary, "has_video", lambda self, e: False):
+            self.assertEqual(al.ready_topics(), [])
 
 
 if __name__ == "__main__":

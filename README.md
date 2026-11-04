@@ -334,10 +334,13 @@ animation" shows drawing / ready / cancelled / failed. Cost knobs:
 problem didn't change skip the call.
 
 **Prebuilt AP library** (`animation_library/`, `python_backend/animation_library.py`).
-75 hand-written scenes cover AP Precalculus (units 1 to 3) and AP Calculus
-AB/BC (units 1 to 10): limits, the derivative rules, related rates, MVT,
-Riemann sums, the FTC, volumes, slope fields, series tests, Taylor
-polynomials, the unit circle, logs and more. `animation_library/index.json`
+104 hand-written scenes cover AP Precalculus (units 1 to 3), AP Calculus
+AB/BC (units 1 to 10) and AP Statistics (units 1 to 9): limits, the
+derivative rules, related rates, MVT, Riemann sums, the FTC, volumes, slope
+fields, series tests, Taylor polynomials, the unit circle, logs, boxplots,
+z-scores, regression and residuals, sampling and experiments, probability
+rules, binomial and geometric models, the CLT, confidence intervals,
+significance tests, t procedures, chi-square and inference for slope. `animation_library/index.json`
 lists each one's course, unit, CED topics, concept, tags, description,
 scene file and video path, and `animation_library/CURRICULUM.md` is the
 readable list. Before the studio writes a new scene (for a live

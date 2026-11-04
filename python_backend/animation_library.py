@@ -1,4 +1,4 @@
-"""Prebuilt Manim animations for AP Precalculus and AP Calculus AB/BC.
+"""Prebuilt Manim animations for AP Precalculus, AP Calculus AB/BC and AP Statistics.
 
 Writing and rendering a new animation (animations.py) costs a Gemini call
 and 30-90 s of rendering. Most ideas a stuck AP student needs (the chain
@@ -354,6 +354,14 @@ def load_matcher(client: Any = None) -> LibraryMatcher | None:
         return None
     choose = gemini_library_chooser(client) if client is not None else None
     return LibraryMatcher(library, choose)
+
+
+def ready_topics() -> list[str]:
+    """Short names of the library animations that can play right now, for
+    the tutor's prompt ("the chain rule as linked gears" etc.)."""
+    if not LIBRARY_ENABLED:
+        return []
+    return [e.title for e in AnimationLibrary.load().rendered()]
 
 
 def rendered_count() -> int:
