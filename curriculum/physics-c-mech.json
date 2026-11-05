@@ -1,0 +1,225 @@
+{
+  "id": "physics-c-mech",
+  "name": "AP Physics C: Mechanics",
+  "ced": "Effective Fall 2024",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-physics-c-mechanics-course-and-exam-description-effective-fall-2024.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-physics-c-mechanics"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "physics c",
+    "physics c mechanics",
+    "mechanics",
+    "physics c mech"
+  ],
+  "assumes": "Calculus (derivatives and integrals) is used throughout, taken before or alongside.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Kinematics",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Scalars and Vectors"
+        },
+        {
+          "code": "1.2",
+          "title": "Displacement, Velocity, and Acceleration"
+        },
+        {
+          "code": "1.3",
+          "title": "Representing Motion"
+        },
+        {
+          "code": "1.4",
+          "title": "Reference Frames and Relative Motion"
+        },
+        {
+          "code": "1.5",
+          "title": "Motion in Two or Three Dimensions"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Force and Translational Dynamics",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Systems and Center of Mass"
+        },
+        {
+          "code": "2.2",
+          "title": "Forces and Free-Body Diagrams"
+        },
+        {
+          "code": "2.3",
+          "title": "Newton's Third Law"
+        },
+        {
+          "code": "2.4",
+          "title": "Newton's First Law"
+        },
+        {
+          "code": "2.5",
+          "title": "Newton's Second Law"
+        },
+        {
+          "code": "2.6",
+          "title": "Gravitational Force"
+        },
+        {
+          "code": "2.7",
+          "title": "Kinetic and Static Friction"
+        },
+        {
+          "code": "2.8",
+          "title": "Spring Forces"
+        },
+        {
+          "code": "2.9",
+          "title": "Resistive Forces"
+        },
+        {
+          "code": "2.10",
+          "title": "Circular Motion"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Work, Energy, and Power",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Translational Kinetic Energy"
+        },
+        {
+          "code": "3.2",
+          "title": "Work"
+        },
+        {
+          "code": "3.3",
+          "title": "Potential Energy"
+        },
+        {
+          "code": "3.4",
+          "title": "Conservation of Energy"
+        },
+        {
+          "code": "3.5",
+          "title": "Power"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Linear Momentum",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Linear Momentum"
+        },
+        {
+          "code": "4.2",
+          "title": "Change in Momentum and Impulse"
+        },
+        {
+          "code": "4.3",
+          "title": "Conservation of Linear Momentum"
+        },
+        {
+          "code": "4.4",
+          "title": "Elastic and Inelastic Collisions"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Torque and Rotational Dynamics",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Rotational Kinematics"
+        },
+        {
+          "code": "5.2",
+          "title": "Connecting Linear and Rotational Motion"
+        },
+        {
+          "code": "5.3",
+          "title": "Torque"
+        },
+        {
+          "code": "5.4",
+          "title": "Rotational Inertia"
+        },
+        {
+          "code": "5.5",
+          "title": "Rotational Equilibrium and Newton's First Law in Rotational Form"
+        },
+        {
+          "code": "5.6",
+          "title": "Newton's Second Law in Rotational Form"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Energy and Momentum of Rotating Systems",
+      "topics": [
+        {
+          "code": "6.1",
+          "title": "Rotational Kinetic Energy"
+        },
+        {
+          "code": "6.2",
+          "title": "Torque and Work"
+        },
+        {
+          "code": "6.3",
+          "title": "Angular Momentum and Angular Impulse"
+        },
+        {
+          "code": "6.4",
+          "title": "Conservation of Angular Momentum"
+        },
+        {
+          "code": "6.5",
+          "title": "Rolling"
+        },
+        {
+          "code": "6.6",
+          "title": "Motion of Orbiting Satellites"
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Oscillations",
+      "topics": [
+        {
+          "code": "7.1",
+          "title": "Defining Simple Harmonic Motion (SHM)"
+        },
+        {
+          "code": "7.2",
+          "title": "Frequency and Period of SHM"
+        },
+        {
+          "code": "7.3",
+          "title": "Representing and Analyzing SHM"
+        },
+        {
+          "code": "7.4",
+          "title": "Energy of Simple Harmonic Oscillators"
+        },
+        {
+          "code": "7.5",
+          "title": "Simple and Physical Pendulums"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "id": "macroeconomics",
+  "name": "AP Macroeconomics",
+  "ced": "Effective Fall 2026",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-macroeconomics-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-macroeconomics"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "macro",
+    "macroeconomics",
+    "macro econ"
+  ],
+  "assumes": "Algebra 1 and reading graphs. No calculus.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Basic Economic Concepts",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Scarcity"
+        },
+        {
+          "code": "1.2",
+          "title": "Opportunity Cost and the Production Possibilities Curve (PPC)"
+        },
+        {
+          "code": "1.3",
+          "title": "Comparative Advantage and Gains from Trade"
+        },
+        {
+          "code": "1.4",
+          "title": "Demand"
+        },
+        {
+          "code": "1.5",
+          "title": "Supply"
+        },
+        {
+          "code": "1.6",
+          "title": "Market Equilibrium, Disequilibrium, and Changes in Equilibrium"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Economic Indicators and the Business Cycle",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "The Circular Flow and GDP"
+        },
+        {
+          "code": "2.2",
+          "title": "Limitations of GDP"
+        },
+        {
+          "code": "2.3",
+          "title": "Unemployment"
+        },
+        {
+          "code": "2.4",
+          "title": "Price Indices and Inflation"
+        },
+        {
+          "code": "2.5",
+          "title": "Costs of Inflation"
+        },
+        {
+          "code": "2.6",
+          "title": "Real v. Nominal GDP"
+        },
+        {
+          "code": "2.7",
+          "title": "Business Cycles"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "National Income and Price Determination",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Aggregate Demand (AD)"
+        },
+        {
+          "code": "3.2",
+          "title": "Multipliers"
+        },
+        {
+          "code": "3.3",
+          "title": "Short-Run Aggregate Supply (SRAS)"
+        },
+        {
+          "code": "3.4",
+          "title": "Long-Run Aggregate Supply (LRAS)"
+        },
+        {
+          "code": "3.5",
+          "title": "Equilibrium in the Aggregate Demand-Aggregate Supply (AD-AS) Model"
+        },
+        {
+          "code": "3.6",
+          "title": "Changes in the AD-AS Model in the Short Run"
+        },
+        {
+          "code": "3.7",
+          "title": "Long-Run Self-Adjustment"
+        },
+        {
+          "code": "3.8",
+          "title": "Fiscal Policy"
+        },
+        {
+          "code": "3.9",
+          "title": "Automatic Stabilizers"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Financial Sector",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Financial Assets"
+        },
+        {
+          "code": "4.2",
+          "title": "Nominal v. Real Interest Rates"
+        },
+        {
+          "code": "4.3",
+          "title": "Definition, Measurement, and Functions of Money"
+        },
+        {
+          "code": "4.4",
+          "title": "Banking and the Expansion of the Money Supply"
+        },
+        {
+          "code": "4.5",
+          "title": "The Money Market"
+        },
+        {
+          "code": "4.6",
+          "title": "Monetary Policy"
+        },
+        {
+          "code": "4.7",
+          "title": "The Loanable Funds Market"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Long-Run Consequences of Stabilization Policies",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Fiscal and Monetary Policy Actions in the Short Run"
+        },
+        {
+          "code": "5.2",
+          "title": "The Phillips Curve"
+        },
+        {
+          "code": "5.3",
+          "title": "Money Growth and Inflation"
+        },
+        {
+          "code": "5.4",
+          "title": "Government Deficits and the National Debt"
+        },
+        {
+          "code": "5.5",
+          "title": "Crowding Out"
+        },
+        {
+          "code": "5.6",
+          "title": "Economic Growth"
+        },
+        {
+          "code": "5.7",
+          "title": "Public Policy and Economic Growth"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Open Economy: International Trade and Finance",
+      "topics": [
+        {
+          "code": "6.1",
+          "title": "Balance of Payments Accounts"
+        },
+        {
+          "code": "6.2",
+          "title": "Exchange Rates"
+        },
+        {
+          "code": "6.3",
+          "title": "The Foreign Exchange Market"
+        },
+        {
+          "code": "6.4",
+          "title": "Effect of Changes in Policies and Economic Conditions on the Foreign Exchange Market"
+        },
+        {
+          "code": "6.5",
+          "title": "Changes in the Foreign Exchange Market and Net Exports"
+        },
+        {
+          "code": "6.6",
+          "title": "Real Interest Rates and International Capital Flows"
+        }
+      ]
+    }
+  ]
+}

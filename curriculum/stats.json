@@ -1,0 +1,319 @@
+{
+  "id": "stats",
+  "name": "AP Statistics",
+  "ced": "Effective Fall 2026",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-statistics-course-and-exam-description-effective-fall-2026.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-statistics"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "stats",
+    "statistics",
+    "stat",
+    "ap stats"
+  ],
+  "assumes": "Algebra 2. No calculus.",
+  "legacy_units": {
+    "edition": "Effective Fall 2020 (9 units)",
+    "map": {
+      "1": {
+        "title": "Exploring One-Variable Data",
+        "unit": 1
+      },
+      "2": {
+        "title": "Exploring Two-Variable Data",
+        "unit": 5
+      },
+      "3": {
+        "title": "Collecting Data",
+        "unit": 1
+      },
+      "4": {
+        "title": "Probability, Random Variables, and Probability Distributions",
+        "unit": 2
+      },
+      "5": {
+        "title": "Sampling Distributions",
+        "unit": 2
+      },
+      "6": {
+        "title": "Inference for Categorical Data: Proportions",
+        "unit": 3
+      },
+      "7": {
+        "title": "Inference for Quantitative Data: Means",
+        "unit": 4
+      },
+      "8": {
+        "title": "Inference for Categorical Data: Chi-Square",
+        "unit": 3
+      },
+      "9": {
+        "title": "Inference for Quantitative Data: Slopes",
+        "unit": 5
+      }
+    }
+  },
+  "units": [
+    {
+      "number": 1,
+      "title": "Exploring One-Variable Data and Collecting Data",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Introducing Statistics: What Can We Learn from Data?"
+        },
+        {
+          "code": "1.2",
+          "title": "Variables"
+        },
+        {
+          "code": "1.3",
+          "title": "Tabular Representation and Summary Statistics for One Categorical Variable"
+        },
+        {
+          "code": "1.4",
+          "title": "Graphical Representations for One Categorical Variable"
+        },
+        {
+          "code": "1.5",
+          "title": "Graphical Representations for One Quantitative Variable"
+        },
+        {
+          "code": "1.6",
+          "title": "Descriptions for One Quantitative Variable Distributions"
+        },
+        {
+          "code": "1.7",
+          "title": "Summary Statistics for One Quantitative Variable"
+        },
+        {
+          "code": "1.8",
+          "title": "Graphical Representations of Summary Statistics for One Quantitative Variable"
+        },
+        {
+          "code": "1.9",
+          "title": "Comparisons of the Distributions for One Quantitative Variable"
+        },
+        {
+          "code": "1.10",
+          "title": "The Investigative Question Revisited and Data Collection"
+        },
+        {
+          "code": "1.11",
+          "title": "Random Sampling"
+        },
+        {
+          "code": "1.12",
+          "title": "Potential Problems with Sampling"
+        },
+        {
+          "code": "1.13",
+          "title": "Experimental Design"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Probability, Random Variables, and Probability Distributions",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Tabular and Graphical Representations for the Distributions of Two Categorical Variables"
+        },
+        {
+          "code": "2.2",
+          "title": "Summary Statistics for Two Categorical Variables"
+        },
+        {
+          "code": "2.3",
+          "title": "Estimating Probabilities Using Simulation"
+        },
+        {
+          "code": "2.4",
+          "title": "Introduction to Probability"
+        },
+        {
+          "code": "2.5",
+          "title": "Mutually Exclusive Events"
+        },
+        {
+          "code": "2.6",
+          "title": "Conditional Probability"
+        },
+        {
+          "code": "2.7",
+          "title": "Independent Events and Unions of Events"
+        },
+        {
+          "code": "2.8",
+          "title": "Introduction to Random Variables and Probability Distributions"
+        },
+        {
+          "code": "2.9",
+          "title": "Parameters of Random Variables"
+        },
+        {
+          "code": "2.10",
+          "title": "The Binomial Distribution"
+        },
+        {
+          "code": "2.11",
+          "title": "The Normal Distribution"
+        },
+        {
+          "code": "2.12",
+          "title": "Sampling Distributions and the Central Limit Theorem"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Inference for Categorical Data: Proportions",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Estimators"
+        },
+        {
+          "code": "3.2",
+          "title": "Sampling Distributions for Sample Proportions"
+        },
+        {
+          "code": "3.3",
+          "title": "Constructing a Confidence Interval for a Population Proportion"
+        },
+        {
+          "code": "3.4",
+          "title": "Justifying a Claim Based on a Confidence Interval for a Population Proportion"
+        },
+        {
+          "code": "3.5",
+          "title": "Setting Up a Test for a Population Proportion"
+        },
+        {
+          "code": "3.6",
+          "title": "p-Values"
+        },
+        {
+          "code": "3.7",
+          "title": "Carrying Out a Test for a Population Proportion"
+        },
+        {
+          "code": "3.8",
+          "title": "Potential Errors When Performing Tests"
+        },
+        {
+          "code": "3.9",
+          "title": "Sampling Distributions for the Difference Between Sample Proportions"
+        },
+        {
+          "code": "3.10",
+          "title": "Constructing a Confidence Interval for the Difference Between Two Population Proportions"
+        },
+        {
+          "code": "3.11",
+          "title": "Justifying a Claim Based on a Confidence Interval for the Difference Between Two Population Proportions"
+        },
+        {
+          "code": "3.12",
+          "title": "Setting Up a Test for the Difference Between Two Population Proportions"
+        },
+        {
+          "code": "3.13",
+          "title": "Carrying Out a Test for the Difference Between Two Population Proportions"
+        },
+        {
+          "code": "3.14",
+          "title": "Setting Up a Chi-Square Test for Homogeneity or Independence"
+        },
+        {
+          "code": "3.15",
+          "title": "Carrying Out a Chi-Square Test for Homogeneity or Independence"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Inference for Quantitative Data: Means",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Sampling Distributions for Sample Means"
+        },
+        {
+          "code": "4.2",
+          "title": "Constructing a Confidence Interval for a Population Mean or Population Mean Difference"
+        },
+        {
+          "code": "4.3",
+          "title": "Justifying a Claim Based on a Confidence Interval for a Population Mean or Population Mean Difference",
+          "unverified": true
+        },
+        {
+          "code": "4.4",
+          "title": "Setting Up a Test for a Population Mean or Population Mean Difference",
+          "unverified": true
+        },
+        {
+          "code": "4.5",
+          "title": "Carrying Out a Test for a Population Mean or Population Mean Difference",
+          "unverified": true
+        },
+        {
+          "code": "4.6",
+          "title": "Sampling Distributions for the Difference Between Two Sample Means",
+          "unverified": true
+        },
+        {
+          "code": "4.7",
+          "title": "Constructing a Confidence Interval for the Difference Between Two Population Means"
+        },
+        {
+          "code": "4.8",
+          "title": "Justifying a Claim Based on a Confidence Interval for the Difference Between Two Population Means",
+          "unverified": true
+        },
+        {
+          "code": "4.9",
+          "title": "Setting Up a Test for the Difference Between Two Population Means",
+          "unverified": true
+        },
+        {
+          "code": "4.10",
+          "title": "Carrying Out a Test for the Difference Between Two Population Means",
+          "unverified": true
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Regression Analysis",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Graphical Representations Between Two Quantitative Variables"
+        },
+        {
+          "code": "5.2",
+          "title": "Correlation",
+          "unverified": true
+        },
+        {
+          "code": "5.3",
+          "title": "Linear Regression Models"
+        },
+        {
+          "code": "5.4",
+          "title": "Residuals",
+          "unverified": true
+        },
+        {
+          "code": "5.5",
+          "title": "Least-Squares Regression"
+        }
+      ]
+    }
+  ]
+}

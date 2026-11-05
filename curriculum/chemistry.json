@@ -1,0 +1,436 @@
+{
+  "id": "chemistry",
+  "name": "AP Chemistry",
+  "ced": "Effective Fall 2024",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-chemistry-course-and-exam-description-effective-fall-2024.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-chemistry"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "chem",
+    "chemistry",
+    "ap chem"
+  ],
+  "assumes": "A first-year high school chemistry course and Algebra 2. No calculus.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Atomic Structure and Properties",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Moles and Molar Mass"
+        },
+        {
+          "code": "1.2",
+          "title": "Mass Spectra of Elements"
+        },
+        {
+          "code": "1.3",
+          "title": "Elemental Composition of Pure Substances"
+        },
+        {
+          "code": "1.4",
+          "title": "Composition of Mixtures"
+        },
+        {
+          "code": "1.5",
+          "title": "Atomic Structure and Electron Configuration"
+        },
+        {
+          "code": "1.6",
+          "title": "Photoelectron Spectroscopy"
+        },
+        {
+          "code": "1.7",
+          "title": "Periodic Trends"
+        },
+        {
+          "code": "1.8",
+          "title": "Valence Electrons and Ionic Compounds"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Compound Structure and Properties",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Types of Chemical Bonds"
+        },
+        {
+          "code": "2.2",
+          "title": "Intramolecular Force and Potential Energy"
+        },
+        {
+          "code": "2.3",
+          "title": "Structure of Ionic Solids"
+        },
+        {
+          "code": "2.4",
+          "title": "Structure of Metals and Alloys"
+        },
+        {
+          "code": "2.5",
+          "title": "Lewis Diagrams"
+        },
+        {
+          "code": "2.6",
+          "title": "Resonance and Formal Charge"
+        },
+        {
+          "code": "2.7",
+          "title": "VSEPR and Hybridization"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Properties of Substances and Mixtures",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Intermolecular and Interparticle Forces"
+        },
+        {
+          "code": "3.2",
+          "title": "Properties of Solids"
+        },
+        {
+          "code": "3.3",
+          "title": "Solids, Liquids, and Gases"
+        },
+        {
+          "code": "3.4",
+          "title": "Ideal Gas Law"
+        },
+        {
+          "code": "3.5",
+          "title": "Kinetic Molecular Theory"
+        },
+        {
+          "code": "3.6",
+          "title": "Deviation from Ideal Gas Law"
+        },
+        {
+          "code": "3.7",
+          "title": "Solutions and Mixtures"
+        },
+        {
+          "code": "3.8",
+          "title": "Representations of Solutions"
+        },
+        {
+          "code": "3.9",
+          "title": "Separation of Solutions and Mixtures"
+        },
+        {
+          "code": "3.10",
+          "title": "Solubility"
+        },
+        {
+          "code": "3.11",
+          "title": "Spectroscopy and the Electromagnetic Spectrum"
+        },
+        {
+          "code": "3.12",
+          "title": "Properties of Photons"
+        },
+        {
+          "code": "3.13",
+          "title": "Beer-Lambert Law"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Chemical Reactions",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Introduction for Reactions"
+        },
+        {
+          "code": "4.2",
+          "title": "Net Ionic Equations"
+        },
+        {
+          "code": "4.3",
+          "title": "Representations of Reactions"
+        },
+        {
+          "code": "4.4",
+          "title": "Physical and Chemical Changes"
+        },
+        {
+          "code": "4.5",
+          "title": "Stoichiometry"
+        },
+        {
+          "code": "4.6",
+          "title": "Introduction to Titration"
+        },
+        {
+          "code": "4.7",
+          "title": "Types of Chemical Reactions"
+        },
+        {
+          "code": "4.8",
+          "title": "Introduction to Acid-Base Reactions"
+        },
+        {
+          "code": "4.9",
+          "title": "Oxidation-Reduction (Redox) Reactions"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Kinetics",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Reaction Rates"
+        },
+        {
+          "code": "5.2",
+          "title": "Introduction to Rate Law"
+        },
+        {
+          "code": "5.3",
+          "title": "Concentration Changes Over Time"
+        },
+        {
+          "code": "5.4",
+          "title": "Elementary Reactions"
+        },
+        {
+          "code": "5.5",
+          "title": "Collision Model"
+        },
+        {
+          "code": "5.6",
+          "title": "Reaction Energy Profile"
+        },
+        {
+          "code": "5.7",
+          "title": "Introduction to Reaction Mechanisms"
+        },
+        {
+          "code": "5.8",
+          "title": "Reaction Mechanism and Rate Law"
+        },
+        {
+          "code": "5.9",
+          "title": "Pre-Equilibrium Approximation"
+        },
+        {
+          "code": "5.10",
+          "title": "Multistep Reaction Energy Profile"
+        },
+        {
+          "code": "5.11",
+          "title": "Catalysis"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Thermochemistry",
+      "topics": [
+        {
+          "code": "6.1",
+          "title": "Endothermic and Exothermic Processes"
+        },
+        {
+          "code": "6.2",
+          "title": "Energy Diagrams"
+        },
+        {
+          "code": "6.3",
+          "title": "Heat Transfer and Thermal Equilibrium"
+        },
+        {
+          "code": "6.4",
+          "title": "Heat Capacity and Calorimetry"
+        },
+        {
+          "code": "6.5",
+          "title": "Energy of Phase Changes"
+        },
+        {
+          "code": "6.6",
+          "title": "Introduction to Enthalpy of Reaction"
+        },
+        {
+          "code": "6.7",
+          "title": "Bond Enthalpies"
+        },
+        {
+          "code": "6.8",
+          "title": "Enthalpy of Formation"
+        },
+        {
+          "code": "6.9",
+          "title": "Hess's Law"
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Equilibrium",
+      "topics": [
+        {
+          "code": "7.1",
+          "title": "Introduction to Equilibrium"
+        },
+        {
+          "code": "7.2",
+          "title": "Direction of Reversible Reactions"
+        },
+        {
+          "code": "7.3",
+          "title": "Reaction Quotient and Equilibrium Constant"
+        },
+        {
+          "code": "7.4",
+          "title": "Calculating the Equilibrium Constant"
+        },
+        {
+          "code": "7.5",
+          "title": "Magnitude of the Equilibrium Constant"
+        },
+        {
+          "code": "7.6",
+          "title": "Properties of the Equilibrium Constant"
+        },
+        {
+          "code": "7.7",
+          "title": "Calculating Equilibrium Concentrations"
+        },
+        {
+          "code": "7.8",
+          "title": "Representations of Equilibrium"
+        },
+        {
+          "code": "7.9",
+          "title": "Introduction to Le Châtelier's Principle"
+        },
+        {
+          "code": "7.10",
+          "title": "Reaction Quotient and Le Châtelier's Principle"
+        },
+        {
+          "code": "7.11",
+          "title": "Introduction to Solubility Equilibria"
+        },
+        {
+          "code": "7.12",
+          "title": "Common-Ion Effect"
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "title": "Acids and Bases",
+      "topics": [
+        {
+          "code": "8.1",
+          "title": "Introduction to Acids and Bases"
+        },
+        {
+          "code": "8.2",
+          "title": "pH and pOH of Strong Acids and Bases"
+        },
+        {
+          "code": "8.3",
+          "title": "Weak Acid and Base Equilibria"
+        },
+        {
+          "code": "8.4",
+          "title": "Acid-Base Reactions and Buffers"
+        },
+        {
+          "code": "8.5",
+          "title": "Acid-Base Titrations"
+        },
+        {
+          "code": "8.6",
+          "title": "Molecular Structure of Acids and Bases"
+        },
+        {
+          "code": "8.7",
+          "title": "pH and pKa"
+        },
+        {
+          "code": "8.8",
+          "title": "Properties of Buffers"
+        },
+        {
+          "code": "8.9",
+          "title": "Henderson-Hasselbalch Equation"
+        },
+        {
+          "code": "8.10",
+          "title": "Buffer Capacity"
+        },
+        {
+          "code": "8.11",
+          "title": "pH and Solubility"
+        }
+      ]
+    },
+    {
+      "number": 9,
+      "title": "Thermodynamics and Electrochemistry",
+      "topics": [
+        {
+          "code": "9.1",
+          "title": "Introduction to Entropy"
+        },
+        {
+          "code": "9.2",
+          "title": "Absolute Entropy and Entropy Change"
+        },
+        {
+          "code": "9.3",
+          "title": "Gibbs Free Energy and Thermodynamic Favorability"
+        },
+        {
+          "code": "9.4",
+          "title": "Thermodynamic and Kinetic Control"
+        },
+        {
+          "code": "9.5",
+          "title": "Free Energy and Equilibrium"
+        },
+        {
+          "code": "9.6",
+          "title": "Free Energy of Dissolution"
+        },
+        {
+          "code": "9.7",
+          "title": "Coupled Reactions"
+        },
+        {
+          "code": "9.8",
+          "title": "Galvanic (Voltaic) and Electrolytic Cells"
+        },
+        {
+          "code": "9.9",
+          "title": "Cell Potential and Free Energy"
+        },
+        {
+          "code": "9.10",
+          "title": "Cell Potential Under Nonstandard Conditions"
+        },
+        {
+          "code": "9.11",
+          "title": "Electrolysis and Faraday's Law"
+        }
+      ]
+    }
+  ]
+}

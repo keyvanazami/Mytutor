@@ -1,0 +1,276 @@
+{
+  "id": "precalc",
+  "name": "AP Precalculus",
+  "ced": "Effective Fall 2026",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-precalculus-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-precalculus"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "precalc",
+    "precalculus",
+    "pre-calc",
+    "pre-calculus"
+  ],
+  "assumes": "Algebra 1, Geometry and Algebra 2. No calculus: no limits, derivatives or integrals.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Polynomial and Rational Functions",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Change in Tandem"
+        },
+        {
+          "code": "1.2",
+          "title": "Rates of Change"
+        },
+        {
+          "code": "1.3",
+          "title": "Rates of Change in Linear and Quadratic Functions"
+        },
+        {
+          "code": "1.4",
+          "title": "Polynomial Functions and Rates of Change"
+        },
+        {
+          "code": "1.5",
+          "title": "Polynomial Functions and Complex Zeros"
+        },
+        {
+          "code": "1.6",
+          "title": "Polynomial Functions and End Behavior"
+        },
+        {
+          "code": "1.7",
+          "title": "Rational Functions and End Behavior"
+        },
+        {
+          "code": "1.8",
+          "title": "Rational Functions and Zeros"
+        },
+        {
+          "code": "1.9",
+          "title": "Rational Functions and Vertical Asymptotes"
+        },
+        {
+          "code": "1.10",
+          "title": "Rational Functions and Holes"
+        },
+        {
+          "code": "1.11",
+          "title": "Equivalent Representations of Polynomial and Rational Expressions"
+        },
+        {
+          "code": "1.12",
+          "title": "Transformations of Functions"
+        },
+        {
+          "code": "1.13",
+          "title": "Function Model Selection and Assumption Articulation"
+        },
+        {
+          "code": "1.14",
+          "title": "Function Model Construction and Application"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Exponential and Logarithmic Functions",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Change in Arithmetic and Geometric Sequences"
+        },
+        {
+          "code": "2.2",
+          "title": "Change in Linear and Exponential Functions"
+        },
+        {
+          "code": "2.3",
+          "title": "Exponential Functions"
+        },
+        {
+          "code": "2.4",
+          "title": "Exponential Function Manipulation"
+        },
+        {
+          "code": "2.5",
+          "title": "Exponential Function Context and Data Modeling"
+        },
+        {
+          "code": "2.6",
+          "title": "Competing Function Model Validation"
+        },
+        {
+          "code": "2.7",
+          "title": "Composition of Functions"
+        },
+        {
+          "code": "2.8",
+          "title": "Inverse Functions"
+        },
+        {
+          "code": "2.9",
+          "title": "Logarithmic Expressions"
+        },
+        {
+          "code": "2.10",
+          "title": "Inverses of Exponential Functions"
+        },
+        {
+          "code": "2.11",
+          "title": "Logarithmic Functions"
+        },
+        {
+          "code": "2.12",
+          "title": "Logarithmic Function Manipulation"
+        },
+        {
+          "code": "2.13",
+          "title": "Exponential and Logarithmic Equations and Inequalities"
+        },
+        {
+          "code": "2.14",
+          "title": "Logarithmic Function Context and Data Modeling"
+        },
+        {
+          "code": "2.15",
+          "title": "Semi-log Plots"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Trigonometric and Polar Functions",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Periodic Phenomena"
+        },
+        {
+          "code": "3.2",
+          "title": "Sine, Cosine, and Tangent"
+        },
+        {
+          "code": "3.3",
+          "title": "Sine and Cosine Function Values"
+        },
+        {
+          "code": "3.4",
+          "title": "Sine and Cosine Function Graphs"
+        },
+        {
+          "code": "3.5",
+          "title": "Sinusoidal Functions"
+        },
+        {
+          "code": "3.6",
+          "title": "Sinusoidal Function Transformations"
+        },
+        {
+          "code": "3.7",
+          "title": "Sinusoidal Function Context and Data Modeling"
+        },
+        {
+          "code": "3.8",
+          "title": "The Tangent Function"
+        },
+        {
+          "code": "3.9",
+          "title": "Inverse Trigonometric Functions"
+        },
+        {
+          "code": "3.10",
+          "title": "Trigonometric Equations and Inequalities"
+        },
+        {
+          "code": "3.11",
+          "title": "The Secant, Cosecant, and Cotangent Functions"
+        },
+        {
+          "code": "3.12",
+          "title": "Equivalent Representations of Trigonometric Functions"
+        },
+        {
+          "code": "3.13",
+          "title": "Trigonometry and Polar Coordinates"
+        },
+        {
+          "code": "3.14",
+          "title": "Polar Function Graphs"
+        },
+        {
+          "code": "3.15",
+          "title": "Rates of Change in Polar Functions"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Functions Involving Parameters, Vectors, and Matrices",
+      "assessed": false,
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Parametric Functions"
+        },
+        {
+          "code": "4.2",
+          "title": "Parametric Functions Modeling Planar Motion"
+        },
+        {
+          "code": "4.3",
+          "title": "Parametric Functions and Rates of Change"
+        },
+        {
+          "code": "4.4",
+          "title": "Parametrically Defined Circles and Lines"
+        },
+        {
+          "code": "4.5",
+          "title": "Implicitly Defined Functions"
+        },
+        {
+          "code": "4.6",
+          "title": "Conic Sections"
+        },
+        {
+          "code": "4.7",
+          "title": "Parametrization of Implicitly Defined Functions"
+        },
+        {
+          "code": "4.8",
+          "title": "Vectors"
+        },
+        {
+          "code": "4.9",
+          "title": "Vector-Valued Functions"
+        },
+        {
+          "code": "4.10",
+          "title": "Matrices"
+        },
+        {
+          "code": "4.11",
+          "title": "The Inverse and Determinant of a Matrix"
+        },
+        {
+          "code": "4.12",
+          "title": "Linear Transformations and Matrices"
+        },
+        {
+          "code": "4.13",
+          "title": "Matrices as Functions"
+        },
+        {
+          "code": "4.14",
+          "title": "Matrices Modeling Contexts"
+        }
+      ]
+    }
+  ]
+}

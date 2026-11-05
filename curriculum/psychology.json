@@ -1,0 +1,188 @@
+{
+  "id": "psychology",
+  "name": "AP Psychology",
+  "ced": "Effective Fall 2024",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-psychology-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-psychology"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "psych",
+    "psychology",
+    "ap psych"
+  ],
+  "assumes": "None beyond high school reading; basic statistics for research methods.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Biological Bases of Behavior",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Interaction of Heredity and Environment"
+        },
+        {
+          "code": "1.2",
+          "title": "Overview of the Nervous System"
+        },
+        {
+          "code": "1.3",
+          "title": "The Neuron and Neural Firing"
+        },
+        {
+          "code": "1.4",
+          "title": "The Brain"
+        },
+        {
+          "code": "1.5",
+          "title": "Sleep"
+        },
+        {
+          "code": "1.6",
+          "title": "Sensation"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Cognition",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Perception"
+        },
+        {
+          "code": "2.2",
+          "title": "Thinking, Problem-Solving, Judgments, and Decision Making"
+        },
+        {
+          "code": "2.3",
+          "title": "Introduction to Memory"
+        },
+        {
+          "code": "2.4",
+          "title": "Encoding Memories"
+        },
+        {
+          "code": "2.5",
+          "title": "Storing Memories"
+        },
+        {
+          "code": "2.6",
+          "title": "Retrieving Memories"
+        },
+        {
+          "code": "2.7",
+          "title": "Forgetting and Other Memory Challenges"
+        },
+        {
+          "code": "2.8",
+          "title": "Intelligence and Achievement"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Development and Learning",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Themes and Methods in Developmental Psychology"
+        },
+        {
+          "code": "3.2",
+          "title": "Physical Development Across the Lifespan"
+        },
+        {
+          "code": "3.3",
+          "title": "Gender and Sexual Orientation"
+        },
+        {
+          "code": "3.4",
+          "title": "Cognitive Development Across the Lifespan"
+        },
+        {
+          "code": "3.5",
+          "title": "Communication and Language Development"
+        },
+        {
+          "code": "3.6",
+          "title": "Social-Emotional Development Across the Lifespan"
+        },
+        {
+          "code": "3.7",
+          "title": "Classical Conditioning"
+        },
+        {
+          "code": "3.8",
+          "title": "Operant Conditioning"
+        },
+        {
+          "code": "3.9",
+          "title": "Social, Cognitive, and Neurological Factors in Learning"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Social Psychology and Personality",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Attribution Theory and Person Perception"
+        },
+        {
+          "code": "4.2",
+          "title": "Attitude Formation and Attitude Change"
+        },
+        {
+          "code": "4.3",
+          "title": "Psychology of Social Situations"
+        },
+        {
+          "code": "4.4",
+          "title": "Psychodynamic and Humanistic Theories of Personality"
+        },
+        {
+          "code": "4.5",
+          "title": "Social-Cognitive and Trait Theories of Personality"
+        },
+        {
+          "code": "4.6",
+          "title": "Motivation"
+        },
+        {
+          "code": "4.7",
+          "title": "Emotion"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Mental and Physical Health",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Introduction to Health Psychology"
+        },
+        {
+          "code": "5.2",
+          "title": "Positive Psychology"
+        },
+        {
+          "code": "5.3",
+          "title": "Explaining and Classifying Psychological Disorders"
+        },
+        {
+          "code": "5.4",
+          "title": "Selection of Categories of Psychological Disorders"
+        },
+        {
+          "code": "5.5",
+          "title": "Treatment of Psychological Disorders"
+        }
+      ]
+    }
+  ]
+}

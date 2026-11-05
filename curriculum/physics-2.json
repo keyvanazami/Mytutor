@@ -1,0 +1,244 @@
+{
+  "id": "physics-2",
+  "name": "AP Physics 2: Algebra-Based",
+  "ced": "Effective Fall 2024",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-physics-2-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-physics-2"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "physics 2",
+    "physics two",
+    "ap physics 2"
+  ],
+  "assumes": "AP Physics 1 (or equivalent) and Algebra 2 with trigonometry. Algebra-based: no calculus.",
+  "units": [
+    {
+      "number": 9,
+      "title": "Thermodynamics",
+      "topics": [
+        {
+          "code": "9.1",
+          "title": "Kinetic Theory of Temperature and Pressure"
+        },
+        {
+          "code": "9.2",
+          "title": "The Ideal Gas Law"
+        },
+        {
+          "code": "9.3",
+          "title": "Thermal Energy Transfer and Equilibrium"
+        },
+        {
+          "code": "9.4",
+          "title": "The First Law of Thermodynamics"
+        },
+        {
+          "code": "9.5",
+          "title": "Specific Heat and Thermal Conductivity"
+        },
+        {
+          "code": "9.6",
+          "title": "Entropy and the Second Law of Thermodynamics"
+        }
+      ]
+    },
+    {
+      "number": 10,
+      "title": "Electric Force, Field, and Potential",
+      "topics": [
+        {
+          "code": "10.1",
+          "title": "Electric Charge and Electric Force"
+        },
+        {
+          "code": "10.2",
+          "title": "Conservation of Electric Charge and the Process of Charging"
+        },
+        {
+          "code": "10.3",
+          "title": "Electric Fields"
+        },
+        {
+          "code": "10.4",
+          "title": "Electric Potential Energy"
+        },
+        {
+          "code": "10.5",
+          "title": "Electric Potential"
+        },
+        {
+          "code": "10.6",
+          "title": "Capacitors"
+        },
+        {
+          "code": "10.7",
+          "title": "Conservation of Electric Energy"
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "title": "Electric Circuits",
+      "topics": [
+        {
+          "code": "11.1",
+          "title": "Electric Current"
+        },
+        {
+          "code": "11.2",
+          "title": "Simple Circuits"
+        },
+        {
+          "code": "11.3",
+          "title": "Resistance, Resistivity, and Ohm's Law"
+        },
+        {
+          "code": "11.4",
+          "title": "Electric Power"
+        },
+        {
+          "code": "11.5",
+          "title": "Compound Direct Current (DC) Circuits"
+        },
+        {
+          "code": "11.6",
+          "title": "Kirchhoff's Loop Rule"
+        },
+        {
+          "code": "11.7",
+          "title": "Kirchhoff's Junction Rule"
+        },
+        {
+          "code": "11.8",
+          "title": "Resistor-Capacitor (RC) Circuits"
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "title": "Magnetism and Electromagnetism",
+      "topics": [
+        {
+          "code": "12.1",
+          "title": "Magnetic Fields"
+        },
+        {
+          "code": "12.2",
+          "title": "Magnetism and Moving Charges"
+        },
+        {
+          "code": "12.3",
+          "title": "Magnetism and Current-Carrying Wires"
+        },
+        {
+          "code": "12.4",
+          "title": "Electromagnetic Induction and Faraday's Law"
+        }
+      ]
+    },
+    {
+      "number": 13,
+      "title": "Geometric Optics",
+      "topics": [
+        {
+          "code": "13.1",
+          "title": "Reflection"
+        },
+        {
+          "code": "13.2",
+          "title": "Images Formed by Mirrors"
+        },
+        {
+          "code": "13.3",
+          "title": "Refraction"
+        },
+        {
+          "code": "13.4",
+          "title": "Images Formed by Lenses"
+        }
+      ]
+    },
+    {
+      "number": 14,
+      "title": "Waves, Sound, and Physical Optics",
+      "topics": [
+        {
+          "code": "14.1",
+          "title": "Properties of Wave Pulses and Waves"
+        },
+        {
+          "code": "14.2",
+          "title": "Periodic Waves"
+        },
+        {
+          "code": "14.3",
+          "title": "Boundary Behavior of Waves and Polarization"
+        },
+        {
+          "code": "14.4",
+          "title": "Electromagnetic Waves"
+        },
+        {
+          "code": "14.5",
+          "title": "The Doppler Effect"
+        },
+        {
+          "code": "14.6",
+          "title": "Wave Interference and Standing Waves"
+        },
+        {
+          "code": "14.7",
+          "title": "Diffraction"
+        },
+        {
+          "code": "14.8",
+          "title": "Double-Slit Interference and Diffraction Gratings"
+        },
+        {
+          "code": "14.9",
+          "title": "Thin-Film Interference"
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "title": "Modern Physics",
+      "topics": [
+        {
+          "code": "15.1",
+          "title": "Quantum Theory and Wave-Particle Duality"
+        },
+        {
+          "code": "15.2",
+          "title": "The Bohr Model of Atomic Structure"
+        },
+        {
+          "code": "15.3",
+          "title": "Emission and Absorption Spectra"
+        },
+        {
+          "code": "15.4",
+          "title": "Blackbody Radiation"
+        },
+        {
+          "code": "15.5",
+          "title": "The Photoelectric Effect"
+        },
+        {
+          "code": "15.6",
+          "title": "Compton Scattering"
+        },
+        {
+          "code": "15.7",
+          "title": "Fission, Fusion, and Nuclear Decay"
+        },
+        {
+          "code": "15.8",
+          "title": "Types of Radioactive Decay"
+        }
+      ]
+    }
+  ]
+}
