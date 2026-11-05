@@ -309,7 +309,7 @@ class OfferWhenStrugglingTest(unittest.TestCase):
         with mock.patch.object(tutor_mode, "_ready_topics", return_value=["The unit circle", "Riemann sums"]):
             text = tutor_mode.build_tutor_system_instruction(animations=True)
         self.assertIn("The unit circle; Riemann sums", text)
-        self.assertIn("struggling a lot", text)
+        self.assertIn("a hint on it", text)
         self.assertIn("Want to see it?", text)
         with mock.patch.object(tutor_mode, "_ready_topics", return_value=["The unit circle"]):
             self.assertNotIn("Ready-made animations", tutor_mode.build_tutor_system_instruction(animations=False))

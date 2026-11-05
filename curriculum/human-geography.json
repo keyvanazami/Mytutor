@@ -1,0 +1,338 @@
+{
+  "id": "human-geography",
+  "name": "AP Human Geography",
+  "ced": "Effective Fall 2020",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-human-geography-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-human-geography"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "human geography",
+    "hug",
+    "aphg",
+    "human geo",
+    "geography"
+  ],
+  "assumes": "None beyond high school reading and map skills.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Thinking Geographically",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Introduction to Maps"
+        },
+        {
+          "code": "1.2",
+          "title": "Geographic Data"
+        },
+        {
+          "code": "1.3",
+          "title": "The Power of Geographic Data"
+        },
+        {
+          "code": "1.4",
+          "title": "Spatial Concepts"
+        },
+        {
+          "code": "1.5",
+          "title": "Human-Environmental Interaction"
+        },
+        {
+          "code": "1.6",
+          "title": "Scales of Analysis"
+        },
+        {
+          "code": "1.7",
+          "title": "Regional Analysis"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Population and Migration Patterns and Processes",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Population Distribution"
+        },
+        {
+          "code": "2.2",
+          "title": "Consequences of Population Distribution"
+        },
+        {
+          "code": "2.3",
+          "title": "Population Composition"
+        },
+        {
+          "code": "2.4",
+          "title": "Population Dynamics"
+        },
+        {
+          "code": "2.5",
+          "title": "The Demographic Transition Model"
+        },
+        {
+          "code": "2.6",
+          "title": "Malthusian Theory"
+        },
+        {
+          "code": "2.7",
+          "title": "Population Policies"
+        },
+        {
+          "code": "2.8",
+          "title": "Women and Demographic Change"
+        },
+        {
+          "code": "2.9",
+          "title": "Aging Populations"
+        },
+        {
+          "code": "2.10",
+          "title": "Causes of Migration"
+        },
+        {
+          "code": "2.11",
+          "title": "Forced and Voluntary Migration"
+        },
+        {
+          "code": "2.12",
+          "title": "Effects of Migration"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Cultural Patterns and Processes",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Introduction to Culture"
+        },
+        {
+          "code": "3.2",
+          "title": "Cultural Landscapes"
+        },
+        {
+          "code": "3.3",
+          "title": "Cultural Patterns"
+        },
+        {
+          "code": "3.4",
+          "title": "Types of Diffusion"
+        },
+        {
+          "code": "3.5",
+          "title": "Historical Causes of Diffusion"
+        },
+        {
+          "code": "3.6",
+          "title": "Contemporary Causes of Diffusion"
+        },
+        {
+          "code": "3.7",
+          "title": "Diffusion of Religion and Language"
+        },
+        {
+          "code": "3.8",
+          "title": "Effects of Diffusion"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Political Patterns and Processes",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Introduction to Political Geography"
+        },
+        {
+          "code": "4.2",
+          "title": "Political Processes"
+        },
+        {
+          "code": "4.3",
+          "title": "Political Power and Territoriality"
+        },
+        {
+          "code": "4.4",
+          "title": "Defining Political Boundaries"
+        },
+        {
+          "code": "4.5",
+          "title": "The Function of Political Boundaries",
+          "unverified": true
+        },
+        {
+          "code": "4.6",
+          "title": "Internal Boundaries"
+        },
+        {
+          "code": "4.7",
+          "title": "Forms of Governance"
+        },
+        {
+          "code": "4.8",
+          "title": "Defining Devolutionary Factors"
+        },
+        {
+          "code": "4.9",
+          "title": "Challenges to Sovereignty"
+        },
+        {
+          "code": "4.10",
+          "title": "Consequences of Centrifugal and Centripetal Forces",
+          "unverified": true
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Agriculture and Rural Land-Use Patterns and Processes",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Introduction to Agriculture"
+        },
+        {
+          "code": "5.2",
+          "title": "Settlement Patterns and Survey Methods"
+        },
+        {
+          "code": "5.3",
+          "title": "Agricultural Origins and Diffusions"
+        },
+        {
+          "code": "5.4",
+          "title": "The Second Agricultural Revolution"
+        },
+        {
+          "code": "5.5",
+          "title": "The Green Revolution"
+        },
+        {
+          "code": "5.6",
+          "title": "Agricultural Production Regions"
+        },
+        {
+          "code": "5.7",
+          "title": "Spatial Organization of Agriculture"
+        },
+        {
+          "code": "5.8",
+          "title": "Von Thünen Model"
+        },
+        {
+          "code": "5.9",
+          "title": "The Global System of Agriculture"
+        },
+        {
+          "code": "5.10",
+          "title": "Consequences of Agricultural Practices",
+          "unverified": true
+        },
+        {
+          "code": "5.11",
+          "title": "Challenges of Contemporary Agriculture"
+        },
+        {
+          "code": "5.12",
+          "title": "Women in Agriculture"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Cities and Urban Land-Use Patterns and Processes",
+      "topics": [
+        {
+          "code": "6.1",
+          "title": "The Origin and Influences of Urbanization"
+        },
+        {
+          "code": "6.2",
+          "title": "Cities Across the World"
+        },
+        {
+          "code": "6.3",
+          "title": "Cities and Globalization"
+        },
+        {
+          "code": "6.4",
+          "title": "The Size and Distribution of Cities"
+        },
+        {
+          "code": "6.5",
+          "title": "The Internal Structure of Cities"
+        },
+        {
+          "code": "6.6",
+          "title": "Density and Land Use"
+        },
+        {
+          "code": "6.7",
+          "title": "Infrastructure"
+        },
+        {
+          "code": "6.8",
+          "title": "Urban Sustainability"
+        },
+        {
+          "code": "6.9",
+          "title": "Urban Data"
+        },
+        {
+          "code": "6.10",
+          "title": "Challenges of Urban Changes"
+        },
+        {
+          "code": "6.11",
+          "title": "Challenges of Urban Sustainability",
+          "unverified": true
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Industrial and Economic Development Patterns and Processes",
+      "topics": [
+        {
+          "code": "7.1",
+          "title": "The Industrial Revolution"
+        },
+        {
+          "code": "7.2",
+          "title": "Economic Sectors and Patterns"
+        },
+        {
+          "code": "7.3",
+          "title": "Measures of Development"
+        },
+        {
+          "code": "7.4",
+          "title": "Women and Economic Development"
+        },
+        {
+          "code": "7.5",
+          "title": "Theories of Development"
+        },
+        {
+          "code": "7.6",
+          "title": "Trade and the World Economy"
+        },
+        {
+          "code": "7.7",
+          "title": "Changes as a Result of the World Economy"
+        },
+        {
+          "code": "7.8",
+          "title": "Sustainable Development"
+        }
+      ]
+    }
+  ]
+}

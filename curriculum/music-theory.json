@@ -1,0 +1,281 @@
+{
+  "id": "music-theory",
+  "name": "AP Music Theory",
+  "ced": "Effective Fall 2026",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/pdf/ap-music-theory-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-music-theory"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "music theory",
+    "music"
+  ],
+  "assumes": "Reading music notation helps; no other prerequisite.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Music Fundamentals I: Pitch, Major Scales and Key Signatures, Rhythm, Meter, and Expressive Elements",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Pitch and Pitch Notation"
+        },
+        {
+          "code": "1.2",
+          "title": "Rhythmic Values"
+        },
+        {
+          "code": "1.3",
+          "title": "Half Steps and Whole Steps"
+        },
+        {
+          "code": "1.4",
+          "title": "Major Scales and Scale Degrees"
+        },
+        {
+          "code": "1.5",
+          "title": "Major Keys and Key Signatures"
+        },
+        {
+          "code": "1.6",
+          "title": "Simple and Compound Beat Division"
+        },
+        {
+          "code": "1.7",
+          "title": "Meter and Time Signature"
+        },
+        {
+          "code": "1.8",
+          "title": "Rhythmic Patterns"
+        },
+        {
+          "code": "1.9",
+          "title": "Tempo"
+        },
+        {
+          "code": "1.10",
+          "title": "Dynamics and Articulation"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Music Fundamentals II: Minor Scales and Key Signatures, Melody, Timbre, and Texture",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Minor Scales: Natural, Harmonic, and Melodic"
+        },
+        {
+          "code": "2.2",
+          "title": "Relative Keys: Determining Relative Minor Key and Notating Key Signatures"
+        },
+        {
+          "code": "2.3",
+          "title": "Key Relationships: Parallel, Closely Related, and Distantly Related Keys"
+        },
+        {
+          "code": "2.4",
+          "title": "Other Scales: Chromatic, Whole-Tone, and Pentatonic"
+        },
+        {
+          "code": "2.5",
+          "title": "Interval Size and Quality"
+        },
+        {
+          "code": "2.6",
+          "title": "Interval Inversion and Compound Intervals"
+        },
+        {
+          "code": "2.7",
+          "title": "Transposing Instruments"
+        },
+        {
+          "code": "2.8",
+          "title": "Timbre"
+        },
+        {
+          "code": "2.9",
+          "title": "Melodic Features"
+        },
+        {
+          "code": "2.10",
+          "title": "Melodic Transposition"
+        },
+        {
+          "code": "2.11",
+          "title": "Texture and Texture Types"
+        },
+        {
+          "code": "2.12",
+          "title": "Texture Devices"
+        },
+        {
+          "code": "2.13",
+          "title": "Rhythmic Devices"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Music Fundamentals III: Triads and Seventh Chords",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Triad and Chord Qualities (M, m, d, A)"
+        },
+        {
+          "code": "3.2",
+          "title": "Diatonic Chords and Roman Numerals"
+        },
+        {
+          "code": "3.3",
+          "title": "Chord Inversions and Figures: Introduction to Figured Bass"
+        },
+        {
+          "code": "3.4",
+          "title": "Seventh Chords"
+        },
+        {
+          "code": "3.5",
+          "title": "Seventh Chord Inversions and Figures"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Harmony and Voice Leading I: Chord Function, Cadence, and Phrase",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Soprano-Bass Counterpoint"
+        },
+        {
+          "code": "4.2",
+          "title": "SATB Voice Leading"
+        },
+        {
+          "code": "4.3",
+          "title": "Harmonic Progression, Functional Harmony, and Cadences"
+        },
+        {
+          "code": "4.4",
+          "title": "Voice Leading with Seventh Chords"
+        },
+        {
+          "code": "4.5",
+          "title": "Voice Leading with Seventh Chords in Inversions"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Harmony and Voice Leading II: Chord Progressions and Predominant Function",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Adding Predominant Function IV (iv) and ii (iio) to a Melodic Phrase"
+        },
+        {
+          "code": "5.2",
+          "title": "The vi (VI) Chord"
+        },
+        {
+          "code": "5.3",
+          "title": "Predominant Seventh Chords"
+        },
+        {
+          "code": "5.4",
+          "title": "The iii (III) Chord"
+        },
+        {
+          "code": "5.5",
+          "title": "Cadences and Predominant Function"
+        },
+        {
+          "code": "5.6",
+          "title": "Cadential 6/4 Chords"
+        },
+        {
+          "code": "5.7",
+          "title": "Additional 6/4 Chords"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Harmony and Voice Leading III: Embellishments, Motives, and Melodic Devices",
+      "topics": [
+        {
+          "code": "6.1",
+          "title": "Embellishing Tones: Identifying Passing Tones and Neighbor Tones"
+        },
+        {
+          "code": "6.2",
+          "title": "Embellishing Tones: Writing Passing Tones and Neighbor Tones"
+        },
+        {
+          "code": "6.3",
+          "title": "Embellishing Tones: Identifying Anticipations, Escape Tones, Appoggiaturas, and Pedal Points"
+        },
+        {
+          "code": "6.4",
+          "title": "Embellishing Tones: Identifying and Writing Suspensions; Identifying Upward-Resolving Suspensions"
+        },
+        {
+          "code": "6.5",
+          "title": "Motive and Motivic Transformation"
+        },
+        {
+          "code": "6.6",
+          "title": "Melodic Sequence"
+        },
+        {
+          "code": "6.7",
+          "title": "Harmonic Sequence"
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Harmony and Voice Leading IV: Secondary Function",
+      "topics": [
+        {
+          "code": "7.1",
+          "title": "Tonicization through Secondary Dominant Chords"
+        },
+        {
+          "code": "7.2",
+          "title": "Part Writing of Secondary Dominant Chords"
+        },
+        {
+          "code": "7.3",
+          "title": "Tonicization through Secondary Leading Tone Chords"
+        },
+        {
+          "code": "7.4",
+          "title": "Part Writing of Secondary Leading Tone Chords"
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "title": "Modes and Form",
+      "topics": [
+        {
+          "code": "8.1",
+          "title": "Modes"
+        },
+        {
+          "code": "8.2",
+          "title": "Phrase Relationships"
+        },
+        {
+          "code": "8.3",
+          "title": "Common Formal Sections"
+        }
+      ]
+    }
+  ]
+}

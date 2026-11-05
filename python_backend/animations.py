@@ -25,6 +25,12 @@ Calculus AB/BC, rendered ahead of time) and plays a matching video at
 once instead of writing a new one. With library videos but no manim,
 only library animations are offered.
 
+Every animation it does draw is kept (animation_store.py): the video,
+its scene code and a JSON record of what it was made for (concept,
+problem, course/unit, model, render time...). Later requests, also in
+later sessions, look through those saved clips after the library and
+play a match instead of rendering again.
+
 Knobs (env): ANIMATIONS=0 turns it off, GEMINI_ANIMATION_MODEL picks the
 code model, ANIMATION_QUALITY l|m|h, ANIMATION_RENDER_TIMEOUT (seconds),
 ANIMATION_DIR, MANIM_CMD (e.g. "/path/to/venv/bin/manim"),
@@ -43,13 +49,15 @@ import shutil
 import signal
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from google.genai import types
 
-from .animation_library import LibraryMatcher, load_matcher, rendered_count
+from .animation_library import ChooseFn, LibraryMatcher, gemini_library_chooser, load_matcher, rendered_count
+from .animation_store import REUSE_ENABLED, AnimationStore
 
 log = logging.getLogger(__name__)
 
@@ -371,6 +379,7 @@ class AnimationResult:
     error: str = ""
     cached: bool = False
     library_id: str = ""  # set when the video came from the prebuilt library
+    saved: bool = False  # an earlier generated animation, played again
 
     @property
     def url(self) -> str:
@@ -390,15 +399,26 @@ class AnimationStudio:
         allow_latex: bool = False,
         attempts: int = MAX_ATTEMPTS,
         library: LibraryMatcher | None = None,
+        store: AnimationStore | None = None,
+        saved_choose: ChooseFn | None = None,
+        model: str = "",
+        quality: str = ANIMATION_QUALITY,
     ) -> None:
         self._generate = generate
         self._render = render
         self.out_dir = Path(out_dir)
         self.allow_latex = allow_latex
         self.attempts = max(1, attempts)
+        self.model = model
+        self.quality = quality
         # Prebuilt videos (animation_library.py), checked before writing one.
         self.library = library
+        # Every animation drawn here, with metadata (animation_store.py),
+        # checked after the library. Matching uses the library's model pick.
+        self.store = store if store is not None else AnimationStore(self.out_dir)
+        self._saved_choose = saved_choose if saved_choose is not None else getattr(library, "_choose", None)
         self._library_hits: dict[str, str] = {}  # request key -> library video key ("" = none)
+        self._hit_ids: dict[str, str] = {}  # request key -> library id, or "saved-<key>"
         self._lock = asyncio.Lock()
         self._jobs: dict[str, asyncio.Task] = {}
         # Live tool calls waiting on each job. A background (pre)build
@@ -406,8 +426,9 @@ class AnimationStudio:
         # may not.
         self._askers: dict[str, int] = {}
         # Problem fingerprint -> video key for prepared animations, so the
-        # same homework problem in a later session plays at once.
-        self.prepared: dict[str, str] = {}
+        # same homework problem in a later session (or after a restart)
+        # plays at once.
+        self.prepared: dict[str, str] = self.store.prepared_map()
 
     def video_path(self, key: str) -> Path:
         if self.library is not None:
@@ -422,21 +443,45 @@ class AnimationStudio:
         return self._render is not None
 
     async def lookup(self, concept: str, plan: str = "", avoid: str = "") -> str | None:
-        """The video key of a prebuilt library animation for this idea, or
-        None. Remembered per request, so asking again costs nothing."""
-        if self.library is None:
+        """The video key of a prebuilt library animation, or else of an
+        earlier saved one, for this idea; None if neither has it.
+        Remembered per request, so asking again costs nothing."""
+        if self.library is None and not self._reuse_saved:
             return None
         key = self.key_for(concept, plan, avoid)
         if key not in self._library_hits:
             try:
-                entry = await self.library.find(concept, plan, avoid)
+                entry = await self._find(concept, plan, avoid)
             except Exception:  # noqa: BLE001
                 log.exception("library lookup failed")
                 return None  # not remembered: try again next time
-            self._library_hits[key] = entry.key if entry is not None and self.library.library.has_video(entry) else ""
+            self._library_hits[key] = entry.key if entry is not None else ""
+            self._hit_ids[key] = entry.id if entry is not None else ""
             if entry is not None:
-                log.info("[animations] library hit for %r: %s", concept, entry.id)
+                log.info("[animations] reuse for %r: %s", concept, entry.id)
         return self._library_hits[key] or None
+
+    @property
+    def _reuse_saved(self) -> bool:
+        return REUSE_ENABLED and bool(self.store.all())
+
+    async def _find(self, concept: str, plan: str, avoid: str):
+        if self.library is not None:
+            entry = await self.library.find(concept, plan, avoid)
+            if entry is not None and self.library.library.has_video(entry):
+                return entry
+        if self._reuse_saved:
+            saved = LibraryMatcher(self.store.as_library(), self._saved_choose)
+            entry = await saved.find(concept, plan, avoid)
+            if entry is not None and self.store.video_path(entry.key).is_file():
+                return entry
+        return None
+
+    def remember_prepared(self, fp: str, key: str, problem: str = "") -> None:
+        """This homework problem's prepared animation is ``key`` (kept in
+        the saved clip's metadata too, so it survives a restart)."""
+        self.prepared[fp] = key
+        self.store.add_problem(key, problem, fp)
 
     def key_for(self, concept: str, plan: str = "", avoid: str = "") -> str:
         return cache_key(concept, plan, avoid, allow_latex=self.allow_latex)
@@ -450,20 +495,32 @@ class AnimationStudio:
         return self._lock.locked()
 
     async def make(
-        self, concept: str, plan: str = "", avoid: str = "", *, background: bool = False
+        self,
+        concept: str,
+        plan: str = "",
+        avoid: str = "",
+        *,
+        background: bool = False,
+        meta: dict | None = None,
     ) -> AnimationResult:
         """Draw (or fetch) the animation. ``background`` marks a prebuild
-        that nobody is watching yet, which ``cancel`` may stop."""
+        that nobody is watching yet, which ``cancel`` may stop. ``meta``
+        goes into the saved clip's record (source, problem, course, unit,
+        session_id...)."""
         key = self.key_for(concept, plan, avoid)
         if self.has_video(key):
-            return AnimationResult(True, key, cached=True)
+            self.store.record_use(key)
+            return AnimationResult(True, key, cached=True, saved=self.store.get(key) is not None)
         lib_key = await self.lookup(concept, plan, avoid)
         if lib_key:
-            entry = self.library.library.by_key(lib_key)
-            return AnimationResult(True, lib_key, cached=True, library_id=entry.id if entry else "")
+            hit = self._hit_ids.get(key, "")
+            if self.store.get(lib_key) is not None:
+                self.store.record_use(lib_key)
+                return AnimationResult(True, lib_key, cached=True, saved=True)
+            return AnimationResult(True, lib_key, cached=True, library_id=hit)
         job = self._jobs.get(key)
         if job is None:
-            job = asyncio.create_task(self._make(key, concept, plan, avoid))
+            job = asyncio.create_task(self._make(key, concept, plan, avoid, dict(meta or {})))
             self._jobs[key] = job
 
             def _done(_t: asyncio.Task, key: str = key) -> None:
@@ -489,7 +546,7 @@ class AnimationStudio:
         job.cancel()
         return True
 
-    async def _make(self, key: str, concept: str, plan: str, avoid: str) -> AnimationResult:
+    async def _make(self, key: str, concept: str, plan: str, avoid: str, meta: dict | None = None) -> AnimationResult:
         if self._render is None:
             return AnimationResult(False, key, error="not in the animation library, and manim is not installed to draw a new one")
         prompt = scene_prompt(concept, plan, avoid, allow_latex=self.allow_latex)
@@ -506,23 +563,55 @@ class AnimationStudio:
                 if problems:
                     error = "Code check failed: " + "; ".join(problems)
                 else:
+                    started = time.monotonic()
                     try:
                         await self._render(code, self.video_path(key))
                     except RenderError as err:
                         error = str(err)
                     else:
-                        self._save_code(key, code)
+                        await self._save(key, code, concept, plan, avoid, meta or {},
+                                         attempts=attempt + 1, seconds=time.monotonic() - started)
                         return AnimationResult(True, key)
                 log.warning("animation attempt %d failed: %s", attempt + 1, error)
                 ask = fix_prompt(prompt, code, error)
         return AnimationResult(False, key, error=error.splitlines()[-1] if error else "render failed")
 
-    def _save_code(self, key: str, code: str) -> None:
-        # Kept next to the video for debugging a bad animation.
+    async def _save(
+        self, key: str, code: str, concept: str, plan: str, avoid: str, meta: dict, *, attempts: int, seconds: float
+    ) -> None:
+        """Keep the scene code and a metadata record next to the video, so
+        it can be found and reused later (and debugged if it is bad)."""
+        record = {
+            "concept": concept,
+            "plan": plan,
+            "avoid": avoid,
+            "model": self.model,
+            "generator_version": GENERATOR_VERSION,
+            "latex": self.allow_latex,
+            "quality": self.quality,
+            "attempts": attempts,
+            "render_seconds": round(seconds, 2),
+            "nearest_library": self._nearest_library(concept, plan),
+            **{k: v for k, v in meta.items() if v not in (None, "")},
+        }
         try:
-            (self.out_dir / f"{key}.py").write_text(code, encoding="utf-8")
-        except OSError:
-            pass
+            await asyncio.to_thread(self.store.save, key, code, record)
+        except Exception:  # noqa: BLE001
+            log.exception("saving animation metadata failed")
+        fp = str(meta.get("problem_fingerprint") or "")
+        if fp:
+            self.prepared[fp] = key
+
+    def _nearest_library(self, concept: str, plan: str) -> str:
+        """Closest hand-written library animation (word match only), as a
+        rough topic label for the saved clip."""
+        if self.library is None:
+            return ""
+        try:
+            best = self.library.library.shortlist(f"{concept} {plan}", 1, rendered_only=False)
+        except Exception:  # noqa: BLE001
+            return ""
+        return best[0][1].id if best else ""
 
 
 def animations_off_reason(client: Any) -> str | None:
@@ -531,7 +620,7 @@ def animations_off_reason(client: Any) -> str | None:
         return "turned off (ANIMATIONS=0)"
     if client is None:
         return "no GEMINI_API_KEY"
-    if manim_command() is None and rendered_count() == 0:
+    if manim_command() is None and rendered_count() == 0 and not (REUSE_ENABLED and AnimationStore(ANIMATION_DIR).all()):
         return "manim not installed; see README"
     return None
 
@@ -541,16 +630,22 @@ def build_studio(client: Any) -> AnimationStudio | None:
     if not ANIMATIONS_ENABLED or client is None:
         return None
     library = load_matcher(client)
+    store = AnimationStore(ANIMATION_DIR)
+    saved = len(store.all())
+    log.info("[animations] %d saved generated animations in %s", saved, ANIMATION_DIR)
+    common = dict(
+        library=library, store=store, saved_choose=gemini_library_chooser(client), model=DEFAULT_ANIMATION_MODEL
+    )
     cmd = manim_command()
     if cmd is None:
-        if library is None:
+        if library is None and not (REUSE_ENABLED and saved):
             log.info("[animations] manim not found; explainWithAnimation is off (see README)")
             return None
-        log.info("[animations] manim not found; only prebuilt library animations can play")
-        return AnimationStudio(gemini_scene_writer(client), None, library=library)
+        log.info("[animations] manim not found; only library and saved animations can play")
+        return AnimationStudio(gemini_scene_writer(client), None, **common)
     latex = latex_available()
     log.info("[animations] on: %s, LaTeX %s", " ".join(cmd), "yes" if latex else "no (Text only)")
-    return AnimationStudio(gemini_scene_writer(client), manim_renderer(cmd), allow_latex=latex, library=library)
+    return AnimationStudio(gemini_scene_writer(client), manim_renderer(cmd), allow_latex=latex, **common)
 
 
 # ---------- Notes for the live tutor ----------

@@ -234,13 +234,13 @@ image photo-033.jpg
 text pending complete=False
 read photo-033.jpg
 -- 1 reading(s) land
-text answer page photo-033.jpg complete=True
+text answer page photo-033.jpg +visual-reminder complete=True
 == turn 68
 image photo-034.jpg
 text pending complete=False
 read photo-034.jpg
 -- 1 reading(s) land
-text answer page photo-034.jpg +board-reminder complete=True
+text answer page photo-034.jpg complete=True
 == turn 69
 tool explainWithAnimation ok=False error
 == turn 70

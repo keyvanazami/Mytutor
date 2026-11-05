@@ -88,8 +88,8 @@ class PromptTest(unittest.TestCase):
         self.assertIn(ANIMATION_TOOL_NAME, names(animations=True))
         self.assertNotIn(ANIMATION_TOOL_NAME, build_tutor_system_instruction())
         text = build_tutor_system_instruction(animations=True)
-        self.assertIn("really stuck", text)
-        self.assertIn("at least two", text)
+        self.assertIn("struggling with the idea itself", text)
+        self.assertIn("at least one hint on the board", text)
         self.assertIn("avoid", text)
 
     def test_openai_conversion(self):

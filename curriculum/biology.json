@@ -1,0 +1,306 @@
+{
+  "id": "biology",
+  "name": "AP Biology",
+  "ced": "Effective Fall 2025",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-biology-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-biology"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "bio",
+    "biology",
+    "ap bio"
+  ],
+  "assumes": "High school biology and chemistry; Algebra 1 for the quantitative work.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Chemistry of Life",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Structure of Water and Hydrogen Bonding"
+        },
+        {
+          "code": "1.2",
+          "title": "Elements of Life"
+        },
+        {
+          "code": "1.3",
+          "title": "Introduction to Macromolecules"
+        },
+        {
+          "code": "1.4",
+          "title": "Carbohydrates"
+        },
+        {
+          "code": "1.5",
+          "title": "Lipids"
+        },
+        {
+          "code": "1.6",
+          "title": "Nucleic Acids"
+        },
+        {
+          "code": "1.7",
+          "title": "Proteins"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Cells",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Cell Structure and Function"
+        },
+        {
+          "code": "2.2",
+          "title": "Cell Size"
+        },
+        {
+          "code": "2.3",
+          "title": "Plasma Membrane"
+        },
+        {
+          "code": "2.4",
+          "title": "Membrane Permeability"
+        },
+        {
+          "code": "2.5",
+          "title": "Membrane Transport"
+        },
+        {
+          "code": "2.6",
+          "title": "Facilitated Diffusion"
+        },
+        {
+          "code": "2.7",
+          "title": "Tonicity and Osmoregulation"
+        },
+        {
+          "code": "2.8",
+          "title": "Mechanisms of Transport"
+        },
+        {
+          "code": "2.9",
+          "title": "Cell Compartmentalization"
+        },
+        {
+          "code": "2.10",
+          "title": "Origins of Cell Compartmentalization"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Cellular Energetics",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "Enzymes"
+        },
+        {
+          "code": "3.2",
+          "title": "Environmental Impacts on Enzyme Function"
+        },
+        {
+          "code": "3.3",
+          "title": "Cellular Energy"
+        },
+        {
+          "code": "3.4",
+          "title": "Photosynthesis"
+        },
+        {
+          "code": "3.5",
+          "title": "Cellular Respiration"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Cell Communication and Cell Cycle",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Cell Communication"
+        },
+        {
+          "code": "4.2",
+          "title": "Introduction to Signal Transduction"
+        },
+        {
+          "code": "4.3",
+          "title": "Signal Transduction Pathways"
+        },
+        {
+          "code": "4.4",
+          "title": "Feedback"
+        },
+        {
+          "code": "4.5",
+          "title": "Cell Cycle"
+        },
+        {
+          "code": "4.6",
+          "title": "Regulation of Cell Cycle"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Heredity",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Meiosis"
+        },
+        {
+          "code": "5.2",
+          "title": "Meiosis and Genetic Diversity"
+        },
+        {
+          "code": "5.3",
+          "title": "Mendelian Genetics"
+        },
+        {
+          "code": "5.4",
+          "title": "Non-Mendelian Genetics"
+        },
+        {
+          "code": "5.5",
+          "title": "Environmental Effects on Phenotype"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Gene Expression and Regulation",
+      "topics": [
+        {
+          "code": "6.1",
+          "title": "DNA and RNA Structure"
+        },
+        {
+          "code": "6.2",
+          "title": "DNA Replication"
+        },
+        {
+          "code": "6.3",
+          "title": "Transcription and RNA Processing"
+        },
+        {
+          "code": "6.4",
+          "title": "Translation"
+        },
+        {
+          "code": "6.5",
+          "title": "Regulation of Gene Expression"
+        },
+        {
+          "code": "6.6",
+          "title": "Gene Expression and Cell Specialization"
+        },
+        {
+          "code": "6.7",
+          "title": "Mutations"
+        },
+        {
+          "code": "6.8",
+          "title": "Biotechnology"
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Natural Selection",
+      "topics": [
+        {
+          "code": "7.1",
+          "title": "Introduction to Natural Selection"
+        },
+        {
+          "code": "7.2",
+          "title": "Natural Selection"
+        },
+        {
+          "code": "7.3",
+          "title": "Artificial Selection"
+        },
+        {
+          "code": "7.4",
+          "title": "Population Genetics"
+        },
+        {
+          "code": "7.5",
+          "title": "Hardy-Weinberg Equilibrium"
+        },
+        {
+          "code": "7.6",
+          "title": "Evidence of Evolution"
+        },
+        {
+          "code": "7.7",
+          "title": "Common Ancestry"
+        },
+        {
+          "code": "7.8",
+          "title": "Continuing Evolution"
+        },
+        {
+          "code": "7.9",
+          "title": "Phylogeny"
+        },
+        {
+          "code": "7.10",
+          "title": "Speciation"
+        },
+        {
+          "code": "7.11",
+          "title": "Variations in Populations"
+        },
+        {
+          "code": "7.12",
+          "title": "Origins of Life on Earth"
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "title": "Ecology",
+      "topics": [
+        {
+          "code": "8.1",
+          "title": "Responses to the Environment"
+        },
+        {
+          "code": "8.2",
+          "title": "Energy Flow Through Ecosystems"
+        },
+        {
+          "code": "8.3",
+          "title": "Population Ecology"
+        },
+        {
+          "code": "8.4",
+          "title": "Effect of Density on Populations"
+        },
+        {
+          "code": "8.5",
+          "title": "Community Ecology"
+        },
+        {
+          "code": "8.6",
+          "title": "Biodiversity"
+        },
+        {
+          "code": "8.7",
+          "title": "Disruptions in Ecosystems"
+        }
+      ]
+    }
+  ]
+}

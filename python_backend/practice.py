@@ -19,6 +19,11 @@ and a tap on the board's picker comes as practice_pick; both are
 handled by tutor_session.py, which sends the board (practice_board) and
 the tool result or note. Board shapes must match frontend/board-render.js
 (practiceBoard).
+
+Each pick from a new unit also carries the College Board "covered so
+far" grounding for it (curriculum.py), so hints and the tutor's own
+problems stay within the units the student has done. The tutor's
+setCourseUnit call (homework, not practice) is answered here too.
 """
 from __future__ import annotations
 
@@ -29,6 +34,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from . import curriculum
 from .practice_problems import PROBLEMS
 
 INDEX_PATH = Path(__file__).resolve().parent.parent / "animation_library" / "index.json"
@@ -264,7 +270,8 @@ def own_problem_message(unit: Unit, examples: list[dict], topic: str) -> str:
     about = f" on '{topic}'" if topic else ""
     return (
         f"No stored problem left{about} for {unit.name}. Write one yourself: "
-        f"standard {unit.name.split(':')[0]} material, at the level asked, in "
+        f"standard {unit.name.split(':')[0]} material using only topics covered "
+        f"up to this unit, at the level asked, in "
         f"the style of these: {style}. Work out its answer for yourself first. "
         f"Then call {PROBLEM_TOOL_NAME} again with the same unit and the "
         "problem as ownProblem (plain words, math in $...$). Say nothing about "
@@ -291,6 +298,35 @@ class PracticeSession:
     level: int | None = None
     current: dict | None = None
     course: Course | None = None
+    # Course level the tutor was last grounded on (curriculum.Level), from
+    # a practice pick or setCourseUnit; the note is sent once per change.
+    course_level: Any = None
+
+    def _ground(self, level: Any) -> str:
+        """Grounding note when the level changed, else ''."""
+        if level is None:
+            return ""
+        if self.course_level is not None and self.course_level.key == level.key:
+            return ""
+        self.course_level = level
+        return curriculum.grounding_note(level)
+
+    def _ground_unit(self, unit: Unit) -> dict:
+        try:
+            note = self._ground(curriculum.level_for_practice_unit(unit.id))
+        except Exception:  # noqa: BLE001 - grounding must never break practice
+            note = ""
+        return {"grounding": note} if note else {}
+
+    def set_course_unit(self, course: Any, unit: Any) -> tuple[None, dict]:
+        """setCourseUnit: the tutor saw which AP course and unit this is."""
+        level, result = curriculum.tool_result(course, unit)
+        if level is None:
+            return None, result
+        if self.course_level is not None and self.course_level.key == level.key:
+            return None, {"ok": True, "level": level.label, "note": "Already set: keep to the same covered topics."}
+        self.course_level = level
+        return None, result
 
     # Each method returns (board or None, result for the tutor).
 
@@ -348,6 +384,7 @@ class PracticeSession:
                 "unit": unit.name,
                 "problem": own,
                 "note": PROBLEM_NOTE,
+                **self._ground_unit(unit),
             }
         pick = self._pick(unit, topic, target)
         if pick is None:
@@ -358,6 +395,7 @@ class PracticeSession:
                 "unit": unit.name,
                 "topics": list(unit.topics),
                 "message": own_problem_message(unit, examples, topic),
+                **self._ground_unit(unit),
             }
         self.used.add(pick["id"])
         self.current = pick
@@ -369,6 +407,7 @@ class PracticeSession:
             "problem": pick["problem"],
             "answer": pick["answer"],
             "note": PROBLEM_NOTE,
+            **self._ground_unit(unit),
         }
         if pick.get("bc"):
             result["bcOnly"] = True
@@ -397,6 +436,12 @@ class PracticeSession:
 
     def pick_note(self, picked: str, result: dict) -> str:
         """Note for the tutor after a tap on the picker (reply wanted)."""
+        note = self._pick_note(picked, result)
+        if result.get("grounding"):
+            note += f" ({result['grounding']})"
+        return note
+
+    def _pick_note(self, picked: str, result: dict) -> str:
         if not result.get("ok"):
             return f"(The student tapped {picked} on the board, but it didn't work: {result.get('error')}. Ask them what they'd like to practise.)"
         if result.get("pending") and "answer" in result:

@@ -1,0 +1,131 @@
+{
+  "about": "AP course structure (units and topics) from the College Board Course and Exam Descriptions. One file per course; refresh with scripts/fetch_curriculum.py.",
+  "courses": [
+    {
+      "id": "precalc",
+      "name": "AP Precalculus",
+      "ced": "Effective Fall 2026",
+      "units": 4,
+      "topics": 58
+    },
+    {
+      "id": "calc",
+      "name": "AP Calculus AB and BC",
+      "ced": "Effective Fall 2020",
+      "units": 10,
+      "topics": 111
+    },
+    {
+      "id": "stats",
+      "name": "AP Statistics",
+      "ced": "Effective Fall 2026",
+      "units": 5,
+      "topics": 55
+    },
+    {
+      "id": "physics-1",
+      "name": "AP Physics 1: Algebra-Based",
+      "ced": "Effective Fall 2024",
+      "units": 8,
+      "topics": 43
+    },
+    {
+      "id": "physics-2",
+      "name": "AP Physics 2: Algebra-Based",
+      "ced": "Effective Fall 2024",
+      "units": 7,
+      "topics": 46
+    },
+    {
+      "id": "physics-c-mech",
+      "name": "AP Physics C: Mechanics",
+      "ced": "Effective Fall 2024",
+      "units": 7,
+      "topics": 41
+    },
+    {
+      "id": "physics-c-em",
+      "name": "AP Physics C: Electricity and Magnetism",
+      "ced": "Effective Fall 2024",
+      "units": 6,
+      "topics": 31
+    },
+    {
+      "id": "chemistry",
+      "name": "AP Chemistry",
+      "ced": "Effective Fall 2024",
+      "units": 9,
+      "topics": 91
+    },
+    {
+      "id": "biology",
+      "name": "AP Biology",
+      "ced": "Effective Fall 2025",
+      "units": 8,
+      "topics": 60
+    },
+    {
+      "id": "environmental-science",
+      "name": "AP Environmental Science",
+      "ced": "Effective Fall 2026",
+      "units": 9,
+      "topics": 99
+    },
+    {
+      "id": "computer-science-a",
+      "name": "AP Computer Science A",
+      "ced": "Effective Fall 2025",
+      "units": 4,
+      "topics": 53
+    },
+    {
+      "id": "computer-science-principles",
+      "name": "AP Computer Science Principles",
+      "ced": "Effective Fall 2023",
+      "units": 5,
+      "topics": 35
+    },
+    {
+      "id": "macroeconomics",
+      "name": "AP Macroeconomics",
+      "ced": "Effective Fall 2026",
+      "units": 6,
+      "topics": 42
+    },
+    {
+      "id": "microeconomics",
+      "name": "AP Microeconomics",
+      "ced": "Effective Fall 2026",
+      "units": 6,
+      "topics": 36
+    },
+    {
+      "id": "psychology",
+      "name": "AP Psychology",
+      "ced": "Effective Fall 2024",
+      "units": 5,
+      "topics": 35
+    },
+    {
+      "id": "human-geography",
+      "name": "AP Human Geography",
+      "ced": "Effective Fall 2020",
+      "units": 7,
+      "topics": 68
+    },
+    {
+      "id": "us-government",
+      "name": "AP United States Government and Politics",
+      "ced": "Effective Fall 2026",
+      "units": 5,
+      "topics": 60
+    },
+    {
+      "id": "music-theory",
+      "name": "AP Music Theory",
+      "ced": "Effective Fall 2026",
+      "units": 8,
+      "topics": 54
+    }
+  ]
+}

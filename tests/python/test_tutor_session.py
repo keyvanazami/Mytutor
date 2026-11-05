@@ -6,7 +6,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
-from python_backend.tutor_mode import BOARD_REMINDER, BOARD_REMINDER_TURNS
+from python_backend.tutor_mode import BOARD_REMINDER, BOARD_REMINDER_TURNS, VISUAL_HELP_REMINDER
 from python_backend.tutor_session import (
     ALREADY_ANSWERED_WORDS,
     ASKED_JUST_BEFORE,
@@ -60,6 +60,33 @@ class SessionStateTest(unittest.TestCase):
         s.board_used()
         self.assertEqual(s.take_board_reminder(), "")
 
+
+    def test_stuck_student_gets_visual_reminder_once(self):
+        s = SessionState()
+        s.heard_student(1.0, reading_busy=False, text="I don't really")
+        self.assertEqual(s.take_board_reminder(), "")
+        s.heard_student(1.5, reading_busy=False, text=" get it")  # split phrase
+        self.assertTrue(s.take_board_reminder().endswith(VISUAL_HELP_REMINDER))
+        self.assertEqual(s.take_board_reminder(), "")  # once per struggle
+        # A new board after the struggle drops the reminder.
+        s.heard_student(2.0, reading_busy=False, text="I'm so confused")
+        s.board_used()
+        self.assertEqual(s.take_board_reminder(), "")
+        # The tutor's finished turn clears the words, so old ones don't count.
+        s.heard_student(3.0, reading_busy=False, text="I don't")
+        s.turn_complete()
+        s.heard_student(4.0, reading_busy=False, text=" get why")
+        self.assertEqual(s.take_board_reminder(), "")
+
+    def test_visual_reminder_beats_board_reminder(self):
+        s = SessionState()
+        for _ in range(BOARD_REMINDER_TURNS):
+            s.turn_complete()
+        s.heard_student(1.0, reading_busy=False, text="I'm stuck")
+        out = s.take_board_reminder()
+        self.assertIn(VISUAL_HELP_REMINDER, out)
+        self.assertNotIn(BOARD_REMINDER, out)
+        self.assertEqual(s.take_board_reminder(), "")
 
 class EventsTest(unittest.TestCase):
     def session(self) -> TutorSession:

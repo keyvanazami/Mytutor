@@ -1,0 +1,292 @@
+{
+  "id": "us-government",
+  "name": "AP United States Government and Politics",
+  "ced": "Effective Fall 2026",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/pdf/ap-us-government-and-politics-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-united-states-government-and-politics"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "us government",
+    "government",
+    "gov",
+    "us gov",
+    "apgov",
+    "government and politics",
+    "civics"
+  ],
+  "assumes": "None beyond high school reading.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Foundations of American Democracy",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Ideals of Democracy"
+        },
+        {
+          "code": "1.2",
+          "title": "Types of Democracy"
+        },
+        {
+          "code": "1.3",
+          "title": "Government Power and Individual Rights"
+        },
+        {
+          "code": "1.4",
+          "title": "Challenges of the Articles of Confederation"
+        },
+        {
+          "code": "1.5",
+          "title": "Ratification of the U.S. Constitution"
+        },
+        {
+          "code": "1.6",
+          "title": "Principles of American Government"
+        },
+        {
+          "code": "1.7",
+          "title": "Relationship Between the States and National Government"
+        },
+        {
+          "code": "1.8",
+          "title": "Constitutional Interpretations of Federalism"
+        },
+        {
+          "code": "1.9",
+          "title": "Federalism in Action"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Interactions Among Branches of Government",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Congress: The Senate and the House of Representatives"
+        },
+        {
+          "code": "2.2",
+          "title": "Structures, Powers, and Functions of Congress"
+        },
+        {
+          "code": "2.3",
+          "title": "Congressional Behavior"
+        },
+        {
+          "code": "2.4",
+          "title": "Roles and Powers of the President"
+        },
+        {
+          "code": "2.5",
+          "title": "Checks on the Presidency"
+        },
+        {
+          "code": "2.6",
+          "title": "Expansion of Presidential Power"
+        },
+        {
+          "code": "2.7",
+          "title": "Presidential Communication"
+        },
+        {
+          "code": "2.8",
+          "title": "The Judicial Branch"
+        },
+        {
+          "code": "2.9",
+          "title": "The Role of the Judicial Branch"
+        },
+        {
+          "code": "2.10",
+          "title": "The Court in Action"
+        },
+        {
+          "code": "2.11",
+          "title": "Checks on the Judicial Branch"
+        },
+        {
+          "code": "2.12",
+          "title": "The Bureaucracy"
+        },
+        {
+          "code": "2.13",
+          "title": "Discretionary and Rulemaking Authority"
+        },
+        {
+          "code": "2.14",
+          "title": "Holding the Bureaucracy Accountable"
+        },
+        {
+          "code": "2.15",
+          "title": "Policy and the Branches of Government"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Civil Liberties and Civil Rights",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "The Bill of Rights"
+        },
+        {
+          "code": "3.2",
+          "title": "First Amendment: Freedom of Religion"
+        },
+        {
+          "code": "3.3",
+          "title": "First Amendment: Freedom of Speech"
+        },
+        {
+          "code": "3.4",
+          "title": "First Amendment: Freedom of the Press"
+        },
+        {
+          "code": "3.5",
+          "title": "Second Amendment: Right to Bear Arms"
+        },
+        {
+          "code": "3.6",
+          "title": "Amendments: Balancing Individual Freedom with Public Order and Safety"
+        },
+        {
+          "code": "3.7",
+          "title": "Selective Incorporation"
+        },
+        {
+          "code": "3.8",
+          "title": "Amendments: Due Process and the Rights of the Accused"
+        },
+        {
+          "code": "3.9",
+          "title": "Amendments: Due Process and the Right to Privacy"
+        },
+        {
+          "code": "3.10",
+          "title": "Social Movements and Equal Protection"
+        },
+        {
+          "code": "3.11",
+          "title": "Government Responses to Social Movements"
+        },
+        {
+          "code": "3.12",
+          "title": "Balancing Minority and Majority Rights"
+        },
+        {
+          "code": "3.13",
+          "title": "Affirmative Action"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "American Political Ideologies and Beliefs",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "American Attitudes About Government and Politics"
+        },
+        {
+          "code": "4.2",
+          "title": "Political Socialization"
+        },
+        {
+          "code": "4.3",
+          "title": "Changes in Ideology"
+        },
+        {
+          "code": "4.4",
+          "title": "Influence of Political Events on Ideology"
+        },
+        {
+          "code": "4.5",
+          "title": "Measuring Public Opinion"
+        },
+        {
+          "code": "4.6",
+          "title": "Evaluating Public Opinion Data"
+        },
+        {
+          "code": "4.7",
+          "title": "Ideologies of Political Parties"
+        },
+        {
+          "code": "4.8",
+          "title": "Ideology and Policymaking"
+        },
+        {
+          "code": "4.9",
+          "title": "Ideology and Economic Policy"
+        },
+        {
+          "code": "4.10",
+          "title": "Ideology and Social Policy"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Political Participation",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Voting Rights and Models of Voting Behavior"
+        },
+        {
+          "code": "5.2",
+          "title": "Voter Turnout"
+        },
+        {
+          "code": "5.3",
+          "title": "Political Parties"
+        },
+        {
+          "code": "5.4",
+          "title": "How and Why Political Parties Change and Adapt"
+        },
+        {
+          "code": "5.5",
+          "title": "Third-Party Politics"
+        },
+        {
+          "code": "5.6",
+          "title": "Interest Groups Influencing Policymaking"
+        },
+        {
+          "code": "5.7",
+          "title": "Groups Influencing Policy Outcomes"
+        },
+        {
+          "code": "5.8",
+          "title": "Electing a President"
+        },
+        {
+          "code": "5.9",
+          "title": "Congressional Elections"
+        },
+        {
+          "code": "5.10",
+          "title": "Modern Campaigns"
+        },
+        {
+          "code": "5.11",
+          "title": "Campaign Finance"
+        },
+        {
+          "code": "5.12",
+          "title": "The Media"
+        },
+        {
+          "code": "5.13",
+          "title": "Changing Media"
+        }
+      ]
+    }
+  ]
+}

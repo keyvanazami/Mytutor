@@ -29,11 +29,13 @@ import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
 import { WATCH_DEFAULTS, createRecentFrames, createResponseWatcher } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
-import { CHARACTERS, DEFAULT_CHARACTER, avatarSvg, createAvatar, menuPick } from "/avatar.js";
+import { CHARACTERS, DEFAULT_CHARACTER, DOCK_LABELS, avatarSvg, createAvatar, dockState, menuPick } from "/avatar.js";
 
 const $ = (id) => document.getElementById(id);
 const startBtn = $("start-btn");
 const debugBtn = $("debug-btn");
+const moreBtn = $("more-btn");
+const moreMenu = $("more-menu");
 const debugPanel = $("debug-panel");
 const statusDot = $("status-dot");
 const statusText = $("status-text");
@@ -71,7 +73,30 @@ try {
   debugInitial ||= localStorage.getItem("mytutor.debug") === "1";
 } catch {}
 setDebug(debugInitial);
-debugBtn.addEventListener("click", () => setDebug(debugPanel.hidden));
+debugBtn.addEventListener("click", () => {
+  setDebug(debugPanel.hidden);
+  setMoreMenu(false);
+});
+
+// "More" menu (the ⋯ button): the tutor's voice, Debug, parent reports.
+function setMoreMenu(open) {
+  moreMenu.hidden = !open;
+  moreBtn.setAttribute("aria-expanded", String(open));
+}
+moreBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setMoreMenu(moreMenu.hidden);
+});
+moreMenu.addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", () => {
+  if (!moreMenu.hidden) setMoreMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !moreMenu.hidden) {
+    setMoreMenu(false);
+    moreBtn.focus();
+  }
+});
 
 function logEvent(msg) {
   const li = document.createElement("li");
@@ -128,6 +153,7 @@ providerSelect.addEventListener("change", () => {
 // ?voice= overrides it for one visit.
 
 const voiceSelect = $("voice-select");
+const voiceRow = $("voice-row");
 const voiceKey = () => `mytutor.voice.${provider}`;
 let voiceCatalog = null;
 
@@ -144,6 +170,7 @@ function fillVoices() {
   const entry = voiceCatalog?.[provider];
   if (!entry?.voices?.length) {
     voiceSelect.hidden = true;
+    voiceRow.hidden = true;
     return;
   }
   const def = entry.default;
@@ -157,6 +184,7 @@ function fillVoices() {
   const match = entry.voices.find((v) => v.id.toLowerCase() === want && v.id !== def);
   voiceSelect.value = match ? match.id : "";
   voiceSelect.hidden = false;
+  voiceRow.hidden = false;
 }
 
 voiceSelect.addEventListener("change", () => {
@@ -455,8 +483,20 @@ const pageImage = $("page-image");
 const pageEmpty = $("page-empty");
 const PAGE_PANE_KEY = "mytutor.pagePane";
 
+// The pane only takes room once there is a page to show (the camera's
+// first frame); until then the board has the whole width. On a phone it is
+// a snapshot in the board's corner; tapping it makes it big (and back).
+let pagePaneWanted = true;
+let pageShown = false;
+
+function applyPagePane() {
+  pagePane.hidden = !(pagePaneWanted && pageShown);
+  if (pagePane.hidden) pagePane.classList.remove("is-big");
+}
+
 function setPagePane(on) {
-  pagePane.hidden = !on;
+  pagePaneWanted = on;
+  applyPagePane();
   pageBtn.setAttribute("aria-pressed", String(on));
   try {
     localStorage.setItem(PAGE_PANE_KEY, on ? "1" : "0");
@@ -469,13 +509,25 @@ try {
 } catch {}
 if (params.has("page")) pagePaneInitial = params.get("page") !== "0";
 setPagePane(pagePaneInitial);
-pageBtn.addEventListener("click", () => setPagePane(pagePane.hidden));
-$("page-hide").addEventListener("click", () => setPagePane(false));
+pageBtn.addEventListener("click", () => setPagePane(!pagePaneWanted));
+$("page-hide").addEventListener("click", (e) => {
+  e.stopPropagation();
+  setPagePane(false);
+});
+pagePane.addEventListener("click", (e) => {
+  if (e.target.closest("button")) return;
+  if (matchMedia("(max-width: 760px)").matches) pagePane.classList.toggle("is-big");
+});
 
 function showOnPane(src) {
   pageImage.src = src;
   pageImage.hidden = false;
   pageEmpty.hidden = true;
+  pagePane.dataset.empty = "false";
+  if (!pageShown) {
+    pageShown = true;
+    applyPagePane();
+  }
 }
 
 paperPreview.addEventListener("load", () => {
@@ -525,7 +577,7 @@ const pageLive = (() => {
     const started = performance.now();
     try {
       if (!paperCamera.isOpen || document.hidden) return;
-      const wantPane = !pagePane.hidden;
+      const wantPane = pagePaneWanted;
       const wantRecent = recent.due(started);
       if (!wantPane && !wantRecent) return;
       const canvas = paperCamera.liveFrame();
@@ -698,11 +750,16 @@ function dispatchTool(call) {
     pushTranscript("tool", `explainWithAnimation(${call.args?.concept ?? ""})`);
     return null;
   }
-  if (call.name === "showPracticeMenu" || call.name === "givePracticeProblem") {
+  if (call.name === "showPracticeMenu" || call.name === "givePracticeProblem" || call.name === "setCourseUnit") {
     // Practice mode: the server picks the menu or problem, sends the
-    // board (practice_board) and answers the call itself.
+    // board (practice_board) and answers the call itself. setCourseUnit
+    // (AP course and unit, python_backend/curriculum.py) goes the same way.
     wsSend({ type: "practice_request", id: call.id, name: call.name, args: call.args ?? {} });
     const a = call.args ?? {};
+    if (call.name === "setCourseUnit") {
+      pushTranscript("tool", `setCourseUnit(${a.course ?? ""}, ${a.unit ?? ""})`);
+      return null;
+    }
     pushTranscript("tool", `${call.name}(${a.unit ?? a.course ?? ""}${a.topic ? `, ${a.topic}` : ""}${a.difficulty ? `, ${a.difficulty}` : ""})`);
     return null;
   }
@@ -838,31 +895,64 @@ const focusWatch = (() => {
 
 const tutorBar = $("tutor-bar");
 const avatarBtn = $("avatar-btn");
-const avatar = createAvatar($("avatar"), $("avatar-label"));
+const avatarEl = $("avatar");
+const avatar = createAvatar(avatarEl, null);
+const avatarBtnFace = $("avatar-btn-face");
+const micState = $("mic-state");
+const micHint = $("mic-hint");
+let dockShown = null;
 const AVATAR_KEY = "mytutor.avatar";
 let avatarFrame = null;
 
-function avatarTick() {
-  avatar.update({
+// The tutor bar is always there: the face (optional), a caption of what
+// the tutor is saying, and the big Start / mic button whose look and
+// label follow who has the floor (dockState in avatar.js).
+let avatarOn = true;
+
+function tutorState() {
+  return {
     live,
+    connected,
     speaking: activeSources.length > 0,
     listening: gate.isOpen,
     thinking: thinking.thinking,
     looking: lookingAtPage,
-    level: playbackAnalyser ? playbackRms() : 0,
-  });
+  };
+}
+
+function showDockState(st) {
+  const d = dockState(st);
+  if (d === dockShown) return;
+  dockShown = d;
+  tutorBar.dataset.state = d;
+  const label = DOCK_LABELS[d];
+  micState.textContent = label.state;
+  micHint.textContent = label.hint;
+  startBtn.setAttribute("aria-label", live ? "Stop the session" : "Start");
+  startBtn.title = live ? "Stop the session" : "Start talking to your tutor";
+}
+
+function avatarTick() {
+  const st = tutorState();
+  showDockState(st);
+  if (avatarOn) avatar.update({ ...st, level: playbackAnalyser ? playbackRms() : 0 });
   avatarFrame = requestAnimationFrame(avatarTick);
 }
 
 function setAvatar(on) {
-  tutorBar.hidden = !on;
+  avatarOn = on;
+  avatarEl.hidden = !on;
   document.body.classList.toggle("has-avatar", on);
   avatarBtn.setAttribute("aria-pressed", String(on));
   try {
     localStorage.setItem(AVATAR_KEY, on ? "1" : "0");
   } catch {}
-  cancelAnimationFrame(avatarFrame);
-  avatarFrame = on ? requestAnimationFrame(avatarTick) : null;
+  if (avatarFrame === null) avatarFrame = requestAnimationFrame(avatarTick);
+}
+
+function showCharacterName() {
+  $("tutor-name").textContent = avatar.character.name;
+  avatarBtnFace.innerHTML = avatarSvg(avatar.character, "avbtn");
 }
 
 // Avatar menu (the Avatar button opens it): who the tutor looks like. The
@@ -873,7 +963,7 @@ const avatarMenu = $("avatar-menu");
 const CHARACTER_KEY = "mytutor.character";
 
 function fillAvatarMenu() {
-  const showing = !tutorBar.hidden;
+  const showing = avatarOn;
   const current = avatar.character.id;
   avatarMenu.replaceChildren(
     ...CHARACTERS.map((c) => {
@@ -913,8 +1003,9 @@ avatarMenu.addEventListener("click", (e) => {
   e.stopPropagation();
   const item = e.target.closest(".avatar-menu-item");
   if (!item) return;
-  const next = menuPick({ current: avatar.character.id, visible: !tutorBar.hidden }, item.dataset.character);
+  const next = menuPick({ current: avatar.character.id, visible: avatarOn }, item.dataset.character);
   const c = avatar.setCharacter(next.character);
+  showCharacterName();
   try {
     localStorage.setItem(CHARACTER_KEY, c.id);
   } catch {}
@@ -938,11 +1029,13 @@ try {
 } catch {}
 if (params.get("character")) characterInitial = params.get("character");
 avatar.setCharacter(characterInitial);
+showCharacterName();
 
 // ---------- Session ----------
 
 let ws = null;
 let live = false;
+let connected = false; // the voice model's session is open
 let captureId = null;
 
 function wsSend(obj) {
@@ -952,6 +1045,7 @@ function wsSend(obj) {
 function handleServerMessage(msg) {
   switch (msg.type) {
     case "live_open":
+      connected = true;
       setStatus(`Live on ${PROVIDER_LABELS[msg.provider] ?? msg.provider}`, "live");
       logEvent(`session open (${msg.provider}${msg.voice ? `, voice ${msg.voice}` : ""})`);
       if ($("prebuild-status")) $("prebuild-status").textContent = "none yet";
@@ -1028,6 +1122,7 @@ function handleServerMessage(msg) {
       const board = practiceBoard(msg.board);
       if (!board) break;
       showBoard(board);
+      if (board.kind === "practice_problem") showCourseChip(board.heading);
       logEvent(`practice: ${board.kind === "practice_menu" ? board.title : board.heading}`);
       break;
     }
@@ -1049,7 +1144,11 @@ function handleServerMessage(msg) {
       if (sc?.turnComplete) latency.turnEnd();
       // A unit picked before Start goes in once the greeting is done.
       if (sc?.turnComplete) sendPendingPractice();
-      if (typeof sc?.outputTranscription?.text === "string") pushTranscript("tutor", sc.outputTranscription.text);
+      if (typeof sc?.outputTranscription?.text === "string") {
+        pushTranscript("tutor", sc.outputTranscription.text);
+        showCaption(sc.outputTranscription.text);
+      }
+      if (sc?.turnComplete || sc?.interrupted) captionFresh = true;
       if (typeof sc?.inputTranscription?.text === "string") pushTranscript("user", sc.inputTranscription.text);
       for (const call of extractToolCalls(msg.payload)) {
         thinking.toolStarted();
@@ -1065,10 +1164,41 @@ function handleServerMessage(msg) {
   }
 }
 
+// Caption under the board: the tutor's current sentence(s), streamed in
+// as Live transcribes them; a new tutor turn starts a fresh caption.
+const captionText = $("caption-text");
+let captionFresh = true;
+function showCaption(text, { fresh = false } = {}) {
+  if (fresh || captionFresh) {
+    captionText.textContent = text.trimStart();
+    captionFresh = false;
+  } else {
+    captionText.textContent += text;
+  }
+  // Keep the newest words in view when the caption is longer than its box.
+  const box = captionText.parentElement;
+  box.scrollTop = box.scrollHeight;
+}
+
+// Course chip in the top bar: which course and unit, and how many
+// problems this session.
+const courseChip = $("course-chip");
+let problemCount = 0;
+function showCourseChip(heading) {
+  if (!heading) return;
+  problemCount += 1;
+  courseChip.textContent = `${heading} · problem ${problemCount}`;
+  courseChip.hidden = false;
+}
+
 async function startSession() {
   if (live) return;
   live = true;
-  startBtn.textContent = "Stop";
+  connected = false;
+  problemCount = 0;
+  courseChip.hidden = true;
+  showCaption("Hi! One moment while I connect.", { fresh: true });
+  captionFresh = true;
   startBtn.classList.add("is-live");
   setStatus(`Connecting to ${PROVIDER_LABELS[provider]}…`);
   idleBoard("Connecting…");
@@ -1100,9 +1230,11 @@ async function startSession() {
 
 function stopSession(boardText = "Tap Start and say hi.") {
   live = false;
+  connected = false;
   pendingPractice = null;
-  startBtn.textContent = "Start";
   startBtn.classList.remove("is-live");
+  showCaption(boardText, { fresh: true });
+  captionFresh = true;
   closeMic();
   paperWatch.stop();
   pageLive.stop();

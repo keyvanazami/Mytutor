@@ -1,0 +1,180 @@
+{
+  "id": "physics-c-em",
+  "name": "AP Physics C: Electricity and Magnetism",
+  "ced": "Effective Fall 2024",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-physics-c-electricity-and-magnetism-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-physics-c-electricity-and-magnetism"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "physics c e&m",
+    "physics c em",
+    "electricity and magnetism",
+    "e&m",
+    "physics c electricity"
+  ],
+  "assumes": "AP Physics C: Mechanics (or equivalent) and calculus, taken before or alongside.",
+  "units": [
+    {
+      "number": 8,
+      "title": "Electric Charges, Fields, and Gauss's Law",
+      "topics": [
+        {
+          "code": "8.1",
+          "title": "Electric Charge and Electric Force"
+        },
+        {
+          "code": "8.2",
+          "title": "Conservation of Electric Charge and the Process of Charging"
+        },
+        {
+          "code": "8.3",
+          "title": "Electric Fields"
+        },
+        {
+          "code": "8.4",
+          "title": "Electric Fields of Charge Distributions"
+        },
+        {
+          "code": "8.5",
+          "title": "Electric Flux"
+        },
+        {
+          "code": "8.6",
+          "title": "Gauss's Law"
+        }
+      ]
+    },
+    {
+      "number": 9,
+      "title": "Electric Potential",
+      "topics": [
+        {
+          "code": "9.1",
+          "title": "Electric Potential Energy"
+        },
+        {
+          "code": "9.2",
+          "title": "Electric Potential"
+        },
+        {
+          "code": "9.3",
+          "title": "Conservation of Electric Energy"
+        }
+      ]
+    },
+    {
+      "number": 10,
+      "title": "Conductors and Capacitors",
+      "topics": [
+        {
+          "code": "10.1",
+          "title": "Electrostatics with Conductors"
+        },
+        {
+          "code": "10.2",
+          "title": "Redistribution of Charge between Conductors"
+        },
+        {
+          "code": "10.3",
+          "title": "Capacitors"
+        },
+        {
+          "code": "10.4",
+          "title": "Dielectrics"
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "title": "Electric Circuits",
+      "topics": [
+        {
+          "code": "11.1",
+          "title": "Electric Current"
+        },
+        {
+          "code": "11.2",
+          "title": "Simple Circuits"
+        },
+        {
+          "code": "11.3",
+          "title": "Resistance, Resistivity, and Ohm's Law"
+        },
+        {
+          "code": "11.4",
+          "title": "Electric Power"
+        },
+        {
+          "code": "11.5",
+          "title": "Compound Direct Current Circuits"
+        },
+        {
+          "code": "11.6",
+          "title": "Kirchhoff's Loop Rule"
+        },
+        {
+          "code": "11.7",
+          "title": "Kirchhoff's Junction Rule"
+        },
+        {
+          "code": "11.8",
+          "title": "Resistor Capacitor (RC) Circuits"
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "title": "Magnetic Fields and Electromagnetism",
+      "topics": [
+        {
+          "code": "12.1",
+          "title": "Magnetic Fields"
+        },
+        {
+          "code": "12.2",
+          "title": "Magnetism and Moving Charges"
+        },
+        {
+          "code": "12.3",
+          "title": "Magnetic Fields of Current-Carrying Wires and the Biot-Savart Law"
+        },
+        {
+          "code": "12.4",
+          "title": "Ampère's Law"
+        }
+      ]
+    },
+    {
+      "number": 13,
+      "title": "Electromagnetic Induction",
+      "topics": [
+        {
+          "code": "13.1",
+          "title": "Magnetic Flux"
+        },
+        {
+          "code": "13.2",
+          "title": "Electromagnetic Induction"
+        },
+        {
+          "code": "13.3",
+          "title": "Induced Currents and Magnetic Forces"
+        },
+        {
+          "code": "13.4",
+          "title": "Inductance"
+        },
+        {
+          "code": "13.5",
+          "title": "Circuits with Resistors and Inductors (LR Circuits)"
+        },
+        {
+          "code": "13.6",
+          "title": "Circuits with Capacitors and Inductors (LC Circuits)"
+        }
+      ]
+    }
+  ]
+}

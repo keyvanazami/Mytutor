@@ -1,0 +1,199 @@
+{
+  "id": "microeconomics",
+  "name": "AP Microeconomics",
+  "ced": "Effective Fall 2026",
+  "sources": {
+    "ced_pdf": "https://apcentral.collegeboard.org/media/pdf/ap-microeconomics-course-and-exam-description.pdf",
+    "course_page": "https://apcentral.collegeboard.org/courses/ap-microeconomics"
+  },
+  "fetched": "2026-11-05",
+  "aliases": [
+    "micro",
+    "microeconomics",
+    "micro econ"
+  ],
+  "assumes": "Algebra 1 and reading graphs. No calculus.",
+  "units": [
+    {
+      "number": 1,
+      "title": "Basic Economic Concepts",
+      "topics": [
+        {
+          "code": "1.1",
+          "title": "Scarcity"
+        },
+        {
+          "code": "1.2",
+          "title": "Resource Allocation and Economic Systems"
+        },
+        {
+          "code": "1.3",
+          "title": "Production Possibilities Curve"
+        },
+        {
+          "code": "1.4",
+          "title": "Comparative Advantage and Trade"
+        },
+        {
+          "code": "1.5",
+          "title": "Cost-Benefit Analysis"
+        },
+        {
+          "code": "1.6",
+          "title": "Marginal Analysis and Consumer Choice"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Supply and Demand",
+      "topics": [
+        {
+          "code": "2.1",
+          "title": "Demand"
+        },
+        {
+          "code": "2.2",
+          "title": "Supply"
+        },
+        {
+          "code": "2.3",
+          "title": "Price Elasticity of Demand"
+        },
+        {
+          "code": "2.4",
+          "title": "Price Elasticity of Supply"
+        },
+        {
+          "code": "2.5",
+          "title": "Other Elasticities"
+        },
+        {
+          "code": "2.6",
+          "title": "Market Equilibrium and Consumer and Producer Surplus"
+        },
+        {
+          "code": "2.7",
+          "title": "Market Disequilibrium and Changes in Equilibrium"
+        },
+        {
+          "code": "2.8",
+          "title": "The Effects of Government Intervention in Markets"
+        },
+        {
+          "code": "2.9",
+          "title": "International Trade and Public Policy"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Production, Cost, and the Perfect Competition Model",
+      "topics": [
+        {
+          "code": "3.1",
+          "title": "The Production Function"
+        },
+        {
+          "code": "3.2",
+          "title": "Short-Run Production Costs"
+        },
+        {
+          "code": "3.3",
+          "title": "Long-Run Production Costs"
+        },
+        {
+          "code": "3.4",
+          "title": "Types of Profit"
+        },
+        {
+          "code": "3.5",
+          "title": "Profit Maximization"
+        },
+        {
+          "code": "3.6",
+          "title": "Firms' Short-Run Decisions to Produce and Long-Run Decisions to Enter or Exit a Market"
+        },
+        {
+          "code": "3.7",
+          "title": "Perfect Competition"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Imperfect Competition",
+      "topics": [
+        {
+          "code": "4.1",
+          "title": "Introduction to Imperfectly Competitive Markets"
+        },
+        {
+          "code": "4.2",
+          "title": "Monopoly"
+        },
+        {
+          "code": "4.3",
+          "title": "Price Discrimination"
+        },
+        {
+          "code": "4.4",
+          "title": "Monopolistic Competition"
+        },
+        {
+          "code": "4.5",
+          "title": "Oligopoly and Game Theory"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "Factor Markets",
+      "topics": [
+        {
+          "code": "5.1",
+          "title": "Introduction to Factor Markets"
+        },
+        {
+          "code": "5.2",
+          "title": "Changes in Factor Demand and Factor Supply"
+        },
+        {
+          "code": "5.3",
+          "title": "Profit-Maximizing Behavior in Perfectly Competitive Factor Markets"
+        },
+        {
+          "code": "5.4",
+          "title": "Monopsonistic Markets"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Market Failure and the Role of Government",
+      "topics": [
+        {
+          "code": "6.1",
+          "title": "Socially Efficient and Inefficient Market Outcomes"
+        },
+        {
+          "code": "6.2",
+          "title": "Externalities"
+        },
+        {
+          "code": "6.3",
+          "title": "Public and Private Goods"
+        },
+        {
+          "code": "6.4",
+          "title": "The Effects of Government Intervention in Different Market Structures"
+        },
+        {
+          "code": "6.5",
+          "title": "Inequality",
+          "unverified": true
+        }
+      ]
+    }
+  ]
+}

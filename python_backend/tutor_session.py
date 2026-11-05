@@ -60,6 +60,7 @@ from .paper_reader import (
     reading_note,
     tool_page_text,
 )
+from .curriculum import TOOL_NAME as COURSE_UNIT_TOOL_NAME
 from .practice import MENU_TOOL_NAME, PROBLEM_TOOL_NAME, PracticeSession
 from .session_capture import SessionCapture
 from .tutor_mode import (
@@ -69,8 +70,10 @@ from .tutor_mode import (
     BOARD_SHOWN_NOTE,
     BOARD_TOOL_NAMES,
     PAPER_NUDGE_TEXT,
+    VISUAL_HELP_REMINDER,
     focus_away_text,
     focus_back_text,
+    sounds_stuck,
 )
 from .tutor_transcript import TutorTranscript
 
@@ -191,6 +194,11 @@ class SessionState:
     # Tutor turns since the board last changed; the next page note
     # carries BOARD_REMINDER once it reaches BOARD_REMINDER_TURNS.
     turns_since_board: int = 0
+    # The student's words since the tutor last finished a turn, and
+    # whether they said they are stuck (sounds_stuck) with no new board
+    # since: the next page note then carries VISUAL_HELP_REMINDER.
+    student_words: str = ""
+    struggling: bool = False
     # The student spoke while a page was being read: the tutor was told
     # to only say "let me look", so the reading must ask for the answer.
     owes_answer: bool = False
@@ -208,11 +216,17 @@ class SessionState:
 
     # ---- from the live model's messages ----
 
-    def heard_student(self, now: float, reading_busy: bool) -> None:
+    def heard_student(self, now: float, reading_busy: bool, text: str = "") -> None:
         self.last_heard_at = now
         self.tutor_words_since_heard = 0
         if reading_busy:
             self.owes_answer = True
+        if text:
+            # Transcription comes in pieces; join them so a phrase split
+            # across two pieces still counts.
+            self.student_words = (self.student_words + text)[-400:]
+            if sounds_stuck(self.student_words):
+                self.struggling = True
 
     def tutor_speaking(self) -> None:
         self.tutor_idle.clear()
@@ -222,9 +236,12 @@ class SessionState:
 
     def board_used(self) -> None:
         self.turns_since_board = 0
+        self.struggling = False
+        self.student_words = ""
 
     def turn_complete(self) -> None:
         self.turns_since_board += 1
+        self.student_words = ""
 
     def turn_over(self) -> None:
         """Turn complete or interrupted."""
@@ -251,7 +268,13 @@ class SessionState:
         return True
 
     def take_board_reminder(self) -> str:
-        """BOARD_REMINDER for the next page note, once enough plain turns went by."""
+        """VISUAL_HELP_REMINDER for the next page note when the student
+        said they are stuck, else BOARD_REMINDER once enough plain turns
+        went by."""
+        if self.struggling:
+            self.struggling = False
+            self.turns_since_board = 0
+            return "\n\n" + VISUAL_HELP_REMINDER
         if self.turns_since_board < BOARD_REMINDER_TURNS:
             return ""
         self.turns_since_board = 0
@@ -361,6 +384,7 @@ class TutorSession:
                 gemini_problem_identifier(self.gemini_client),
                 status=self.send,
                 on_ready=self.prepared_ready,
+                meta=self.animation_meta,
             )
             self.listeners.append(PrebuildOnReading(self.prebuilder))
 
@@ -463,6 +487,7 @@ class TutorSession:
             state.heard_student(
                 asyncio.get_running_loop().time(),
                 self.paper is not None and self.paper.reader.busy,
+                str(heard.get("text") or ""),
             )
         if sc.get("modelTurn") or sc.get("outputTranscription"):
             state.tutor_speaking()
@@ -646,6 +671,9 @@ class TutorSession:
                 difficulty=str(args.get("difficulty") or "same"),
                 own_problem=str(args.get("ownProblem") or ""),
             )
+        elif name == COURSE_UNIT_TOOL_NAME:
+            # AP course and unit seen on the page (curriculum.py): no board.
+            board, result = practice.set_course_unit(args.get("course"), args.get("unit"))
         else:
             board, result = None, {"ok": False, "error": f"unknown tool: {name}"}
         if board is not None:
@@ -681,6 +709,23 @@ class TutorSession:
         await self.note(practice.pick_note(picked, result), "practice_pick", reply=True)
 
     # ---- animations ----
+
+    def animation_meta(self) -> dict:
+        """What the session knows for a saved animation's record
+        (animation_store.py): Debug capture id, practice course and unit."""
+        meta: dict = {}
+        if self.capture is not None:
+            meta["session_id"] = getattr(self.capture, "session_id", "") or ""
+        practice = self.practice
+        if practice is not None:
+            current = practice.current or {}
+            unit = practice.catalog.units.get(str(current.get("unit") or "")) if current else None
+            if unit is not None:
+                meta["unit"] = unit.name
+            course = practice.course
+            if course is not None:
+                meta["course"] = course.name
+        return meta
 
     async def prepared_ready(self, problem: Any) -> None:
         # Quietly let the tutor know it can offer the animation.
@@ -729,11 +774,12 @@ class TutorSession:
             response = {"ok": False, "error": "concept is empty"}
         elif state.anim_drawing:
             response = {"ok": False, "error": "An animation is already being drawn; wait for its note."}
-        elif state.anim_count >= ANIMATIONS_PER_SESSION:
+        elif prepared is None and state.anim_count >= ANIMATIONS_PER_SESSION:
+            # A prepared one is already drawn (or being drawn) in the
+            # background, so it costs nothing extra and isn't capped.
             response = {"ok": False, "error": "No more animations this session; use showOnBoard."}
         elif prepared is not None:
             state.anim_drawing = True
-            state.anim_count += 1
             prepared.shown = True
             ready = prepared.state == "ready"
             response = {
@@ -751,7 +797,8 @@ class TutorSession:
             await self.send({"type": "animation_status", "state": "drawing", "concept": concept})
             # Don't make the student wait behind a background build.
             paused = prebuilder is not None and prebuilder.pause_for_live()
-            self.spawn(self.make_animation(concept, self.studio.make(concept, plan, avoid), paused))
+            meta = {**self.animation_meta(), "source": "live"}
+            self.spawn(self.make_animation(concept, self.studio.make(concept, plan, avoid, meta=meta), paused))
         await self.session.send_tool_response(
             function_responses=[{"id": call_id, "name": ANIMATION_TOOL_NAME, "response": response}]
         )
