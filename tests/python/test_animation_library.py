@@ -46,7 +46,7 @@ class IndexTest(unittest.TestCase):
     def test_every_entry_points_at_a_real_scene(self):
         ids = [e["id"] for e in self.entries]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertGreaterEqual(len(ids), 70)
+        self.assertGreaterEqual(len(ids), 340)
         for e in self.entries:
             scene = LIB / e["scene_file"]
             self.assertTrue(scene.is_file(), e["id"])
@@ -55,7 +55,8 @@ class IndexTest(unittest.TestCase):
             self.assertEqual(classes, [e["scene_class"]], e["id"])
             self.assertEqual(e["video"], f"videos/{e['id']}.mp4")
             self.assertTrue(e["tags"] and e["concept"] and e["description"], e["id"])
-            self.assertTrue(set(e["courses"]) <= {"AP Precalculus", "AP Calculus AB", "AP Calculus BC", "AP Statistics"}, e["id"])
+            self.assertTrue(set(e["courses"]) <= set(_script().COURSE_ORDER), e["id"])
+            self.assertTrue(e["course_ids"], e["id"])
 
     def test_covers_every_course_unit(self):
         units = {e["unit"].split(":")[0] for e in self.entries}
@@ -65,6 +66,14 @@ class IndexTest(unittest.TestCase):
             self.assertIn(f"Precalc {n}", units)
         for n in range(1, 10):
             self.assertIn(f"Stats {n}", units)
+        # The other AP courses, by College Board CED unit number.
+        expected = {"Mech": range(1, 9), "Phys": range(9, 16), "EM": range(8, 14), "Chem": range(1, 10),
+                    "Bio": range(1, 9), "EnvSci": range(1, 10), "CSA": range(1, 5), "CSP": range(1, 6),
+                    "Micro": range(1, 7), "Macro": range(2, 7), "Psych": range(1, 6), "HuGeo": range(1, 8),
+                    "Gov": range(1, 6)}
+        for prefix, numbers in expected.items():
+            for n in numbers:
+                self.assertIn(f"{prefix} {n}", units)
 
     def test_scenes_only_use_text_so_no_latex_is_needed(self):
         for e in self.entries:
@@ -328,3 +337,35 @@ class OfferWhenStrugglingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CurriculumGroundingTest(unittest.TestCase):
+    """Scenes of the non-math courses cite real College Board CED units and
+    topic codes (curriculum/<course id>.json). Skipped until curriculum/
+    is in the checkout; the math courses are checked by test_curriculum.py."""
+
+    MATH = {"precalc", "calc", "stats"}
+
+    def test_scene_units_and_topics_exist_in_the_ced(self):
+        cur = REPO / "curriculum"
+        if not cur.is_dir():
+            self.skipTest("curriculum/ not present")
+        entries = json.loads((LIB / "index.json").read_text(encoding="utf-8"))["animations"]
+        checked = 0
+        for e in entries:
+            number = int(e["unit"].split(":")[0].split()[-1])
+            title = e["unit"].split(":", 1)[1].strip()
+            for cid in e["course_ids"]:
+                if cid in self.MATH:
+                    continue
+                path = cur / f"{cid}.json"
+                self.assertTrue(path.is_file(), (e["id"], cid))
+                course = json.loads(path.read_text(encoding="utf-8"))
+                unit = next((u for u in course["units"] if u["number"] == number), None)
+                self.assertIsNotNone(unit, (e["id"], cid, number))
+                self.assertEqual(title.lower(), unit["title"].lower(), (e["id"], cid))
+                codes = {t["code"] for t in unit["topics"]}
+                for code in e.get("ced_topics") or []:
+                    self.assertIn(code, codes, (e["id"], cid))
+                checked += 1
+        self.assertGreater(checked, 0)

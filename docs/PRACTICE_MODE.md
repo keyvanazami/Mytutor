@@ -24,14 +24,27 @@ unit list as the animations:
 - AP Precalculus, units 1-3
 - AP Calculus AB / BC, units 1-10 (9 and 10 are marked "BC only")
 - AP Statistics, units 1-9
+- AP Physics 1, units 1-8, and AP Physics C: Mechanics, units 1-7 (they
+  share the "Mech" scenes; C Mechanics has extra calculus ones)
+- AP Physics 2, units 9-15, and AP Physics C: E&M, units 8-13 (CED numbering)
+- AP Chemistry 1-9, AP Biology 1-8, AP Environmental Science 1-9
+- AP Computer Science A 1-4 (2025 CED), AP Computer Science Principles 1-5
+- AP Microeconomics 1-6, AP Macroeconomics 1-6 (unit 1 shared with micro)
+- AP Psychology 1-5, AP Human Geography 1-7, AP US Government 1-5,
+  AP Music Theory 1 and 3
+
+Which library units feed which course is `COURSES` in
+`python_backend/practice.py` (unit-name prefix plus the scene's course
+list).
 
 Add a unit to the library and it shows up in the picker; give it problems
 in the bank too.
 
 ## Where the problems come from
 
-`python_backend/practice_problems.py` holds hand-written problems, 3 to 6
-per unit, each with a level (1 warm-up, 2 standard, 3 exam style) and an
+`python_backend/practice_problems.py` holds hand-written math problems, 3
+to 6 per unit, and `python_backend/practice_bank/<course id>.py` the other
+courses' (2 to 7 per unit; a problem may list `also` units it suits), each with a level (1 warm-up, 2 standard, 3 exam style) and an
 answer the tutor uses only to check work. A session starts at a warm-up
 and moves with the tutor's `difficulty` (`easier`, `same`, `harder`),
 never repeating a problem. When a unit runs out, or the student asks for

@@ -3,9 +3,9 @@ poses problems from the unit the student picks.
 
 The catalogue is the animation library's index (animation_library/
 index.json): its units are the College Board course units, so practice
-stays on standard material. Courses are worked out from the unit names
-("Precalc N", "Calc N", "Stats N"); a Calc unit whose animations are all
-BC-only is marked BC.
+stays on standard material. Courses (COURSES) are worked out from the
+unit-name prefixes ("Calc N", "Chem N", "Mech N"...) and each scene's
+course list; a Calc unit whose animations are all BC-only is marked BC.
 
 Problems come from the hand-written bank (practice_problems.py), a few
 per unit at three levels. When a unit's stored problems are used up, or
@@ -43,11 +43,67 @@ MENU_TOOL_NAME = "showPracticeMenu"
 PROBLEM_TOOL_NAME = "givePracticeProblem"
 PRACTICE_TOOL_NAMES = frozenset({MENU_TOOL_NAME, PROBLEM_TOOL_NAME})
 
-# (course id, name on the board, unit-name prefix, one-line blurb)
+@dataclass(frozen=True)
+class CourseDef:
+    """A practice course: which library units feed it.
+
+    A library entry joins the course when its unit name starts with one of
+    ``prefixes`` and its META "courses" list names one of ``names``. That
+    lets two courses share scenes: the Mech units belong to both AP Physics
+    1 and AP Physics C: Mechanics, Micro 1 to both economics courses."""
+
+    id: str  # matches curriculum/<id>.json
+    name: str  # on the board
+    prefixes: tuple[str, ...]
+    names: tuple[str, ...]
+    blurb: str
+    aliases: tuple[str, ...] = ()  # phrases a student might say
+
+
 COURSES = (
-    ("precalc", "AP Precalculus", "Precalc", "Functions, exponentials and logs, trig and polar"),
-    ("calc", "AP Calculus AB / BC", "Calc", "Limits, derivatives, integrals, and series for BC"),
-    ("stats", "AP Statistics", "Stats", "Data, probability, sampling and inference"),
+    CourseDef("precalc", "AP Precalculus", ("Precalc",), ("AP Precalculus",),
+              "Functions, exponentials and logs, trig and polar",
+              ("precalc", "precalculus", "pre-calc", "pre-calculus", "pre calc")),
+    CourseDef("calc", "AP Calculus AB / BC", ("Calc",), ("AP Calculus AB", "AP Calculus BC"),
+              "Limits, derivatives, integrals, and series for BC", ("calc", "calculus", "ab", "bc")),
+    CourseDef("stats", "AP Statistics", ("Stats",), ("AP Statistics",),
+              "Data, probability, sampling and inference", ("stats", "statistics", "stat")),
+    CourseDef("physics-1", "AP Physics 1", ("Mech",), ("AP Physics 1",),
+              "Motion, forces, energy, momentum, rotation, fluids", ("physics 1", "physics one", "physics")),
+    CourseDef("physics-2", "AP Physics 2", ("Phys",), ("AP Physics 2",),
+              "Thermo, electricity, magnetism, optics, modern", ("physics 2", "physics two")),
+    CourseDef("physics-c-mech", "AP Physics C: Mechanics", ("Mech",), ("AP Physics C: Mechanics",),
+              "Calculus-based mechanics", ("physics c mechanics", "physics c mech", "c mechanics", "c mech",
+                                           "physics c")),
+    CourseDef("physics-c-em", "AP Physics C: E&M", ("EM",), ("AP Physics C: Electricity and Magnetism",),
+              "Calculus-based electricity and magnetism",
+              ("physics c e&m", "physics c em", "e&m", "electricity and magnetism", "c e&m")),
+    CourseDef("chemistry", "AP Chemistry", ("Chem",), ("AP Chemistry",),
+              "Atoms, bonding, reactions, kinetics, equilibrium", ("chemistry", "chem")),
+    CourseDef("biology", "AP Biology", ("Bio",), ("AP Biology",),
+              "Cells, energy, genetics, evolution, ecology", ("biology", "bio")),
+    CourseDef("environmental-science", "AP Environmental Science", ("EnvSci",), ("AP Environmental Science",),
+              "Ecosystems, populations, resources, pollution", ("environmental science", "environmental", "apes",
+                                                                "env sci", "envsci")),
+    CourseDef("computer-science-a", "AP Computer Science A", ("CSA",), ("AP Computer Science A",),
+              "Java: objects, loops, classes, arrays", ("computer science a", "csa", "cs a", "java")),
+    CourseDef("computer-science-principles", "AP Computer Science Principles", ("CSP",),
+              ("AP Computer Science Principles",), "Data, algorithms, networks, impact",
+              ("computer science principles", "csp", "cs principles")),
+    CourseDef("microeconomics", "AP Microeconomics", ("Micro",), ("AP Microeconomics",),
+              "Markets, costs, competition, market failure", ("microeconomics", "micro", "micro econ")),
+    CourseDef("macroeconomics", "AP Macroeconomics", ("Micro", "Macro"), ("AP Macroeconomics",),
+              "GDP, inflation, AD-AS, money, policy, trade", ("macroeconomics", "macro", "macro econ")),
+    CourseDef("psychology", "AP Psychology", ("Psych",), ("AP Psychology",),
+              "Brain, cognition, learning, social, health", ("psychology", "psych")),
+    CourseDef("human-geography", "AP Human Geography", ("HuGeo",), ("AP Human Geography",),
+              "Population, culture, politics, cities, development",
+              ("human geography", "human geo", "hug", "geography")),
+    CourseDef("us-government", "AP US Government and Politics", ("Gov",),
+              ("AP United States Government and Politics",), "Constitution, branches, rights, participation",
+              ("us government", "u.s. government", "government", "gov", "us gov", "apush gov", "politics")),
+    CourseDef("music-theory", "AP Music Theory", ("Music",), ("AP Music Theory",),
+              "Scales, keys, chords", ("music theory", "music")),
 )
 
 LEVEL_NAMES = {1: "warm-up", 2: "standard", 3: "exam style"}
@@ -91,35 +147,47 @@ class Catalog:
         if not q:
             return None
         for c in self.courses:
-            if q in (c.id, _norm(c.name)) or q.replace("ap ", "", 1) == c.id:
+            if q in (c.id, _norm(c.name)) or q.replace("ap ", "", 1) in (c.id, _norm(c.name).replace("ap ", "", 1)):
                 return c
-        words = set(q.split())
-        aliases = {
-            "precalc": {"precalc", "precalculus", "pre-calc", "pre-calculus"},
-            "calc": {"calc", "calculus", "ab", "bc"},
-            "stats": {"stats", "statistics", "stat"},
-        }
+        # Longest alias phrase found in the query wins ("physics c mechanics"
+        # over "physics"; "precalculus" over "calc").
+        best, best_len = None, 0
         for c in self.courses:
-            if words & aliases.get(c.id, set()) and not (c.id == "calc" and words & aliases["precalc"]):
-                return c
-        return None
+            d = COURSE_DEFS.get(c.id)
+            for alias in d.aliases if d else ():
+                if len(alias) > best_len and re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", q):
+                    best, best_len = c, len(alias)
+        return best
 
     def unit(self, query: Any, course: Course | None = None) -> Unit | None:
-        """A unit by id ('calc-2'), name ('Calc 2', 'unit 2' within a
-        course) or best word overlap with its name and topics."""
+        """A unit by id ('calc-2'), name ('Calc 2', 'chemistry unit 7',
+        'unit 2' within a course) or best word overlap with its name and
+        topics."""
         q = _norm(query)
         if not q:
             return None
         if q in self.units:
             return self.units[q]
-        m = re.match(r"^(precalc|pre-calc|precalculus|calc|calculus|stats|statistics|stat)?\s*(?:unit)?\s*-?\s*(\d+)\b", q)
+        m = re.match(r"^(.*?)\s*(?:\bunit\b)?\s*-?\s*(\d+)\s*(?::.*)?$", q)
         if m:
-            prefix = m.group(1)
-            cid = course.id if course is not None and not prefix else None
+            prefix = m.group(1).strip(" -:")
+            number = int(m.group(2))
+            cands: list[Course] = []
             if prefix:
-                cid = "precalc" if prefix.startswith("pre") else "calc" if prefix.startswith("calc") else "stats"
-            if cid:
-                return self.units.get(f"{cid}-{int(m.group(2))}")
+                named = self.course(prefix)
+                if named is not None:
+                    cands.append(named)
+                # unit-name prefixes ("Mech 3", "Phys 9", "EM 8")
+                cands += [c for c in self.courses
+                          if prefix in {p.lower() for p in COURSE_DEFS[c.id].prefixes} and c not in cands]
+            elif course is not None:
+                cands.append(course)
+            for c in cands:
+                uid = f"{c.id}-{number}"
+                if uid in self.units:
+                    return self.units[uid]
+            if cands:
+                return None
         qwords = set(_words(q))
         best, best_score = None, 0.0
         for u in self.units.values():
@@ -132,7 +200,7 @@ class Catalog:
         return best if best_score >= 0.5 else None
 
     def unit_problems(self, unit: Unit) -> list[dict]:
-        return [p for p in self.problems if p["unit"] == unit.id]
+        return [p for p in self.problems if unit.id in _problem_units(p)]
 
     def course_list(self) -> str:
         """Short text for the system prompt."""
@@ -143,7 +211,11 @@ def _norm(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "").strip().lower())
 
 
-_STOP = frozenset("a an and the of for to in on with by from is are what how why do i me my".split())
+_STOP = frozenset(
+    "a an and the of for to in on with by from is are what how why do i me my "
+    # words in many CED unit titles ("Patterns and Processes", "Properties")
+    "pattern process processe unit".split()
+)
 
 
 def _words(text: str) -> list[str]:
@@ -151,8 +223,18 @@ def _words(text: str) -> list[str]:
     for w in re.findall(r"[a-z0-9]+", text.lower()):
         if w in _STOP or len(w) < 2:
             continue
-        out.append(w[:-1] if len(w) > 4 and w.endswith("s") else w)
+        w = w[:-1] if len(w) > 4 and w.endswith("s") else w
+        if w not in _STOP:
+            out.append(w)
     return out
+
+
+def _problem_units(p: dict) -> tuple[str, ...]:
+    """The unit a bank problem belongs to plus any it also suits."""
+    return (str(p.get("unit") or ""), *(str(u) for u in p.get("also") or ()))
+
+
+COURSE_DEFS = {c.id: c for c in COURSES}
 
 
 def build_catalog(index: dict, problems: list[dict]) -> Catalog:
@@ -162,26 +244,31 @@ def build_catalog(index: dict, problems: list[dict]) -> Catalog:
         if not m:
             continue
         prefix, number, title = m.group(1), int(m.group(2)), m.group(3)
-        course = next((c for c in COURSES if c[2].lower() == prefix.lower()), None)
-        if course is None:
-            continue
-        uid = f"{course[0]}-{number}"
-        slot = by_unit.setdefault(
-            uid,
-            {"course": course[0], "number": number, "name": entry["unit"], "title": title, "topics": [], "courses": set()},
-        )
-        slot["topics"].append(str(entry.get("title") or ""))
-        slot["courses"].update(entry.get("courses") or [])
+        names = set(entry.get("courses") or [])
+        for course in COURSES:
+            if prefix.lower() not in {p.lower() for p in course.prefixes} or not names & set(course.names):
+                continue
+            uid = f"{course.id}-{number}"
+            slot = by_unit.setdefault(
+                uid,
+                {"course": course.id, "number": number, "name": f"{course.name} Unit {number}: {title}",
+                 "title": title, "topics": [], "courses": set()},
+            )
+            if course.id in ("precalc", "calc", "stats"):
+                slot["name"] = entry["unit"]  # "Calc 2: ..." as before
+            slot["topics"].append(str(entry.get("title") or ""))
+            slot["courses"].update(names)
+    order = {c.id: i for i, c in enumerate(COURSES)}
     units: dict[str, Unit] = {}
-    for uid, s in sorted(by_unit.items(), key=lambda kv: (kv[1]["course"], kv[1]["number"])):
+    for uid, s in sorted(by_unit.items(), key=lambda kv: (order[kv[1]["course"]], kv[1]["number"])):
         bc_only = s["course"] == "calc" and "AP Calculus AB" not in s["courses"]
         units[uid] = Unit(uid, s["course"], s["number"], s["name"], s["title"], tuple(s["topics"]), bc_only)
     courses = tuple(
-        Course(cid, name, blurb, tuple(u for u in units.values() if u.course == cid))
-        for cid, name, _prefix, blurb in COURSES
+        Course(c.id, c.name, c.blurb, tuple(u for u in units.values() if u.course == c.id))
+        for c in COURSES
     )
     courses = tuple(c for c in courses if c.units)
-    return Catalog(courses, units, [p for p in problems if p.get("unit") in units])
+    return Catalog(courses, units, [p for p in problems if any(u in units for u in _problem_units(p))])
 
 
 @lru_cache(maxsize=1)

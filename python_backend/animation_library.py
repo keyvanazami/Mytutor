@@ -1,4 +1,4 @@
-"""Prebuilt Manim animations for AP Precalculus, AP Calculus AB/BC and AP Statistics.
+"""Prebuilt Manim animations for the AP courses (math, sciences, computer science, economics and more).
 
 Writing and rendering a new animation (animations.py) costs a Gemini call
 and 30-90 s of rendering. Most ideas a stuck AP student needs (the chain
@@ -361,7 +361,15 @@ def ready_topics() -> list[str]:
     the tutor's prompt ("the chain rule as linked gears" etc.)."""
     if not LIBRARY_ENABLED:
         return []
-    return [e.title for e in AnimationLibrary.load().rendered()]
+    return [short_title(e.title) for e in AnimationLibrary.load().rendered()]
+
+
+def short_title(title: str) -> str:
+    """"Riemann sums: left, right and midpoint" -> "Riemann sums". With
+    hundreds of animations across the AP courses, the prompt lists just
+    the idea; the matcher still finds the entry from it."""
+    head = title.split(":", 1)[0].strip()
+    return head if ":" in title and len(head) >= 8 else title
 
 
 def rendered_count() -> int:

@@ -1,0 +1,121 @@
+PROBLEMS = [
+    # ---------------- Unit 1: Kinematics ----------------
+    {
+        "id": "pcm-1-position-function",
+        "unit": "physics-c-mech-1",
+        "topic": "velocity acceleration derivatives position function",
+        "level": 2,
+        "problem": r"A particle moves along the x-axis with $x(t) = t^3 - 6t^2 + 9t$ (meters, seconds). (a) Find $v(t)$ and $a(t)$. (b) When is the particle at rest? (c) Find its displacement and the total distance traveled from $t = 0$ to $t = 4$ s.",
+        "answer": "(a) v = 3t^2 - 12t + 9 = 3(t-1)(t-3), a = 6t - 12. (b) t = 1 s and t = 3 s. (c) x(0) = 0, x(1) = 4, x(3) = 0, x(4) = 4. Displacement = 4 m. Distance = 4 + 4 + 4 = 12 m.",
+    },
+    {
+        "id": "pcm-1-integrate-acceleration",
+        "unit": "physics-c-mech-1",
+        "topic": "integrate acceleration variable acceleration",
+        "level": 3,
+        "problem": r"An object starts at $x = 2$ m with velocity $3$ m/s at $t = 0$, and its acceleration is $a(t) = 6t - 4$ (m/s$^2$). Find $v(t)$ and $x(t)$, and the position at $t = 2$ s.",
+        "answer": "v = ∫a dt = 3t^2 - 4t + 3. x = ∫v dt = t^3 - 2t^2 + 3t + 2. x(2) = 8 - 8 + 6 + 2 = 8 m.",
+    },
+    # ---------------- Unit 2: Force and Translational Dynamics ----------------
+    {
+        "id": "pcm-2-drag-terminal",
+        "unit": "physics-c-mech-2",
+        "topic": "resistive force terminal velocity differential equation",
+        "level": 3,
+        "problem": r"A ball of mass $m$ is dropped from rest and feels a drag force $-bv$. (a) Write Newton's second law as a differential equation for $v(t)$. (b) Find the terminal speed. (c) Solve for $v(t)$. (d) For $m = 0.5$ kg, $b = 0.25$ kg/s and $g = 10$ m/s$^2$, find the terminal speed and the speed after $2$ s.",
+        "answer": "(a) m dv/dt = mg - bv (down positive). (b) v_T = mg/b. (c) v(t) = (mg/b)(1 - e^{-bt/m}). (d) v_T = 5/0.25 = 20 m/s; time constant m/b = 2 s, v(2) = 20(1 - e^{-1}) ≈ 12.6 m/s.",
+    },
+    {
+        "id": "pcm-2-variable-force",
+        "unit": "physics-c-mech-2",
+        "topic": "time-dependent force integrate Newton's second law",
+        "level": 2,
+        "problem": r"A $2$ kg block on a frictionless floor starts from rest and is pushed by a horizontal force $F(t) = 4t$ (newtons, seconds). Find its velocity and position as functions of time and its speed at $t = 3$ s.",
+        "answer": "a = F/m = 2t. v = t^2, x = t^3/3 (from rest at x = 0). v(3) = 9 m/s.",
+    },
+    # ---------------- Unit 3: Work, Energy, and Power ----------------
+    {
+        "id": "pcm-3-work-integral",
+        "unit": "physics-c-mech-3",
+        "topic": "work by variable force integral",
+        "level": 2,
+        "problem": r"A force $F(x) = 3x^2 - 2x$ (newtons, with $x$ in meters) acts on an object along the x-axis. How much work does it do as the object moves from $x = 1$ m to $x = 3$ m? If the object is $2$ kg and starts at rest at $x = 1$ m with no other forces, what is its speed at $x = 3$ m?",
+        "answer": "W = ∫ from 1 to 3 of (3x^2 - 2x) dx = [x^3 - x^2] from 1 to 3 = (27 - 9) - (1 - 1) = 18 J. (1/2)(2)v^2 = 18, v = sqrt(18) ≈ 4.24 m/s.",
+    },
+    {
+        "id": "pcm-3-force-from-potential",
+        "unit": "physics-c-mech-3",
+        "topic": "F = -dU/dx potential energy equilibrium",
+        "level": 3,
+        "problem": r"A particle moves in one dimension with potential energy $U(x) = x^3 - 3x$ (joules, meters). (a) Find the force $F(x)$. (b) Find the equilibrium positions and say whether each is stable or unstable. (c) What power does the force deliver at $x = 2$ m if the particle moves at $+3$ m/s there?",
+        "answer": "(a) F = -dU/dx = -3x^2 + 3. (b) F = 0 at x = ±1. U'' = 6x: at x = 1, U'' > 0, minimum, stable; at x = -1, maximum, unstable. (c) F(2) = -9 N, P = Fv = -27 W.",
+    },
+    # ---------------- Unit 4: Linear Momentum ----------------
+    {
+        "id": "pcm-4-impulse-integral",
+        "unit": "physics-c-mech-4",
+        "topic": "impulse integral of force time",
+        "level": 2,
+        "problem": r"A $0.4$ kg ball initially at rest is hit by a force $F(t) = 6000t - 300000t^2$ (newtons) for $0 \le t \le 0.02$ s. (a) Find the impulse. (b) Find the ball's final speed. (c) What is the average force?",
+        "answer": "(a) J = ∫0^0.02 (6000t - 300000t^2) dt = 3000(0.0004) - 100000(0.000008) = 1.2 - 0.8 = 0.4 N s. (b) v = 0.4/0.4 = 1 m/s. (c) F_avg = 0.4/0.02 = 20 N.",
+    },
+    {
+        "id": "pcm-4-center-of-mass-rod",
+        "unit": "physics-c-mech-4",
+        "topic": "center of mass nonuniform rod integral",
+        "level": 3,
+        "problem": r"A rod of length $2$ m lies along the x-axis from $x = 0$ to $x = 2$ m. Its linear mass density is $\lambda(x) = 3x$ kg/m. Find its total mass and the position of its center of mass.",
+        "answer": "M = ∫0^2 3x dx = 6 kg. x_cm = (1/M)∫0^2 x(3x) dx = (1/6)(x^3)|0^2 = 8/6 ≈ 1.33 m.",
+    },
+    # ---------------- Unit 5: Torque and Rotational Dynamics ----------------
+    {
+        "id": "pcm-5-rod-inertia",
+        "unit": "physics-c-mech-5",
+        "topic": "rotational inertia integral rod",
+        "level": 2,
+        "problem": r"Use $I = \int r^2\,dm$ to show that a uniform rod of mass $M$ and length $L$ has $I = \tfrac{1}{3}ML^2$ about one end. Then use the parallel-axis theorem to find $I$ about its center.",
+        "answer": "dm = (M/L) dx, I = ∫0^L x^2 (M/L) dx = (M/L)(L^3/3) = ML^2/3. Parallel axis: I_end = I_cm + M(L/2)^2, so I_cm = ML^2/3 - ML^2/4 = ML^2/12.",
+    },
+    {
+        "id": "pcm-5-falling-rod",
+        "unit": "physics-c-mech-5",
+        "topic": "angular acceleration torque rod pivot",
+        "level": 3,
+        "problem": r"A uniform rod of mass $1.5$ kg and length $1.2$ m is pivoted at one end and released from rest in a horizontal position. Use $g = 9.8$ m/s$^2$. Find (a) the torque about the pivot just after release, (b) the angular acceleration, and (c) the linear acceleration of the free end.",
+        "answer": "(a) τ = Mg(L/2) = 1.5 * 9.8 * 0.6 = 8.82 N m. (b) I = (1/3)(1.5)(1.44) = 0.72 kg m^2, α = 8.82/0.72 = 12.25 rad/s^2 (= 3g/2L). (c) a = αL = 14.7 m/s^2 (= 1.5 g).",
+    },
+    # ---------------- Unit 6: Energy and Momentum of Rotating Systems ----------------
+    {
+        "id": "pcm-6-rod-swing-energy",
+        "unit": "physics-c-mech-6",
+        "topic": "rotational kinetic energy pivoted rod",
+        "level": 2,
+        "problem": r"The rod from a uniform rod pivoted at one end (mass $M$, length $L = 1.2$ m) is released from rest horizontally. Using energy, find its angular speed as it swings through the vertical position and the speed of its free end. Use $g = 9.8$ m/s$^2$.",
+        "answer": "Center of mass falls L/2: Mg(L/2) = (1/2)(ML^2/3)ω^2, ω = sqrt(3g/L) = sqrt(24.5) ≈ 4.95 rad/s. End speed = ωL ≈ 5.94 m/s.",
+    },
+    {
+        "id": "pcm-6-variable-torque",
+        "unit": "physics-c-mech-6",
+        "topic": "angular impulse integral of torque",
+        "level": 3,
+        "problem": r"A wheel with rotational inertia $0.5$ kg m$^2$ starts at rest. A torque $\tau(t) = 2t$ N m acts on it for $3$ s. (a) Find the angular impulse and the final angular speed. (b) How much work did the torque do?",
+        "answer": "(a) ΔL = ∫0^3 2t dt = 9 kg m^2/s, ω = 9/0.5 = 18 rad/s. (b) W = ΔK = (1/2)(0.5)(18^2) = 81 J.",
+    },
+    # ---------------- Unit 7: Oscillations ----------------
+    {
+        "id": "pcm-7-shm-differential",
+        "unit": "physics-c-mech-7",
+        "topic": "SHM differential equation x(t) cosine",
+        "level": 2,
+        "problem": r"A $0.25$ kg block on a spring with $k = 100$ N/m is pulled to $x = 0.1$ m and released from rest at $t = 0$. (a) Write Newton's second law as a differential equation and find $\omega$. (b) Write $x(t)$ and $v(t)$. (c) Find the maximum speed and maximum acceleration.",
+        "answer": "(a) m d^2x/dt^2 = -kx, ω = sqrt(k/m) = 20 rad/s. (b) x = 0.1 cos(20t), v = -2 sin(20t). (c) v_max = Aω = 2 m/s, a_max = Aω^2 = 40 m/s^2.",
+    },
+    {
+        "id": "pcm-7-physical-pendulum",
+        "unit": "physics-c-mech-7",
+        "topic": "physical pendulum period",
+        "level": 3,
+        "problem": r"A uniform rod of length $1.0$ m swings about a pivot at one end with small amplitude. Use $T = 2\pi\sqrt{I/(Mgd)}$ with $g = 9.8$ m/s$^2$. (a) Find the period. (b) What length of simple pendulum has the same period?",
+        "answer": "(a) I = ML^2/3, d = L/2: T = 2π sqrt((L^2/3)/(gL/2)) = 2π sqrt(2L/(3g)) = 2π sqrt(0.068) ≈ 1.64 s. (b) Simple pendulum L_eq = 2L/3 ≈ 0.667 m.",
+    },
+]
