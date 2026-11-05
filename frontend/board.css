@@ -485,8 +485,15 @@ a:focus-visible {
 
 /* Course picker grouped by subject: search box, subject chips, then a
    heading + grid per subject (recent courses first). */
+/* Fill the board and start at the top, so the search box and subject
+   chips stay put however many courses a filter leaves (the board centres
+   its content, which made a shorter list slide the whole menu down). */
 .practice-menu.is-grouped {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
   align-items: stretch;
+  justify-content: flex-start;
   max-width: 1100px;
   margin: 0 auto;
 }
