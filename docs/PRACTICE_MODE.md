@@ -15,6 +15,19 @@ them; tapping a unit starts a session, and once the tutor's greeting is
 over the board sends that unit (`pending`), so the session opens on its
 first problem.
 
+The course picker is grouped by subject (Math, Science, Computer science,
+Social science, Arts: `SUBJECTS` / `COURSE_SUBJECT` in
+`python_backend/practice.py`) and tiles use short names (`COURSE_SHORT`,
+the heading says AP). Above the groups there is a search box (matches the
+start of words in the name, blurb, subject and the course's aliases, so
+"phys c" or "chem" work; Enter picks a single match) and subject chips to
+narrow the list. The last three courses the student picked on this device
+(`localStorage` `mytutor.recentCourses`) are pinned in a "Recent" group on
+top. The same picker shows whether the Courses button or the tutor
+(`showPracticeMenu`) opened it. The grouping helpers are pure functions in
+`frontend/board-render.js` (`groupPracticeItems`, `matchPracticeItem`,
+`withRecentCourses`, `rememberCourse`, `courseOfUnit`).
+
 ## What is catalogued
 
 The courses and units come from the animation library index

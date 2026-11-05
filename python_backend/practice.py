@@ -106,6 +106,29 @@ COURSES = (
               "Scales, keys, chords", ("music theory", "music")),
 )
 
+# How the course picker groups and names courses. The board shows the
+# subject headings in this order and the short names on the tiles (the
+# heading already says AP); everything else keeps the full name.
+SUBJECTS = ("Math", "Science", "Computer science", "Social science", "Arts")
+COURSE_SUBJECT = {
+    "precalc": "Math", "calc": "Math", "stats": "Math",
+    "physics-1": "Science", "physics-2": "Science", "physics-c-mech": "Science", "physics-c-em": "Science",
+    "chemistry": "Science", "biology": "Science", "environmental-science": "Science",
+    "computer-science-a": "Computer science", "computer-science-principles": "Computer science",
+    "microeconomics": "Social science", "macroeconomics": "Social science", "psychology": "Social science",
+    "human-geography": "Social science", "us-government": "Social science",
+    "music-theory": "Arts",
+}
+COURSE_SHORT = {
+    "precalc": "Precalculus", "calc": "Calculus AB / BC", "stats": "Statistics",
+    "physics-1": "Physics 1", "physics-2": "Physics 2", "physics-c-mech": "Physics C: Mechanics",
+    "physics-c-em": "Physics C: E&M", "chemistry": "Chemistry", "biology": "Biology",
+    "environmental-science": "Environmental Science", "computer-science-a": "Computer Science A",
+    "computer-science-principles": "CS Principles", "microeconomics": "Microeconomics",
+    "macroeconomics": "Macroeconomics", "psychology": "Psychology", "human-geography": "Human Geography",
+    "us-government": "US Government", "music-theory": "Music Theory",
+}
+
 LEVEL_NAMES = {1: "warm-up", 2: "standard", 3: "exam style"}
 DIFFICULTIES = ("easier", "same", "harder")
 MAX_OWN_PROBLEM = 600
@@ -283,14 +306,31 @@ def load_catalog(path: str = str(INDEX_PATH)) -> Catalog:
 # ---- boards (rendered by frontend/board-render.js practiceBoard) ----
 
 
+def _course_item(c: Course) -> dict:
+    d = COURSE_DEFS.get(c.id)
+    return {
+        "course": c.id,
+        "label": COURSE_SHORT.get(c.id, c.name),
+        "sub": c.blurb,
+        "badge": f"{len(c.units)} units",
+        "group": COURSE_SUBJECT.get(c.id, "Other"),
+        # what the board's search box also matches
+        "keywords": " ".join((c.name, *(d.aliases if d else ()))),
+    }
+
+
 def courses_board(catalog: Catalog) -> dict:
+    """The course picker, grouped by subject (SUBJECTS order, then any
+    course without a subject under "Other")."""
+    rank = {s: i for i, s in enumerate(SUBJECTS)}
+    items = sorted(
+        (_course_item(c) for c in catalog.courses),
+        key=lambda it: rank.get(it["group"], len(SUBJECTS)),
+    )  # stable: courses keep COURSES order within a subject
     return {
         "kind": "practice_menu",
-        "title": "What do you want to practise?",
-        "items": [
-            {"course": c.id, "label": c.name, "sub": c.blurb, "badge": f"{len(c.units)} units"}
-            for c in catalog.courses
-        ],
+        "title": "Which AP course?",
+        "items": items,
         "caption": "Tap one, or just tell me.",
     }
 

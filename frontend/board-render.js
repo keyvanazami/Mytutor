@@ -58,7 +58,7 @@ const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 export function practiceBoard(board) {
   if (board?.kind === "practice_menu") {
     const items = [];
-    for (const it of Array.isArray(board.items) ? board.items.slice(0, 24) : []) {
+    for (const it of Array.isArray(board.items) ? board.items.slice(0, 40) : []) {
       const item = {
         kicker: clip(it?.kicker, 40),
         label: clip(it?.label, 120),
@@ -66,6 +66,10 @@ export function practiceBoard(board) {
         badge: clip(it?.badge, 20),
       };
       if (!item.label) continue;
+      const group = clip(it?.group, 40);
+      if (group) item.group = group;
+      const keywords = clip(it?.keywords, 400);
+      if (keywords) item.keywords = keywords;
       if (it.back === true) item.back = true;
       else if (PRACTICE_ID.test(String(it.unit ?? ""))) item.unit = String(it.unit);
       else if (PRACTICE_ID.test(String(it.course ?? ""))) item.course = String(it.course);
@@ -89,6 +93,71 @@ export function practiceBoard(board) {
   return null;
 }
 
+// ---- Course picker organisation (pure, unit tested) ----
+//
+// Course tiles carry a subject "group" (python_backend/practice.py
+// COURSE_SUBJECT). The picker shows them under subject headings, with
+// the student's recent courses pinned on top, a search box and subject
+// chips to narrow the list (18 courses is a lot on a phone).
+
+export const RECENT_GROUP = "Recent";
+export const MAX_RECENT = 3;
+
+// [{ group, items }] in first-seen order; items without a group go in "".
+export function groupPracticeItems(items) {
+  const groups = [];
+  const byName = new Map();
+  for (const it of items ?? []) {
+    const name = it.group ?? "";
+    if (!byName.has(name)) {
+      const g = { group: name, items: [] };
+      byName.set(name, g);
+      groups.push(g);
+    }
+    byName.get(name).items.push(it);
+  }
+  return groups;
+}
+
+// Does a tile match what the student typed? Every word has to appear
+// at the start of a word in the label, blurb, subject or keywords, so
+// "phys c" finds both Physics C courses and "chem" finds Chemistry.
+export function matchPracticeItem(item, query) {
+  const words = String(query ?? "").toLowerCase().match(/[a-z0-9&]+/g);
+  if (!words) return true;
+  const hay = ` ${[item.label, item.sub, item.group, item.keywords].join(" ").toLowerCase()}`
+    .replace(/[^a-z0-9&]+/g, " ");
+  return words.every((w) => hay.includes(` ${w}`));
+}
+
+// The course a unit id belongs to: "physics-c-mech-3" -> "physics-c-mech".
+export function courseOfUnit(unitId) {
+  const m = /^(.+)-\d+$/.exec(String(unitId ?? ""));
+  return m ? m[1] : "";
+}
+
+// Most recent first, no repeats, at most MAX_RECENT, only valid ids.
+export function rememberCourse(recent, courseId) {
+  const id = String(courseId ?? "");
+  const old = (Array.isArray(recent) ? recent : []).filter((c) => PRACTICE_ID.test(String(c)));
+  if (!PRACTICE_ID.test(id)) return old.slice(0, MAX_RECENT);
+  return [id, ...old.filter((c) => c !== id)].slice(0, MAX_RECENT);
+}
+
+// A course picker with copies of the recent courses' tiles pinned in a
+// "Recent" group at the top. Other boards (unit lists, problems) and
+// ungrouped menus come back unchanged.
+export function withRecentCourses(board, recent) {
+  if (board?.kind !== "practice_menu" || !board.items.some((it) => it.course && it.group)) return board;
+  const pinned = [];
+  for (const id of Array.isArray(recent) ? recent.slice(0, MAX_RECENT) : []) {
+    const it = board.items.find((i) => i.course === id);
+    if (it) pinned.push({ ...it, group: RECENT_GROUP, recent: true });
+  }
+  if (!pinned.length) return board;
+  return { ...board, items: [...pinned, ...board.items.filter((i) => !i.recent)] };
+}
+
 // What a tap on a picker tile sends to the server, or null.
 export function practicePick(dataset) {
   if (dataset?.practiceBack === "1") return { type: "practice_pick", back: true };
@@ -106,13 +175,106 @@ function practiceMenu(board, katex) {
     h.textContent = board.title;
     wrap.appendChild(h);
   }
-  const grid = document.createElement("div");
-  grid.className = "practice-grid";
-  if (board.items.length > 6) {
-    grid.classList.add("is-dense");
-    wrap.classList.add("is-dense");
+  const dense = board.items.length > 6;
+  if (dense) wrap.classList.add("is-dense");
+  const groups = groupPracticeItems(board.items);
+  const grouped = groups.some((g) => g.group);
+  if (!grouped) {
+    wrap.appendChild(practiceGrid(board.items, dense));
+    return wrap;
   }
-  for (const it of board.items) {
+
+  // Search box + subject chips, then one section per subject.
+  wrap.classList.add("is-grouped");
+  const tools = document.createElement("div");
+  tools.className = "practice-tools";
+  const search = document.createElement("input");
+  search.type = "search";
+  search.className = "practice-search";
+  search.placeholder = "Find a course";
+  search.setAttribute("aria-label", "Find a course");
+  search.autocomplete = "off";
+  search.enterKeyHint = "search";
+  tools.appendChild(search);
+  const chips = document.createElement("div");
+  chips.className = "practice-chips";
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", "Subjects");
+  const subjects = ["All", ...groups.map((g) => g.group).filter((g) => g && g !== RECENT_GROUP)];
+  for (const name of subjects) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "practice-chip";
+    chip.dataset.subject = name;
+    chip.textContent = name;
+    chip.setAttribute("aria-pressed", String(name === "All"));
+    chips.appendChild(chip);
+  }
+  tools.appendChild(chips);
+  wrap.appendChild(tools);
+
+  const sections = [];
+  for (const g of groups) {
+    const sec = document.createElement("section");
+    sec.className = "practice-section" + (g.group === RECENT_GROUP ? " is-recent" : "");
+    sec.dataset.subject = g.group;
+    if (g.group) {
+      const h = document.createElement("h3");
+      h.className = "practice-group";
+      h.textContent = g.group;
+      sec.appendChild(h);
+    }
+    const grid = practiceGrid(g.items, dense);
+    sec.appendChild(grid);
+    wrap.appendChild(sec);
+    sections.push({ sec, group: g.group, tiles: [...grid.children].map((el, i) => ({ el, item: g.items[i] })) });
+  }
+  const empty = document.createElement("p");
+  empty.className = "practice-empty";
+  empty.textContent = "No course matches. Try another word, or just tell me.";
+  empty.hidden = true;
+  wrap.appendChild(empty);
+
+  let subject = "All";
+  const apply = () => {
+    const q = search.value;
+    let shown = 0;
+    for (const s of sections) {
+      // Recent is a shortcut: hide it while narrowing so nothing shows twice.
+      const inSubject = subject === "All" ? !(q.trim() && s.group === RECENT_GROUP) : s.group === subject;
+      let n = 0;
+      for (const t of s.tiles) {
+        const back = Boolean(t.item.back);
+        const on = back || (inSubject && matchPracticeItem(t.item, q));
+        t.el.hidden = !on;
+        if (on && !back) n++;
+      }
+      s.sec.hidden = n === 0 && !s.tiles.some((t) => t.item.back);
+      shown += n;
+    }
+    empty.hidden = shown > 0;
+  };
+  search.addEventListener("input", apply);
+  // Enter on a search with one match picks it.
+  search.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    const vis = sections.flatMap((s) => s.tiles).filter((t) => !t.el.hidden && !t.item.back && !t.item.recent);
+    if (vis.length === 1) vis[0].el.click();
+  });
+  chips.addEventListener("click", (ev) => {
+    const chip = ev.target.closest?.(".practice-chip");
+    if (!chip) return;
+    subject = chip.dataset.subject;
+    for (const c of chips.children) c.setAttribute("aria-pressed", String(c === chip));
+    apply();
+  });
+  return wrap;
+}
+
+function practiceGrid(items, dense) {
+  const grid = document.createElement("div");
+  grid.className = "practice-grid" + (dense ? " is-dense" : "");
+  for (const it of items) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "practice-tile" + (it.back ? " is-back" : "");
@@ -146,8 +308,7 @@ function practiceMenu(board, katex) {
     }
     grid.appendChild(btn);
   }
-  wrap.appendChild(grid);
-  return wrap;
+  return grid;
 }
 
 function practiceProblem(board, katex) {
