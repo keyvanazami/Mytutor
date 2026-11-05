@@ -265,6 +265,7 @@ export const DETECT_DEFAULTS = Object.freeze({
   minAngle: 50, // corner angles (degrees) a flat-ish page can have
   maxAngle: 130,
   maxOutside: 0.08, // corners may sit this far outside the frame (clipped)
+  edgeBand: 0.02, // an outline side this close to a frame side is the frame's edge
   minContrast: 25, // paper vs desk, in grey levels
 });
 
@@ -374,6 +375,21 @@ function pageAtThreshold(blur, w, h, thr, o) {
   const my = o.maxOutside * h;
   if (corners.some((p) => p.x < -mx || p.y < -my || p.x > w + mx || p.y > h + my)) {
     return { corners: null, reason: "page runs off the photo" };
+  }
+  // A side lying along the frame's edge means the bright blob was cut off
+  // there: the page runs off the photo, or a pale desk (white marble)
+  // joined the page and filled the frame. Its outline is not the page's
+  // and changes from frame to frame, which made the page view jump.
+  const ex = o.edgeBand * w;
+  const ey = o.edgeBand * h;
+  const alongEdge = (p, q) =>
+    (p.x <= ex && q.x <= ex) ||
+    (p.x >= w - ex && q.x >= w - ex) ||
+    (p.y <= ey && q.y <= ey) ||
+    (p.y >= h - ey && q.y >= h - ey);
+  // (A page that fills the frame is reported as such: nothing to cut.)
+  for (let i = 0; i < 4 && area < o.fullArea * frameArea; i++) {
+    if (alongEdge(corners[i], corners[(i + 1) % 4])) return { corners: null, reason: "page runs off the photo" };
   }
   return { corners, area: area / frameArea, fill: bestSize / area };
 }
