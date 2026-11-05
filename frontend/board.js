@@ -24,7 +24,16 @@ import {
   listPaperCameras,
 } from "/paper-capture.js";
 import { extractToolCalls } from "/live-mode.js";
-import { animationBoard, normalizeBoardArgs, practiceBoard, practicePick, renderBoard } from "/board-render.js";
+import {
+  animationBoard,
+  courseOfUnit,
+  normalizeBoardArgs,
+  practiceBoard,
+  practicePick,
+  rememberCourse,
+  renderBoard,
+  withRecentCourses,
+} from "/board-render.js";
 import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
 import { WATCH_DEFAULTS, createRecentFrames, createResponseWatcher } from "/paper-watch.js";
@@ -1119,7 +1128,7 @@ function handleServerMessage(msg) {
       break;
     }
     case "practice_board": {
-      const board = practiceBoard(msg.board);
+      const board = withRecentCourses(practiceBoard(msg.board), recentCourses());
       if (!board) break;
       showBoard(board);
       if (board.kind === "practice_problem") showCourseChip(board.heading);
@@ -1270,7 +1279,25 @@ startBtn.addEventListener("click", () => (live ? stopSession() : startSession())
 // problem (sent once the tutor's greeting is over).
 
 const coursesBtn = $("courses-btn");
+const RECENT_COURSES_KEY = "mytutor.recentCourses";
 let practiceCatalog = null;
+
+// Courses the student picked lately, pinned at the top of the picker.
+function recentCourses() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_COURSES_KEY) || "[]");
+    return rememberCourse(list, "");
+  } catch {
+    return [];
+  }
+}
+
+function noteRecentCourse(courseId) {
+  if (!courseId) return;
+  try {
+    localStorage.setItem(RECENT_COURSES_KEY, JSON.stringify(rememberCourse(recentCourses(), courseId)));
+  } catch {}
+}
 let pendingPractice = null; // unit picked before Start
 
 async function loadPracticeCatalog() {
@@ -1285,7 +1312,7 @@ async function loadPracticeCatalog() {
 async function showOfflinePicker(courseId = null) {
   try {
     const cat = await loadPracticeCatalog();
-    const board = practiceBoard(courseId ? cat.units?.[courseId] : cat.courses);
+    const board = withRecentCourses(practiceBoard(courseId ? cat.units?.[courseId] : cat.courses), recentCourses());
     if (board) showBoard(board);
   } catch (err) {
     logEvent(`courses menu: ${err?.message ?? err}`);
@@ -1316,6 +1343,7 @@ $("board").addEventListener("click", (ev) => {
   const pick = practicePick(tile.dataset);
   if (!pick) return;
   tile.classList.add("is-picked");
+  noteRecentCourse(pick.course ?? courseOfUnit(pick.unit));
   if (!live) {
     if (pick.unit) {
       pendingPractice = pick.unit;

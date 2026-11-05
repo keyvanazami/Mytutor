@@ -112,6 +112,25 @@ class CatalogTest(unittest.TestCase):
         self.assertIsNone(c.unit("unit 1", c.course("physics 2")))
 
 
+class CourseGroupsTest(unittest.TestCase):
+    def test_every_course_has_a_subject_and_short_name(self):
+        from python_backend.practice import COURSES, COURSE_SHORT, COURSE_SUBJECT, SUBJECTS
+        for c in COURSES:
+            self.assertIn(COURSE_SUBJECT.get(c.id), SUBJECTS, c.id)
+            self.assertTrue(COURSE_SHORT.get(c.id), c.id)
+            self.assertNotIn("AP ", COURSE_SHORT[c.id])
+
+    def test_courses_board_is_grouped_in_subject_order(self):
+        from python_backend.practice import SUBJECTS, courses_board, load_catalog
+        items = courses_board(load_catalog())["items"]
+        groups = [i["group"] for i in items]
+        self.assertEqual(groups, sorted(groups, key=SUBJECTS.index))
+        calc = next(i for i in items if i["course"] == "calc")
+        self.assertEqual(calc["label"], "Calculus AB / BC")
+        self.assertIn("AP Calculus AB / BC", calc["keywords"])
+        self.assertIn("calculus", calc["keywords"])
+
+
 class PracticeSessionTest(unittest.TestCase):
     def test_menu_then_units(self):
         p = PracticeSession()
@@ -241,7 +260,7 @@ class SessionHandlingTest(unittest.TestCase):
         boards = [m["board"] for m in sent]
         self.assertEqual(boards[0]["title"], "AP Calculus AB / BC")
         self.assertEqual(boards[1]["kind"], "practice_problem")
-        self.assertEqual(boards[2]["title"], "What do you want to practise?")
+        self.assertEqual(boards[2]["title"], "Which AP course?")
         texts = [t for t, reply in relay.session.turns]
         self.assertTrue(all(reply for _, reply in relay.session.turns))
         self.assertIn("Calc 5", texts[1])
@@ -254,7 +273,7 @@ class SessionHandlingTest(unittest.TestCase):
             {"type": "practice_pick", "open": True},
             {"type": "practice_pick", "unit": "stats-1", "pending": True},
         )
-        self.assertEqual(sent[0]["board"]["title"], "What do you want to practise?")
+        self.assertEqual(sent[0]["board"]["title"], "Which AP course?")
         self.assertEqual(sent[1]["board"]["kind"], "practice_problem")
         texts = [t for t, _ in relay.session.turns]
         self.assertIn("opened the Courses menu", texts[0])
