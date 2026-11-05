@@ -22,13 +22,17 @@ from python_backend.tutor_mode import (
 from python_backend.tutor_session import TutorSession
 
 
+ALL_COURSES = ["precalc", "calc", "stats", "physics-1", "physics-2", "physics-c-mech", "physics-c-em", "chemistry", "biology", "environmental-science", "computer-science-a", "computer-science-principles", "microeconomics", "macroeconomics", "psychology", "human-geography", "us-government", "music-theory"]
+
+
 class CatalogTest(unittest.TestCase):
     def setUp(self):
         self.catalog = load_catalog()
 
     def test_courses_and_units_come_from_the_animation_index(self):
         names = [c.name for c in self.catalog.courses]
-        self.assertEqual(names, ["AP Precalculus", "AP Calculus AB / BC", "AP Statistics"])
+        self.assertEqual(names[:3], ["AP Precalculus", "AP Calculus AB / BC", "AP Statistics"])
+        self.assertEqual([c.id for c in self.catalog.courses], ALL_COURSES)
         counts = {c.id: [u.number for u in c.units] for c in self.catalog.courses}
         self.assertEqual(counts["precalc"], [1, 2, 3])
         self.assertEqual(counts["calc"], list(range(1, 11)))
@@ -37,16 +41,38 @@ class CatalogTest(unittest.TestCase):
         self.assertTrue(self.catalog.units["calc-10"].bc_only)
         self.assertFalse(self.catalog.units["calc-6"].bc_only)
         self.assertIn("The power rule", self.catalog.units["calc-2"].topics)
+        # CED unit numbers: Physics 2 continues at 9, Physics C: E&M at 8.
+        self.assertEqual(counts["physics-1"], list(range(1, 9)))
+        self.assertEqual(counts["physics-c-mech"], list(range(1, 8)))
+        self.assertEqual(counts["physics-2"], list(range(9, 16)))
+        self.assertEqual(counts["physics-c-em"], list(range(8, 14)))
+        self.assertEqual(counts["chemistry"], list(range(1, 10)))
+        self.assertEqual(counts["biology"], list(range(1, 9)))
+        self.assertEqual(counts["environmental-science"], list(range(1, 10)))
+        self.assertEqual(counts["computer-science-a"], [1, 2, 3, 4])
+        self.assertEqual(counts["computer-science-principles"], [1, 2, 3, 4, 5])
+        self.assertEqual(counts["microeconomics"], list(range(1, 7)))
+        self.assertEqual(counts["macroeconomics"], list(range(1, 7)))
+        # Shared scenes feed both courses: Mech units, and Micro 1 for macro.
+        self.assertTrue(set(self.catalog.units["physics-1-3"].topics) & set(self.catalog.units["physics-c-mech-3"].topics))
+        self.assertEqual(self.catalog.units["macroeconomics-1"].topics, self.catalog.units["microeconomics-1"].topics)
+        self.assertNotIn("physics-c-mech-8", self.catalog.units)  # fluids is Physics 1 only
+        self.assertEqual(self.catalog.units["chemistry-7"].name, "AP Chemistry Unit 7: Equilibrium")
 
-    def test_every_unit_has_at_least_three_problems(self):
+    def test_every_unit_has_enough_problems(self):
+        # Three per math unit, at least two elsewhere (the tutor writes
+        # more in the same style when a unit runs out).
         for uid, unit in self.catalog.units.items():
-            self.assertGreaterEqual(len(self.catalog.unit_problems(unit)), 3, uid)
+            least = 3 if unit.course in ("precalc", "calc", "stats") else 2
+            self.assertGreaterEqual(len(self.catalog.unit_problems(unit)), least, uid)
 
     def test_bank_entries_are_well_formed(self):
         ids = [p["id"] for p in PROBLEMS]
         self.assertEqual(len(ids), len(set(ids)))
         for p in PROBLEMS:
             self.assertIn(p["unit"], self.catalog.units, p["id"])
+            for other in p.get("also") or ():
+                self.assertIn(other, self.catalog.units, p["id"])
             self.assertIn(p["level"], (1, 2, 3), p["id"])
             for key in ("topic", "problem", "answer"):
                 self.assertTrue(str(p.get(key) or "").strip(), (p["id"], key))
@@ -69,7 +95,21 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(c.course("calc BC").id, "calc")
         self.assertEqual(c.course("precalculus").id, "precalc")
         self.assertEqual(c.course("AP Stats").id, "stats")
-        self.assertIsNone(c.course("chemistry"))
+        self.assertEqual(c.course("chemistry").id, "chemistry")
+        self.assertEqual(c.course("AP Physics 1").id, "physics-1")
+        self.assertEqual(c.course("physics 2").id, "physics-2")
+        self.assertEqual(c.course("AP Physics C: Mechanics").id, "physics-c-mech")
+        self.assertEqual(c.course("physics C E&M").id, "physics-c-em")
+        self.assertEqual(c.course("APES").id, "environmental-science")
+        self.assertEqual(c.course("AP Macro").id, "macroeconomics")
+        self.assertEqual(c.course("AP Comp Sci A").id if c.course("AP Comp Sci A") else None, None)
+        self.assertEqual(c.course("computer science principles").id, "computer-science-principles")
+        self.assertIsNone(c.course("knitting"))
+        self.assertEqual(c.unit("chemistry unit 7").id, "chemistry-7")
+        self.assertEqual(c.unit("physics 2 unit 12").id, "physics-2-12")
+        self.assertEqual(c.unit("Phys 9").id, "physics-2-9")
+        self.assertEqual(c.unit("unit 3", c.course("physics c mechanics")).id, "physics-c-mech-3")
+        self.assertIsNone(c.unit("unit 1", c.course("physics 2")))
 
 
 class PracticeSessionTest(unittest.TestCase):
@@ -77,7 +117,7 @@ class PracticeSessionTest(unittest.TestCase):
         p = PracticeSession()
         board, result = p.menu()
         self.assertEqual(board["kind"], "practice_menu")
-        self.assertEqual([i["course"] for i in board["items"]], ["precalc", "calc", "stats"])
+        self.assertEqual([i["course"] for i in board["items"]], ALL_COURSES)
         self.assertTrue(result["ok"])
         board, result = p.menu("AP Statistics")
         self.assertEqual(len(board["items"]), 10)  # 9 units + back
@@ -85,8 +125,10 @@ class PracticeSessionTest(unittest.TestCase):
         self.assertEqual(result["units"][0]["unit"], "stats-1")
         board, result = p.menu("AP Calculus")
         self.assertEqual(board["items"][9]["badge"], "BC only")
-        _, result = p.menu("chemistry")
+        _, result = p.menu("knitting")
         self.assertFalse(result["ok"])
+        board, result = p.menu("AP Physics 2")
+        self.assertEqual(board["items"][0]["kicker"], "Unit 9")
 
     def test_problems_start_easy_and_never_show_the_answer(self):
         p = PracticeSession()
@@ -226,7 +268,7 @@ class CatalogEndpointTest(unittest.TestCase):
 
         boards = catalog_boards()
         self.assertEqual(boards["courses"]["kind"], "practice_menu")
-        self.assertEqual(sorted(boards["units"]), ["calc", "precalc", "stats"])
+        self.assertEqual(sorted(boards["units"]), sorted(ALL_COURSES))
         self.assertEqual(len(boards["units"]["calc"]["items"]), 11)
 
 

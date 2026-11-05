@@ -337,8 +337,13 @@ animation" shows drawing / ready / cancelled / failed. Cost knobs:
 problem didn't change skip the call.
 
 **Prebuilt AP library** (`animation_library/`, `python_backend/animation_library.py`).
-104 hand-written scenes cover AP Precalculus (units 1 to 3), AP Calculus
-AB/BC (units 1 to 10) and AP Statistics (units 1 to 9): limits, the
+347 hand-written scenes cover AP Precalculus (units 1 to 3), AP Calculus
+AB/BC (units 1 to 10), AP Statistics (units 1 to 9), and since 2026-11-05
+AP Physics 1, 2 and C (Mechanics, E&M), Chemistry, Biology, Environmental
+Science, Computer Science A and Principles, Micro- and Macroeconomics,
+Psychology, Human Geography, US Government and Music Theory (each by its
+College Board CED unit and topic numbers; see `animation_library/CURRICULUM.md`).
+The math scenes cover limits, the
 derivative rules, related rates, MVT, Riemann sums, the FTC, volumes, slope
 fields, series tests, Taylor polynomials, the unit circle, logs, boxplots,
 z-scores, regression and residuals, sampling and experiments, probability

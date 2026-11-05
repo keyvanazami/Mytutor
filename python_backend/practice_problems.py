@@ -1,8 +1,9 @@
 r"""Hand-written practice problems for practice mode (practice.py).
 
 A few problems per unit of the catalogued courses (the units in
-animation_library/index.json: AP Precalculus units 1-3, AP Calculus
-AB/BC units 1-10, AP Statistics units 1-9), so practice starts from
+animation_library/index.json: AP math, sciences, computer science,
+economics, psychology, human geography, government, music theory),
+so practice starts from
 standard, checked material. When a unit's problems run out, or the
 student asks for a topic that has none here, the tutor writes its own
 in the same style (see practice.py).
@@ -15,6 +16,12 @@ Fields:
   problem  what goes on the board: plain words, math in $...$
   answer   for the tutor only, to check the student's work; never shown
   bc       optional, True when only AP Calculus BC covers it
+  also     optional, other unit ids the same problem suits (e.g. a
+           physics-1-3 problem that fits physics-c-mech-3 too)
+
+The math courses live in this file; the other AP courses each have a
+file in practice_bank/ (<course id>.py with its own PROBLEMS list), all
+joined onto PROBLEMS at the end of this file.
 
 Write money as "10 dollars", not with a dollar sign (the board reads
 $...$ as math). Tests: tests/python/test_practice.py.
@@ -749,3 +756,24 @@ PROBLEMS: list[dict] = [
         "answer": "LINER: Linear relationship, Independent observations (10% condition), Normal residuals, Equal spread of residuals, Random sample or assignment.",
     },
 ]
+
+
+def _bank() -> list[dict]:
+    """Problems for the non-math courses: practice_bank/<course id>.py,
+    each with a PROBLEMS list. Loaded by path because course ids have
+    hyphens."""
+    import ast
+    from pathlib import Path
+
+    out: list[dict] = []
+    for path in sorted((Path(__file__).resolve().parent / "practice_bank").glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "PROBLEMS" for t in node.targets):
+                out.extend(ast.literal_eval(node.value))
+    return out
+
+
+PROBLEMS.extend(_bank())

@@ -1,7 +1,9 @@
 # Prebuilt animation library
 
 Short (about 25 second) Manim animations for **AP Precalculus** (units 1 to 3),
-**AP Calculus AB/BC** (units 1 to 10) and **AP Statistics** (units 1 to 9), drawn on the same chalkboard green as
+**AP Calculus AB/BC** (units 1 to 10), **AP Statistics** (units 1 to 9), and the
+sciences, computer science, economics, psychology, human geography, US government
+and music theory courses (see CURRICULUM.md), drawn on the same chalkboard green as
 the tutor's board. The tutor looks here before it asks a model to write a new
 animation; see "Math animations" in the main README.
 
@@ -9,7 +11,12 @@ animation; see "Math animations" in the main README.
   courses, unit, CED topics, concept, description, tags, aliases, the example
   it uses) and one scene class. Scenes use Text only, so no LaTeX is needed.
 - `scenes/style.py`: the shared look (board colour, chalk colours, captions,
-  axes with text numbers, fractions).
+  axes with text numbers, fractions) and diagram helpers (boxes and arrows,
+  force vectors, blocks, springs, atoms, code panels, tables, economics axes).
+- Unit names are "<Prefix> <CED unit number>: <CED unit title>"; the prefixes
+  and course names are listed in `scripts/animation_library.py` (COURSES,
+  UNIT_ORDER). `ced_topics` are the CED topic codes; the index adds
+  `course_ids` matching `curriculum/<id>.json`.
 - `index.json`: built from the `META` dicts; the server matches against it.
   Don't edit it by hand.
 - `CURRICULUM.md`: the same list grouped by course unit, for people.

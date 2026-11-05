@@ -245,3 +245,198 @@ def chi2_pdf(x, df):
     if x <= 0:
         return 0.0
     return x ** (df / 2 - 1) * np.exp(-x / 2) / (2 ** (df / 2) * gamma(df / 2))
+
+
+# -- diagram helpers (science, computing, economics, social science) --
+
+def box(text, color=None, size=SMALL, width=None, height=None, fill=0.18, text_color=CHALK):
+    """A rounded box with a centred label (one or more lines split on \\n)."""
+    color = color or C1
+    lines = VGroup(*[T(s, size, text_color) for s in str(text).split("\n")]).arrange(DOWN, buff=0.08)
+    w = max(width or 0, lines.width + 0.5)
+    h = max(height or 0, lines.height + 0.4)
+    r = RoundedRectangle(width=w, height=h, corner_radius=0.15, stroke_color=color, stroke_width=3,
+                         fill_color=color, fill_opacity=fill)
+    lines.move_to(r)
+    return VGroup(r, lines)
+
+
+def link(a, b, color=GREY_A, label=None, size=20, buff=0.1, stroke_width=3):
+    """An arrow from mobject a to mobject b, optionally labelled at its middle."""
+    ar = Arrow(a.get_center(), b.get_center(), buff=0, color=color, stroke_width=stroke_width,
+               max_tip_length_to_length_ratio=0.2, tip_length=0.2)
+    # trim to the boxes' edges
+    start, end = _edge_point(a, b.get_center()), _edge_point(b, a.get_center())
+    ar.put_start_and_end_on(start + (end - start) * 0 + _unit(end - start) * buff,
+                            end - _unit(end - start) * buff)
+    if label is None:
+        return ar
+    lab = T(label, size, color).next_to(ar.get_center(), UP, buff=0.08)
+    return VGroup(ar, lab)
+
+
+def _unit(v):
+    n = np.linalg.norm(v)
+    return v / n if n else v
+
+
+def _edge_point(mob, toward):
+    """Where the line from mob's centre toward a point leaves mob's bounding box."""
+    c = mob.get_center()
+    d = np.array(toward) - c
+    hw, hh = mob.width / 2, mob.height / 2
+    if abs(d[0]) < 1e-9 and abs(d[1]) < 1e-9:
+        return c
+    sx = hw / abs(d[0]) if abs(d[0]) > 1e-9 else np.inf
+    sy = hh / abs(d[1]) if abs(d[1]) > 1e-9 else np.inf
+    return c + d * min(sx, sy)
+
+
+def flow(*labels, direction=RIGHT, buff=0.7, color=None, size=SMALL, colors=None, max_width=12.5):
+    """Boxes in a row (or column) joined by arrows. Returns (group, boxes, arrows)."""
+    boxes = VGroup(*[box(t, (colors[i] if colors else color), size) for i, t in enumerate(labels)])
+    boxes.arrange(direction, buff=buff)
+    if boxes.width > max_width:
+        boxes.scale_to_fit_width(max_width)
+    arrows = VGroup(*[link(boxes[i], boxes[i + 1]) for i in range(len(boxes) - 1)])
+    return VGroup(boxes, arrows), boxes, arrows
+
+
+def cycle(labels, radius=2.2, color=None, size=SMALL, colors=None):
+    """Boxes round a circle joined clockwise by arrows. Returns (group, boxes, arrows)."""
+    n = len(labels)
+    boxes = VGroup()
+    for i, t in enumerate(labels):
+        ang = PI / 2 - i * TAU / n
+        b = box(t, (colors[i] if colors else color), size)
+        b.move_to(radius * np.array([np.cos(ang) * 1.45, np.sin(ang), 0]))
+        boxes.add(b)
+    arrows = VGroup(*[link(boxes[i], boxes[(i + 1) % n]) for i in range(n)])
+    return VGroup(boxes, arrows), boxes, arrows
+
+
+def vec(start, end, color=None, label=None, size=24, label_dir=None, stroke_width=6):
+    """A force/velocity arrow from start to end with an optional label."""
+    ar = Arrow(start, end, buff=0, color=color or C3, stroke_width=stroke_width,
+               max_tip_length_to_length_ratio=0.25, max_stroke_width_to_length_ratio=10)
+    if label is None:
+        return ar
+    d = label_dir if label_dir is not None else _perp(np.array(end) - np.array(start))
+    lab = T(label, size, color or C3).next_to(ar, d, buff=0.1)
+    return VGroup(ar, lab)
+
+
+def _perp(v):
+    v = _unit(np.array(v, dtype=float))
+    p = np.array([-v[1], v[0], 0])
+    return p if p[1] >= 0 else -p
+
+
+def block(width=1.4, height=1.0, label="m", color=None, size=28):
+    """A labelled crate for mechanics."""
+    r = Rectangle(width=width, height=height, stroke_color=color or C1, stroke_width=3,
+                  fill_color=color or C1, fill_opacity=0.35)
+    return VGroup(r, T(label, size).move_to(r))
+
+
+def ground(width=10.0, y=-1.5, color=GREY_B):
+    """A floor line with hatching."""
+    line = Line(LEFT * width / 2, RIGHT * width / 2, color=color, stroke_width=3).shift(UP * y)
+    hatch = VGroup(*[Line(ORIGIN, DL * 0.25, color=color, stroke_width=2).move_to(
+        line.point_from_proportion(i / 24) + DOWN * 0.12) for i in range(1, 24)])
+    return VGroup(line, hatch)
+
+
+def spring(start, end, coils=8, width=0.3, color=GREY_A):
+    """A zig-zag spring between two points."""
+    start, end = np.array(start, dtype=float), np.array(end, dtype=float)
+    d = end - start
+    p = _perp(d) if abs(d[0]) > 1e-9 or abs(d[1]) > 1e-9 else UP
+    pts = [start, start + d * 0.1]
+    for i in range(coils * 2):
+        f = 0.1 + 0.8 * (i + 0.5) / (coils * 2)
+        pts.append(start + d * f + p * width * (1 if i % 2 == 0 else -1))
+    pts += [start + d * 0.9, end]
+    return VMobject(color=color, stroke_width=3).set_points_as_corners(pts)
+
+
+def atom(symbol, color=None, radius=0.4, size=None, charge=None):
+    """A ball with its element symbol (and an optional charge like '+' or '2−')."""
+    c = Circle(radius=radius, color=color or C1, stroke_width=3).set_fill(color or C1, 0.45)
+    lab = T(symbol, size or int(radius * 70), CHALK).move_to(c)
+    g = VGroup(c, lab)
+    if charge:
+        g.add(T(charge, int((size or radius * 70) * 0.7), HI).next_to(c, UR, buff=-0.05))
+    return g
+
+
+def code(lines, size=24, color=CHALK, highlight=None):
+    """Monospace code lines on a slightly darker panel. ``highlight`` is a
+    set of line indexes drawn in the highlight colour."""
+    hl = set(highlight or ())
+    txt = VGroup(*[Text(s if s.strip() else ".", font="monospace", font_size=size,
+                        color=(HI if i in hl else color)).set_opacity(1 if s.strip() else 0)
+                   for i, s in enumerate(lines)])
+    txt.arrange(DOWN, aligned_edge=LEFT, buff=0.12)
+    bg = SurroundingRectangle(txt, buff=0.25, color=GREY_D, stroke_width=2, fill_color=BLACK, fill_opacity=0.25,
+                              corner_radius=0.1)
+    return VGroup(bg, txt)
+
+
+def grid_table(rows, size=24, col_width=None, row_height=0.6, header_color=None, color=GREY_B):
+    """A table of Text cells (first row as header). Returns (group, cells) with
+    cells[r][c] the Text in row r, column c."""
+    ncols = max(len(r) for r in rows)
+    cells = [[T(str(v), size, (header_color or HI) if ri == 0 else CHALK) for v in r] for ri, r in enumerate(rows)]
+    widths = [max(cells[r][c].width for r in range(len(rows)) if c < len(cells[r])) + 0.4 for c in range(ncols)]
+    if col_width:
+        widths = [max(w, col_width) for w in widths]
+    g, lines = VGroup(), VGroup()
+    total_w, total_h = sum(widths), row_height * len(rows)
+    x0, y0 = -total_w / 2, total_h / 2
+    for ri, r in enumerate(cells):
+        x = x0
+        for ci, cell in enumerate(r):
+            cell.move_to([x + widths[ci] / 2, y0 - row_height * (ri + 0.5), 0])
+            x += widths[ci]
+            g.add(cell)
+    for ri in range(len(rows) + 1):
+        lines.add(Line([x0, y0 - ri * row_height, 0], [x0 + total_w, y0 - ri * row_height, 0], color=color, stroke_width=2))
+    x = x0
+    for w in [0] + widths:
+        x += w
+        lines.add(Line([x, y0, 0], [x, y0 - total_h, 0], color=color, stroke_width=2))
+    return VGroup(lines, g), cells
+
+
+def econ_axes(x_label="Quantity", y_label="Price", x_len=6.0, y_len=4.5, size=22):
+    """Blank first-quadrant axes (0..10 both ways) for economics graphs."""
+    ax = Axes(x_range=[0, 10, 1], y_range=[0, 10, 1], x_length=x_len, y_length=y_len,
+              axis_config={"color": GREY_B, "stroke_width": 2, "include_tip": True, "tip_length": 0.18,
+                           "include_ticks": False, "include_numbers": False})
+    xl = T(x_label, size, GREY_A).next_to(ax.x_axis.get_end(), DOWN, buff=0.2).shift(LEFT * 0.3)
+    yl = T(y_label, size, GREY_A).next_to(ax.y_axis.get_end(), UP, buff=0.12)
+    return ax, VGroup(xl, yl)
+
+
+def line_on(ax, p, q, color=None, label=None, size=24, stroke_width=4, label_end=True):
+    """A straight line between two data points on ``ax`` with an end label."""
+    ln = Line(ax.c2p(*p), ax.c2p(*q), color=color or C1, stroke_width=stroke_width)
+    if label is None:
+        return ln
+    lab = T(label, size, color or C1).next_to(ln.get_end() if label_end else ln.get_start(), RIGHT, buff=0.1)
+    return VGroup(ln, lab)
+
+
+def dashed_to_axes(ax, x, y, color=GREY_A):
+    """Dashed guides from a point down to the x-axis and across to the y-axis."""
+    p = ax.c2p(x, y)
+    return VGroup(DashedLine(p, ax.c2p(x, 0), color=color, stroke_width=2),
+                  DashedLine(p, ax.c2p(0, y), color=color, stroke_width=2))
+
+
+def fit_width(mob, width=12.5):
+    """Shrink a mobject to fit the board width (never grows it)."""
+    if mob.width > width:
+        mob.scale_to_fit_width(width)
+    return mob

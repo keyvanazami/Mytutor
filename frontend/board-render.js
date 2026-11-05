@@ -53,12 +53,12 @@ export function animationBoard(msg) {
 // python_backend/practice.py): a picker of courses or units the student
 // can tap, or a practice problem with its unit as a heading. Returns a
 // clean board or null.
-const PRACTICE_ID = /^[a-z]+(?:-\d+)?$/;
+const PRACTICE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 export function practiceBoard(board) {
   if (board?.kind === "practice_menu") {
     const items = [];
-    for (const it of Array.isArray(board.items) ? board.items.slice(0, 16) : []) {
+    for (const it of Array.isArray(board.items) ? board.items.slice(0, 24) : []) {
       const item = {
         kicker: clip(it?.kicker, 40),
         label: clip(it?.label, 120),

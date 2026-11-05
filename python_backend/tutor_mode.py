@@ -246,7 +246,7 @@ def _practice_tools() -> list[types.FunctionDeclaration]:
                 properties={
                     "unit": types.Schema(
                         type="STRING",
-                        description="Unit id from the menu result (e.g. 'calc-2', 'stats-4') or its name.",
+                        description="Unit id from the menu result (e.g. 'calc-2', 'stats-4', 'chemistry-7') or its name.",
                     ),
                     "topic": types.Schema(
                         type="STRING",
