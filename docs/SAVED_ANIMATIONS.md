@@ -1,0 +1,88 @@
+# Saved generated animations
+
+Every Manim animation the tutor draws at runtime is kept, with a record of
+what it was made for, so a later request (in the same session, a later
+session, or after a server restart) plays it again instead of paying for a
+Gemini call and 30 to 90 seconds of rendering.
+
+Code: `python_backend/animation_store.py`, wired into `AnimationStudio`
+(`animations.py`) and the background prebuild (`animation_prebuild.py`).
+Tests: `tests/python/test_animation_store.py`.
+
+## What is saved
+
+Both kinds of generated animation are saved: the ones the tutor asks for
+live with `explainWithAnimation`, and the ones drawn ahead of time for the
+student's current problem. Each lives in `ANIMATION_DIR`
+(default `data/animations/`, git-ignored) as three files:
+
+| File | What |
+| --- | --- |
+| `<key>.mp4` | the video (as before) |
+| `<key>.py` | the Manim scene code that made it (as before) |
+| `<key>.json` | the metadata record (new) |
+
+The record:
+
+| Field | Meaning |
+| --- | --- |
+| `key` | 16-hex cache key, also the `/api/animations/<key>.mp4` URL |
+| `concept`, `plan`, `avoid` | the request: idea, what to show, the student's numbers to keep out |
+| `source` | `live` (explainWithAnimation) or `prebuild` |
+| `problem`, `problem_fingerprint` | the homework problem it was prepared for (prebuild, or a live clip later reused for one) |
+| `course`, `unit` | from practice mode, when the student picked a course/unit |
+| `nearest_library` | the closest hand-written library animation by word match, as a rough topic label |
+| `session_id` | the Debug capture id (`data/captures/<id>.jsonl`), when Debug was on |
+| `model`, `generator_version`, `latex`, `quality` | how it was made |
+| `attempts`, `render_seconds` | 2 attempts means the first render failed and was fixed |
+| `duration_seconds`, `video_bytes` | measured after rendering (duration needs `ffprobe`, which comes with ffmpeg) |
+| `created_at`, `uses`, `last_used_at` | when it was made and how often it was played again |
+
+Unknown fields are ignored when reading, so the record can grow.
+
+## How it is reused
+
+When the tutor asks for an animation the studio checks, in order:
+
+1. **The same request** (identical concept/plan/avoid): the cached video
+   plays at once. This already existed; it now also counts a use.
+2. **The hand-written library** (`animation_library/`), as before.
+3. **Saved clips**: the saved records are turned into library entries and
+   searched the same way as the library (word shortlist, then a small
+   Gemini call picks one or says none). So "completing the square to solve
+   a quadratic" finds a clip saved for "completing the square". A clip whose
+   scene text shows the new student's numbers (their `avoid` text) is
+   skipped, so the Socratic rule still holds.
+4. Otherwise a new scene is written and rendered, and saved.
+
+For prepared animations, the problem fingerprint goes into the record, and
+the studio rebuilds its problem-to-video map from the records at start-up,
+so the same homework problem plays its earlier animation after a restart
+(before, that map was lost when the server stopped).
+
+Gating is unchanged: the per-session caps, when the tutor may offer an
+animation, and the prebuild limits work exactly as before. A reused clip
+counts toward `ANIMATIONS_PER_SESSION` like any other. If manim is not
+installed but saved clips (or library videos) exist, explainWithAnimation
+stays on and only plays those.
+
+## Knobs and tools
+
+* `ANIMATION_REUSE=0` keeps saving records but stops matching saved clips
+  to differently worded requests (an identical request still plays the
+  cached video).
+* `ANIMATION_DIR` moves the folder.
+* `python scripts/saved_animations.py` lists the saved clips (newest first);
+  `--json` dumps every record; `<key>` shows one record and its file paths.
+
+Videos made before this change have no `.json` and are not offered for
+other wordings (an identical request still finds them).
+
+## Not done (yet)
+
+* Promoting a good saved clip into the hand-written library
+  (`animation_library/scenes`, with a META block) is still by hand: copy
+  `<key>.py`, add META, run `scripts/animation_library.py index`.
+* No pruning: the folder grows by one ~1 MB clip per new animation. Delete
+  `<key>.*` to drop one; `uses` shows which are worth keeping.
+* Saved clips are local to the machine; copy `data/animations/` to move them.

@@ -32,7 +32,7 @@ from types import SimpleNamespace
 
 from python_backend.paper_reader import pending_note
 from python_backend.progress_store import ProgressStore
-from python_backend.tutor_mode import BOARD_REMINDER
+from python_backend.tutor_mode import BOARD_REMINDER, VISUAL_HELP_REMINDER
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CAPTURE = FIXTURES / "capture-20261103T020941Z.jsonl"
@@ -63,6 +63,8 @@ def label_text(text: str) -> str:
         out = "other " + text[:40]
     if BOARD_REMINDER in text:
         out += " +board-reminder"
+    if VISUAL_HELP_REMINDER in text:
+        out += " +visual-reminder"
     return out
 
 

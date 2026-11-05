@@ -73,7 +73,7 @@ class SessionCaptureTest(unittest.TestCase):
         names = [t["name"] for t in head["prompt"]["tools"]]
         self.assertEqual(names, [
             "lookAtPaper", "showOnBoard", "drawDiagram", "showManipulative", "clearBoard",
-            "showPracticeMenu", "givePracticeProblem",
+            "showPracticeMenu", "givePracticeProblem", "setCourseUnit",
         ])
         self.assertEqual(len(head["prompt_version"]), 12)
 

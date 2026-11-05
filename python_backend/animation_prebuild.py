@@ -19,8 +19,10 @@ This module starts the work early instead:
 If the student moves to another problem, the unfinished build for the
 old one is cancelled (unless the tutor already asked for it) and the new
 one starts. A matching prebuilt library animation (animation_library.py)
-is used at once instead of rendering. Finished videos are kept per problem, so going back plays the
-earlier one, also in a later session for the same homework.
+is used at once instead of rendering, and so is an earlier saved
+generated one (animation_store.py). Finished videos are kept per problem,
+with the problem in their saved metadata, so going back plays the earlier
+one, also in a later session (or after a restart) for the same homework.
 
 Cost controls (env): ANIMATION_PREBUILD=0 turns it off;
 ANIMATION_PREBUILDS_PER_SESSION (default 3) caps renders started this
@@ -152,8 +154,8 @@ def prepared_note(concept: str) -> str:
     return (
         f"(Note, do not reply to this note: a short animation teaching '{concept}' "
         "has been prepared for this problem and can play at once. Do not mention "
-        "it now. Offer it when the student is struggling a lot with that idea "
-        "(two hints haven't helped, several wrong tries, or they say they are "
+        "it now. Offer it when the student is struggling with that idea "
+        "(a hint on it hasn't helped, two wrong tries, or they say they are "
         "lost or frustrated): 'I have a short animation on this. Want to see "
         "it?' You may also offer it as a quick recap once they have finished the "
         "problem. If they say yes, call explainWithAnimation with usePrepared "
@@ -194,6 +196,7 @@ class AnimationPrebuilder:
         max_checks: int = PROBLEM_CHECKS_PER_SESSION,
         min_gap: float = PROBLEM_CHECK_GAP,
         clock: Callable[[], float] = time.monotonic,
+        meta: Callable[[], dict] | None = None,
     ) -> None:
         self.studio = studio
         self._identify = identify
@@ -203,6 +206,8 @@ class AnimationPrebuilder:
         self.max_checks = max_checks
         self.min_gap = min_gap
         self._clock = clock
+        # Extra fields for the saved clip's record (session id, course...).
+        self._meta = meta
         self.problem: Problem | None = None
         self._known: dict[str, Problem] = {}  # this session's problems
         self.checks = 0
@@ -286,7 +291,7 @@ class AnimationPrebuilder:
             return  # the student moved on while we looked
         if lib_key:
             problem.key, problem.state = lib_key, "ready"
-            self.studio.prepared[problem.fingerprint] = lib_key
+            self.studio.remember_prepared(problem.fingerprint, lib_key, problem.statement)
             await self._send(problem)
             await self._ready(problem)
             return
@@ -305,7 +310,9 @@ class AnimationPrebuilder:
 
     async def _build(self, problem: Problem) -> None:
         try:
-            result = await self.studio.make(problem.concept, problem.plan, problem.avoid, background=True)
+            result = await self.studio.make(
+                problem.concept, problem.plan, problem.avoid, background=True, meta=self._clip_meta(problem)
+            )
         except asyncio.CancelledError:
             if problem.state == "drawing":
                 problem.state = "cancelled"
@@ -316,13 +323,27 @@ class AnimationPrebuilder:
             result = AnimationResult(False, problem.key, error=str(err))
         if result.ok:
             problem.key, problem.state = result.key, "ready"
-            self.studio.prepared[problem.fingerprint] = result.key
+            self.studio.remember_prepared(problem.fingerprint, result.key, problem.statement)
             await self._send(problem)
             if self.problem is problem:
                 await self._ready(problem)
         else:
             problem.state, problem.error = "failed", result.error
             await self._send(problem)
+
+    def _clip_meta(self, problem: Problem) -> dict:
+        extra: dict = {}
+        if self._meta is not None:
+            try:
+                extra = dict(self._meta() or {})
+            except Exception:  # noqa: BLE001
+                extra = {}
+        return {
+            **extra,
+            "source": "prebuild",
+            "problem": problem.statement,
+            "problem_fingerprint": problem.fingerprint,
+        }
 
     # -- sharing the one renderer with live requests --
 

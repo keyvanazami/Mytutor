@@ -19,7 +19,7 @@ class TutorModeTest(unittest.TestCase):
         names = [fd.name for fd in build_tutor_tool_declarations()[0].function_declarations]
         self.assertEqual(names, [
             "lookAtPaper", "showOnBoard", "drawDiagram", "showManipulative", "clearBoard",
-            "showPracticeMenu", "givePracticeProblem",
+            "showPracticeMenu", "givePracticeProblem", "setCourseUnit",
         ])
 
     def test_openai_conversion(self):
@@ -85,7 +85,7 @@ class TutorModeTest(unittest.TestCase):
         self.assertIn("Never put the answer", BOARD_RULES)
         # Every board tool the model has counts as using the board.
         names = {fd.name for fd in build_tutor_tool_declarations(animations=True)[0].function_declarations}
-        self.assertEqual(BOARD_TOOL_NAMES, names - {"lookAtPaper", "clearBoard"})
+        self.assertEqual(BOARD_TOOL_NAMES, names - {"lookAtPaper", "clearBoard", "setCourseUnit"})
         self.assertIn("board", BOARD_REMINDER)
 
     def test_relook_after_context_drops(self):
@@ -128,3 +128,23 @@ class TutorModeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VisualHelpTest(unittest.TestCase):
+    def test_sounds_stuck(self):
+        from python_backend.tutor_mode import sounds_stuck
+
+        for said in ["I don\u2019t get it", "this makes no sense", "I'm STUCK",
+                     "um, I'm kind of confused", "huh?", "I have no idea", "I don't know"]:
+            self.assertTrue(sounds_stuck(said), said)
+        for said in ["I got it", "x equals four", "I think I understand now", "who's that"]:
+            self.assertFalse(sounds_stuck(said), said)
+
+    def test_prompt_prefers_pictures_when_struggling(self):
+        from python_backend.tutor_mode import build_tutor_system_instruction
+
+        text = build_tutor_system_instruction()
+        self.assertIn("make the next hint a picture rather than more words", text)
+        self.assertIn("show before you tell", text)
+        self.assertIn("at most one board call per turn", text)  # still one board
+        self.assertIn("Never give the final answer", text)

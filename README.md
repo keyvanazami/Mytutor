@@ -300,11 +300,37 @@ goes back to the model as an error to fix. The prompt has the tutor use them
 on the middle hint rungs and ask a question about them, never lay out the
 answer.
 
-### Math animations for a stuck student (Manim)
+### Pictures first when the student struggles
 
-When a student is really stuck on an idea (they have tried, the tutor has
-already given at least two hints on it, and they still don't get it), the
-tutor can call `explainWithAnimation` with the idea, a sentence on what to
+When the student is struggling (a wrong try, the same mistake again, "I
+don't get it", silence after a hint), the prompt tells the tutor to make
+its next hint a picture rather than more words: a `drawDiagram`, a
+`showManipulative`, their line with the spot to check in orange, or a
+worked similar example, then one sentence about it, and a different kind
+of picture if the first didn't help. Still one board action per turn and
+never the answer. The server backs this up: when the student's own words
+sound stuck (`sounds_stuck` in `python_backend/tutor_mode.py`: "I don't
+get it", "I'm lost", "confused", "I don't know", "huh"...), the next page
+note carries `VISUAL_HELP_REMINDER` (once per struggle, dropped if the
+tutor already put something new on the board) instead of the usual
+board reminder.
+
+### AP courses: only what the student has covered
+
+`curriculum/` holds the unit and topic structure of 18 AP courses from the
+College Board Course and Exam Descriptions (one JSON per course, with source
+URLs; refresh with `python scripts/fetch_curriculum.py`). Once the tutor knows
+the course and unit (a practice pick, the Courses menu, or its
+`setCourseUnit` call when the page or student shows it), it gets the topics up
+to and including that unit and is told not to use methods from later units or
+courses: no derivatives on a Precalculus unit 1 problem, no calculus in AP
+Physics 1. See [docs/CURRICULUM_GROUNDING.md](docs/CURRICULUM_GROUNDING.md).
+
+### Math animations for a struggling student (Manim)
+
+When a student is struggling with the idea itself (they have tried and a
+hint on the board hasn't helped, or they say they don't understand the
+idea), the tutor can call `explainWithAnimation` with the idea, a sentence on what to
 show, and the numbers of the student's own problem to keep out. The call is
 answered at once and the tutor keeps talking while the server
 (`python_backend/animations.py`) has `GEMINI_ANIMATION_MODEL` (default
@@ -313,9 +339,12 @@ scene and renders it. When the MP4 is ready (typically 10 to 60 seconds) it
 plays on the blackboard and the tutor is told to talk it through. A
 "Drawing an animation…" badge shows on the board meanwhile. The animation
 teaches the general idea with its own example and never shows the
-student's problem or answer. Videos are cached in `data/animations/` by
-idea, so the same idea plays instantly next time. One animation at a time
-per session, at most `ANIMATIONS_PER_SESSION` (default 4).
+student's problem or answer. Videos are kept in `data/animations/` with a
+metadata record (what it was made for, problem, unit, model, render time),
+so the same idea plays instantly next time and a differently worded request
+for it reuses the saved clip; see [docs/SAVED_ANIMATIONS.md](docs/SAVED_ANIMATIONS.md). One animation at a time
+per session, at most `ANIMATIONS_PER_SESSION` (default 4) new ones;
+playing a prepared one doesn't count, since it was already drawn.
 
 **Prepared ahead of time** (`python_backend/animation_prebuild.py`). Once
 the page reader has read the student's page, a small Gemini call
@@ -323,7 +352,7 @@ the page reader has read the student's page, a small Gemini call
 method an animation should teach for it (its own example, with the
 student's numbers and answer listed to avoid). The server then draws it in
 the background, and the tutor gets a quiet note when it is ready. The tutor
-still only offers it when the student is really stuck (same rule as
+still only offers it when the student is struggling (same rule as
 above) or as a recap once they have finished the problem, and plays it
 with `explainWithAnimation(usePrepared=true)`, which shows up at once. If
 the student moves to another problem, an unfinished build nobody asked for
