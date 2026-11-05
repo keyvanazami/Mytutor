@@ -1,17 +1,31 @@
-/* Tutor avatar (avatar.js) and its top-bar controls.
-   Its own strip below the board and page pane, so it never covers either.
+/* Tutor avatar (avatar.js), the tutor bar under the board (face, caption,
+   big mic button) and the face button in the top bar.
+   The tutor bar is its own strip below the board, so it never covers it.
    avatar.js sets data-mood and data-character; every character shares the
    same face class names, so the moods below work for all of them. */
 
 /* ---------- Top bar: Avatar button + its character menu ---------- */
 
-.avatar-btn[aria-pressed="true"] {
-  border-color: #6cb8f0;
+/* The top-bar button shows the current tutor's face; faded when hidden. */
+.avatar-btn-face {
+  width: 34px;
+  height: 34px;
+  display: block;
 }
 
-.avatar-caret {
-  font-size: 0.75em;
-  opacity: 0.8;
+.avatar-btn-face .avatar-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.avatar-btn-face .avatar-ring,
+.avatar-btn-face .avatar-spark {
+  display: none;
+}
+
+.avatar-btn[aria-pressed="false"] .avatar-btn-face {
+  opacity: 0.4;
+  filter: grayscale(1);
 }
 
 .avatar-menu-wrap {
@@ -30,7 +44,7 @@
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px rgb(31 45 74 / 0.18);
 }
 
 .avatar-menu[hidden] {
@@ -52,7 +66,7 @@
 
 .avatar-menu-item:hover,
 .avatar-menu-item:focus-visible {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgb(31 45 74 / 0.05);
   outline: none;
 }
 
@@ -102,24 +116,41 @@
   font-size: 12px;
 }
 
-/* ---------- Strip under the board ---------- */
+/* ---------- Tutor bar under the board ---------- */
+/* data-state on .tutor-bar comes from dockState() in avatar.js:
+   off, connecting, idle, listening, thinking, looking, speaking. */
 
 .tutor-bar {
+  --mic: var(--live);
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 80px;
+  gap: 14px;
+  min-height: 84px;
+  padding: 0 4px;
 }
 
-.tutor-bar[hidden] {
-  display: none;
+.tutor-bar[data-state="thinking"],
+.tutor-bar[data-state="looking"] {
+  --mic: var(--processing);
+}
+
+.tutor-bar[data-state="speaking"] {
+  --mic: var(--accent);
+}
+
+.tutor-bar[data-state="connecting"] {
+  --mic: var(--muted);
 }
 
 .avatar {
-  width: 80px;
-  height: 80px;
+  width: 76px;
+  height: 76px;
   flex: 0 0 auto;
+}
+
+.avatar[hidden] {
+  display: none;
 }
 
 .avatar-svg {
@@ -128,9 +159,161 @@
   overflow: visible;
 }
 
-.avatar-label {
+/* What the tutor is saying, as a speech bubble from the face. */
+.tutor-caption {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-height: 84px;
+  overflow-y: auto;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.has-avatar .tutor-caption::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  translate: 0 -50%;
+  border: 8px solid transparent;
+  border-right-color: var(--panel);
+  border-left: 0;
+}
+
+.tutor-name {
+  display: block;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 13px;
+}
+
+.tutor-bar[data-state="off"] .caption-text {
+  color: var(--muted);
+}
+
+/* The one big button: Start, then shows who has the floor; tap to stop. */
+.mic {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.start-btn {
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--mic) 55%, #fff), var(--mic));
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--mic) 18%, transparent), 0 6px 16px color-mix(in srgb, var(--mic) 40%, transparent);
+  transition: background 200ms, box-shadow 200ms, transform 120ms;
+}
+
+.start-btn:active {
+  transform: scale(0.95);
+}
+
+.start-btn svg {
+  width: 32px;
+  height: 32px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.start-btn .mic-icon path {
+  fill: none;
+}
+
+.start-btn .stop-icon {
+  display: none;
+  stroke: none;
+}
+
+/* Before Start, a gentle pulse invites the first tap. */
+.tutor-bar[data-state="off"] .start-btn {
+  animation: mic-invite 2.4s ease-in-out infinite;
+}
+
+.tutor-bar[data-state="listening"] .start-btn {
+  box-shadow: 0 0 0 9px color-mix(in srgb, var(--mic) 25%, transparent), 0 0 0 18px color-mix(in srgb, var(--mic) 10%, transparent);
+}
+
+.tutor-bar[data-state="connecting"] .start-btn {
+  animation: mic-wait 1.2s ease-in-out infinite;
+}
+
+.mic-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 128px;
+  line-height: 1.2;
+}
+
+.mic-label b {
+  color: var(--mic);
+  font-size: 18px;
+}
+
+.mic-label small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Sound bars: move while the student talks, still otherwise. */
+.mic-wave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+
+.mic-wave i {
+  width: 5px;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--mic);
+  transform: scaleY(0.3);
+}
+
+.tutor-bar[data-state="listening"] .mic-wave,
+.tutor-bar[data-state="speaking"] .mic-wave {
+  opacity: 1;
+}
+
+.tutor-bar[data-state="listening"] .mic-wave i,
+.tutor-bar[data-state="speaking"] .mic-wave i {
+  animation: mic-bar 0.9s ease-in-out infinite;
+}
+
+.mic-wave i:nth-child(1) { animation-delay: -0.2s !important; }
+.mic-wave i:nth-child(2) { animation-delay: -0.5s !important; }
+.mic-wave i:nth-child(3) { animation-delay: -0.1s !important; }
+.mic-wave i:nth-child(4) { animation-delay: -0.7s !important; }
+.mic-wave i:nth-child(5) { animation-delay: -0.4s !important; }
+
+@keyframes mic-bar {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes mic-invite {
+  50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--mic) 12%, transparent), 0 6px 16px color-mix(in srgb, var(--mic) 40%, transparent); }
+}
+
+@keyframes mic-wait {
+  50% { opacity: 0.6; }
 }
 
 .avatar-ring {
@@ -312,11 +495,28 @@
 
 @media (max-width: 760px) {
   .tutor-bar {
+    flex-wrap: wrap;
+    gap: 10px;
     min-height: 56px;
   }
   .avatar {
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
+  }
+  .tutor-caption {
+    font-size: 15px;
+    max-height: 72px;
+  }
+  .mic {
+    width: 100%;
+    justify-content: center;
+  }
+  .mic-label {
+    min-width: 0;
+  }
+  .start-btn {
+    width: 64px;
+    height: 64px;
   }
 }
 
@@ -327,7 +527,9 @@
   .avatar-spark,
   .acc-sway,
   .acc-glow,
-  .acc-tip {
+  .acc-tip,
+  .start-btn,
+  .mic-wave i {
     animation: none !important;
   }
 }

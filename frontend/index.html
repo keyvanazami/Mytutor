@@ -6,9 +6,14 @@
   <title>MyTutor</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="MyTutor" />
+  <meta name="theme-color" content="#e9edf2" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <link rel="stylesheet" href="/board.css" />
@@ -19,18 +24,30 @@
 <body>
   <div id="app" class="app">
     <header class="topbar">
-      <span class="brand">MyTutor</span>
+      <span class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">MyTutor</span></span>
       <span id="status-dot" class="status-dot" title="Not connected"></span>
+      <span id="course-chip" class="course-chip" title="What you're practising" hidden></span>
       <span class="spacer"></span>
-      <select id="voice-select" class="voice-select" title="The tutor's voice (used from the next Start)" aria-label="Tutor's voice" hidden></select>
       <button id="courses-btn" class="courses-btn" aria-pressed="false" title="See the courses you can practise">Courses</button>
-      <button id="start-btn" class="start-btn">Start</button>
-      <button id="page-btn" class="page-btn" aria-pressed="true" aria-controls="page-pane" title="Show or hide your page">My page</button>
+      <button id="page-btn" class="page-btn icon-btn" aria-pressed="true" aria-controls="page-pane" title="Show or hide your page" aria-label="Show or hide your page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h4" /></svg>
+      </button>
       <span class="avatar-menu-wrap">
-        <button id="avatar-btn" class="avatar-btn" aria-pressed="true" aria-haspopup="menu" aria-expanded="false" aria-controls="avatar-menu" title="Choose your tutor, or hide it">Avatar <span class="avatar-caret" aria-hidden="true">&#9662;</span></button>
+        <button id="avatar-btn" class="avatar-btn icon-btn" aria-pressed="true" aria-haspopup="menu" aria-expanded="false" aria-controls="avatar-menu" title="Choose your tutor, or hide it" aria-label="Choose your tutor"><span id="avatar-btn-face" class="avatar-btn-face" aria-hidden="true"></span></button>
         <div id="avatar-menu" class="avatar-menu" role="menu" aria-label="Choose your tutor" hidden></div>
       </span>
-      <button id="debug-btn" class="debug-btn" aria-pressed="false" title="Show debug panel">Debug</button>
+      <span class="more-menu-wrap">
+        <button id="more-btn" class="more-btn icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu" title="Voice and more" aria-label="Voice and more">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+        </button>
+        <div id="more-menu" class="more-menu" hidden>
+          <label class="more-row" id="voice-row" hidden>Tutor's voice
+            <select id="voice-select" class="voice-select" title="The tutor's voice (used from the next Start)" aria-label="Tutor's voice"></select>
+          </label>
+          <button type="button" id="debug-btn" class="debug-btn more-item" aria-pressed="false" title="Show debug panel">Debug panel</button>
+          <a class="more-item" href="/parent.html">Parent reports</a>
+        </div>
+      </span>
     </header>
 
     <main class="stage">
@@ -59,9 +76,9 @@
         </div>
       </section>
 
-      <aside id="page-pane" class="page-pane" aria-label="Your page">
+      <aside id="page-pane" class="page-pane" aria-label="Your page" data-empty="true">
         <div class="page-pane-head">
-          <span>Your page</span>
+          <span class="page-pane-title">Your page <em class="live-dot" id="page-live">live</em></span>
           <span class="page-pane-tools">
             <button type="button" id="page-turn" class="page-turn" title="Turn your page a quarter turn" aria-label="Turn your page a quarter turn">&#8635;</button>
             <button type="button" id="page-hide" class="page-hide" title="Hide your page" aria-label="Hide your page">&rsaquo;</button>
@@ -137,9 +154,20 @@
       </aside>
     </main>
 
-    <footer id="tutor-bar" class="tutor-bar">
+    <footer id="tutor-bar" class="tutor-bar" data-state="off">
       <div id="avatar" class="avatar" data-mood="sleep"></div>
-      <span id="avatar-label" class="avatar-label" aria-live="polite"></span>
+      <div id="tutor-caption" class="tutor-caption" aria-live="polite">
+        <small id="tutor-name" class="tutor-name">Your tutor</small>
+        <span id="caption-text" class="caption-text">Tap Start and say hi.</span>
+      </div>
+      <div class="mic">
+        <span class="mic-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <button id="start-btn" class="start-btn" aria-label="Start">
+          <svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
+          <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+        </button>
+        <span class="mic-label"><b id="mic-state">Start</b><small id="mic-hint">tap and say hi</small></span>
+      </div>
     </footer>
   </div>
   <script type="module" src="/board.js"></script>

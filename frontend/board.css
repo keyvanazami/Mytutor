@@ -1,18 +1,28 @@
-/* Blackboard tutor (index.html). The old lesson UI keeps styles.css. */
+/* Tutor board page (index.html), "study desk" look: a white dotted-grid
+   whiteboard in navy marker on a soft grey desk. The old lesson UI keeps
+   styles.css. --chalk is the board's ink colour (the name stayed from the
+   blackboard days). Drawings, manipulatives and Manim videos are made in
+   light colours for a dark board, so they sit on a dark slate card
+   (--slate) pinned to the whiteboard. */
 
 :root {
-  --bg: #0e1116;
-  --panel: #161b22;
-  --line: #30363d;
-  --text: #e6edf3;
-  --muted: #8b949e;
-  --accent: #58a6ff;
-  --live: #3fb950;
-  --danger: #f85149;
-  --processing: #a371f7;
-  --chalk: #f3f1e7;
-  --board: #24412f;
-  --board-edge: #5b3a22;
+  --bg: #e9edf2;
+  --panel: #ffffff;
+  --line: #dde2ea;
+  --text: #1f2d4a;
+  --muted: #6b7486;
+  --accent: #2f6fed;
+  --live: #12a150;
+  --danger: #d93f3f;
+  --processing: #7c5cd6;
+  --chalk: #1f2d4a;
+  --marker: #b45309;
+  --board: #fbfbf8;
+  --grid-dot: #dfe4ec;
+  --slate: #1f2a44;
+  --shadow: 0 1px 2px rgb(31 45 74 / 0.08), 0 4px 14px rgb(31 45 74 / 0.06);
+  --font: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
 }
 
 * {
@@ -23,9 +33,9 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: var(--bg);
+  background: linear-gradient(#eef1f4, var(--bg));
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font);
 }
 
 .app {
@@ -40,23 +50,66 @@ body {
 .topbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
-  font-size: 18px;
+  font-size: 19px;
+  flex: none;
+}
+
+/* App mark: a rounded blue square with a smile, same as icon.svg. */
+.brand-mark {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #4d8bff, #1f4fd1);
+}
+
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  inset: 8px 7px 9px;
+  border-bottom: 3px solid #fff;
+  border-radius: 0 0 50% 50%;
+}
+
+.course-chip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.course-chip[hidden] {
+  display: none;
 }
 
 .spacer {
   flex: 1;
 }
 
+/* Connection status now shows on the mic button; the dot stays for the
+   Debug panel's status text and errors. */
 .status-dot {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
+  flex: none;
   border-radius: 50%;
-  background: var(--muted);
+  background: transparent;
 }
 
 .status-dot.is-live {
@@ -74,35 +127,137 @@ select {
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 8px 14px;
 }
 
 button {
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.start-btn {
-  min-width: 96px;
-  font-weight: 600;
-  border-color: var(--live);
+button:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
 }
 
-.start-btn.is-live {
-  border-color: var(--danger);
+.topbar > button,
+.topbar .icon-btn {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  font-weight: 700;
+  min-height: 42px;
+  padding: 8px 18px;
+}
+
+.topbar .icon-btn {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.more-btn svg {
+  fill: currentColor;
+  stroke: none;
 }
 
 .courses-btn[aria-pressed="true"],
 .debug-btn[aria-pressed="true"] {
-  border-color: var(--accent);
   color: var(--accent);
 }
 
+.topbar .courses-btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent), var(--shadow);
+}
+
+/* ---------- More menu (⋯) ---------- */
+
+.more-menu-wrap {
+  position: relative;
+}
+
+.more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 50;
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgb(31 45 74 / 0.18);
+}
+
+.more-menu[hidden],
+.more-row[hidden] {
+  display: none;
+}
+
+.more-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.more-row select {
+  max-width: none;
+  width: 100%;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.more-item {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  font-size: 15px;
+}
+
+.more-item:hover {
+  background: rgb(31 45 74 / 0.05);
+}
+
+.more-item[aria-pressed="true"]::after {
+  content: " \2713";
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* ---------- Blackboard ---------- */
@@ -111,12 +266,11 @@ button {
   position: relative;
   flex: 1;
   min-width: 0;
-  border: 14px solid var(--board-edge);
-  border-radius: 10px;
+  border-radius: 18px;
   background:
-    radial-gradient(ellipse at 30% 20%, rgb(255 255 255 / 0.05), transparent 60%),
+    radial-gradient(circle, var(--grid-dot) 1.4px, transparent 1.7px) 0 0 / 28px 28px,
     var(--board);
-  box-shadow: inset 0 0 60px rgb(0 0 0 / 0.45);
+  box-shadow: inset 0 0 0 1px var(--line), 0 2px 4px rgb(31 45 74 / 0.06), 0 10px 30px rgb(31 45 74 / 0.08);
   overflow: hidden;
 }
 
@@ -158,12 +312,17 @@ button {
   color: var(--chalk);
 }
 
+/* Drawings and videos: a dark slate card on the whiteboard, since they
+   are drawn in light colours. */
 .board-svg {
   flex: 1;
   width: 100%;
   min-height: 0;
   border: 0;
-  background: transparent;
+  border-radius: 14px;
+  padding: 10px;
+  background: var(--slate);
+  box-shadow: 0 6px 18px rgb(31 45 74 / 0.22);
 }
 
 .board-video {
@@ -171,14 +330,17 @@ button {
   width: 100%;
   min-height: 0;
   object-fit: contain;
-  background: transparent;
+  border-radius: 14px;
+  background: var(--slate);
+  box-shadow: 0 6px 18px rgb(31 45 74 / 0.22);
 }
 
+/* Usually the guiding question: amber marker under the main ink. */
 .board-caption {
   margin: 0;
   font-family: "Caveat", cursive;
-  font-size: clamp(20px, 3vw, 34px);
-  opacity: 0.85;
+  font-size: clamp(22px, 3vw, 36px);
+  color: var(--marker);
   text-align: center;
 }
 
@@ -237,9 +399,10 @@ button {
   gap: 6px;
   min-height: 64px;
   padding: 14px 16px;
-  border: 2px dashed rgb(243 241 231 / 0.55);
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.04);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
   color: var(--chalk);
   font: inherit;
   text-align: left;
@@ -250,22 +413,23 @@ button {
 
 .practice-tile:hover,
 .practice-tile:focus-visible {
-  border-color: var(--chalk);
-  background: rgb(255 255 255 / 0.09);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent), var(--shadow);
   outline: none;
 }
 
 .practice-tile:active,
 .practice-tile.is-picked {
   transform: scale(0.98);
-  border-style: solid;
-  border-color: #f5a623;
-  background: rgb(245 166 35 / 0.14);
+  border-color: #f08c00;
+  background: #fff6e8;
 }
 
 .practice-tile.is-back {
-  border-style: dotted;
-  opacity: 0.75;
+  background: transparent;
+  box-shadow: none;
+  border-style: dashed;
+  opacity: 0.8;
 }
 
 .practice-top {
@@ -311,10 +475,12 @@ button {
 .practice-badge {
   flex: none;
   padding: 1px 8px;
-  border: 1px solid rgb(243 241 231 / 0.5);
+  border: 0;
   border-radius: 999px;
+  background: #e8eefc;
+  color: var(--accent);
   font-size: 12px;
-  opacity: 0.85;
+  font-weight: 700;
 }
 
 .practice-problem {
@@ -329,7 +495,7 @@ button {
 .practice-heading {
   margin: 0;
   padding-bottom: 6px;
-  border-bottom: 2px solid rgb(243 241 231 / 0.35);
+  border-bottom: 2px solid var(--line);
   font-size: clamp(13px, 1.5vw, 18px);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -360,8 +526,9 @@ button {
   bottom: 16px;
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgb(0 0 0 / 0.35);
-  color: var(--chalk);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--processing);
   font-family: "Caveat", cursive;
   font-size: 22px;
   animation: anim-pulse 1.6s ease-in-out infinite;
@@ -377,18 +544,18 @@ button {
 
 /* ---------- Your page (side pane) ---------- */
 
-.page-btn[aria-pressed="true"] {
-  border-color: var(--chalk);
+.topbar .page-btn[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent), var(--shadow);
 }
 
+/* Shown once the camera has sent a picture (board.js applyPagePane). */
 .page-pane {
-  flex: 0 0 min(38%, 560px);
+  flex: 0 0 min(30%, 460px);
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  gap: 6px;
   overflow: hidden;
 }
 
@@ -400,10 +567,32 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 6px 6px 12px;
-  font-size: 13px;
+  padding: 0 2px 0 6px;
+  font-size: 14px;
   color: var(--muted);
-  border-bottom: 1px solid var(--line);
+}
+
+.live-dot {
+  margin-left: 8px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.live-dot::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+  animation: live-blink 2s ease-in-out infinite;
+}
+
+@keyframes live-blink {
+  50% { opacity: 0.35; }
 }
 
 .page-pane-tools {
@@ -413,25 +602,32 @@ button {
 
 .page-turn,
 .page-hide {
-  padding: 2px 12px;
-  font-size: 20px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  font-size: 18px;
   line-height: 1;
 }
 
+/* The page as a sheet of paper on the desk. */
 .page-pane-body {
   flex: 1;
   min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
 }
 
 .page-image {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 .page-image[hidden] {
@@ -445,11 +641,10 @@ button {
   color: var(--muted);
 }
 
-/* ---------- Voice menu (top bar) ----------
-   The avatar, its toggle and the Character menu are styled in avatar.css. */
+/* ---------- Voice menu (in the ⋯ menu) ----------
+   The avatar, the tutor bar and the mic button are styled in avatar.css. */
 
 .voice-select {
-  max-width: 190px;
   padding: 8px 10px;
 }
 
@@ -479,6 +674,7 @@ button {
 
 .debug-panel {
   width: min(360px, 40vw);
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -494,7 +690,7 @@ button {
 .debug-section {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -575,7 +771,8 @@ button {
   font-size: 12px;
 }
 
-/* Phone / portrait iPad: debug panel goes under the board. */
+/* Phone / portrait iPad: debug panel goes under the board; the page is a
+   tilted snapshot in the board's corner (tap it to make it big). */
 @media (max-width: 760px) {
   .stage {
     flex-direction: column;
@@ -584,12 +781,56 @@ button {
     width: auto;
     max-height: 40vh;
   }
-  .page-pane {
-    flex: 0 0 auto;
-    height: 35vh;
+  .brand-name {
+    display: none;
   }
-  .voice-select {
-    max-width: 120px;
+  .course-chip {
+    font-size: 13px;
+    padding: 6px 10px;
+    margin-left: 0;
+  }
+  .topbar {
+    gap: 6px;
+  }
+  .topbar > button {
+    padding: 8px 12px;
+    font-size: 15px;
+  }
+  .page-pane {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 5;
+    width: 32%;
+    max-width: 170px;
+    aspect-ratio: 3 / 4;
+    transform: rotate(2.5deg);
+    transition: all 200ms ease-out;
+    cursor: zoom-in;
+  }
+  .page-pane .page-pane-head {
+    display: none;
+  }
+  .page-pane-body {
+    padding: 5px;
+    box-shadow: 0 6px 18px rgb(31 45 74 / 0.25);
+  }
+  .page-pane.is-big {
+    inset: 0;
+    width: auto;
+    max-width: none;
+    aspect-ratio: auto;
+    transform: none;
+    cursor: zoom-out;
+  }
+  .page-pane.is-big .page-pane-head {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot::before {
+    animation: none;
   }
 }
 

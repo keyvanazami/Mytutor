@@ -12,7 +12,7 @@
 //   looking   the tutor is reading the student's page (looks down)
 //   speaking  tutor audio playing (mouth follows the voice)
 //
-// The student picks who the tutor looks like (Character menu in the top
+// The student picks who the tutor looks like (the face button in the top
 // bar); the characters are data in avatar-characters.js.
 //
 // avatarMood / nextMouth / avatarSvg are pure so they can be unit tested;
@@ -121,6 +121,28 @@ export function avatarSvg(c, prefix = "avatar") {
   </g>
 </svg>`.replaceAll("url(#avatar-glow)", `url(#${prefix}-glow)`);
 }
+
+// The tutor bar's Start / mic button (board.js): what it shows. Same
+// priorities as the avatar's mood, plus "connecting" before the voice
+// model's session is open. Works with the avatar hidden too.
+export const DOCK_STATES = ["off", "connecting", "idle", "listening", "thinking", "looking", "speaking"];
+
+export function dockState({ live, connected = true, ...rest }) {
+  if (!live) return "off";
+  if (!connected) return "connecting";
+  const m = avatarMood({ live, ...rest });
+  return m === "sleep" ? "off" : m;
+}
+
+export const DOCK_LABELS = {
+  off: { state: "Start", hint: "tap and say hi" },
+  connecting: { state: "Connecting…", hint: "tap to cancel" },
+  idle: { state: "Your turn", hint: "just talk · tap to stop" },
+  listening: { state: "Listening", hint: "tap to stop" },
+  thinking: { state: "Thinking…", hint: "tap to stop" },
+  looking: { state: "Looking at your page", hint: "tap to stop" },
+  speaking: { state: "Talking", hint: "talk to interrupt" },
+};
 
 // The Avatar menu: picking a character shows it; picking the one already
 // showing again hides the avatar ("unselect to hide").

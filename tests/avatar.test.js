@@ -5,11 +5,14 @@ import assert from "node:assert/strict";
 import {
   CHARACTERS,
   DEFAULT_CHARACTER,
+  DOCK_LABELS,
+  DOCK_STATES,
   MOOD_LABELS,
   MOODS,
   avatarMood,
   avatarSvg,
   characterLabel,
+  dockState,
   menuPick,
   nextMouth,
   pickCharacter,
@@ -112,4 +115,20 @@ test("menu pictures get their own SVG ids", () => {
   const svg = avatarSvg(knight, "avmenu-knight");
   assert.ok(svg.includes('id="avmenu-knight-glow"') && svg.includes("url(#avmenu-knight-glow)"));
   assert.ok(!svg.includes("#avatar-glow"));
+});
+
+test("the mic button: off, connecting, then who has the floor", () => {
+  assert.equal(dockState({ ...base, live: false, speaking: true }), "off");
+  assert.equal(dockState({ ...base, connected: false, listening: true }), "connecting");
+  assert.equal(dockState({ ...base, connected: true }), "idle");
+  assert.equal(dockState({ ...base, connected: true, listening: true }), "listening");
+  assert.equal(dockState({ ...base, connected: true, speaking: true, listening: true }), "speaking");
+  assert.equal(dockState({ ...base, connected: true, thinking: true, looking: true }), "looking");
+});
+
+test("every mic state has a label and a hint", () => {
+  for (const s of DOCK_STATES) {
+    assert.ok(DOCK_LABELS[s]?.state, s);
+    assert.equal(typeof DOCK_LABELS[s].hint, "string");
+  }
 });
