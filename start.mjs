@@ -4,10 +4,6 @@
 // `python3` (mac/linux) in package.json scripts. Inherits the
 // parent env so `.env` works, and forwards stdout/stderr/exit
 // code 1:1 — useful for `time npm start`, CI logs, etc.
-//
-// The JS backend is archived under legacy/backend/. If you really
-// need to compare backends, run it manually:
-//   node legacy/backend/server.js
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

@@ -23,9 +23,8 @@ away shows in the parent report (`frontend/focus-watch.js`). A buzzing brain sho
 with the voice model picker, camera status and last photo, transcript
 and event log. The lesson reader below is still at `/classic.html`.
 
-The backend is **Python (FastAPI + google-genai)**. An earlier JS
-backend has been archived under [`legacy/`](./legacy/) for reference —
-new development happens in [`python_backend/`](./python_backend/).
+The backend is **Python (FastAPI + google-genai)** in
+[`python_backend/`](./python_backend/).
 
 ## Prerequisites
 
@@ -39,7 +38,6 @@ new development happens in [`python_backend/`](./python_backend/).
 ## Setup
 
 ```bash
-npm install
 pip install -r python_backend/requirements.txt
 cp .env.example .env
 # then edit .env and set GEMINI_API_KEY=...
@@ -55,9 +53,6 @@ Open <http://localhost:3000> (or the `PORT` in `.env`). `start.mjs` is a thin la
 `py -m python_backend` on Windows and `python3 -m python_backend`
 elsewhere. The launcher inherits the parent env (so `.env` works) and
 forwards stdout / stderr / exit code 1:1.
-
-The archived JS backend can still be run manually for comparison —
-`node legacy/backend/server.js` — see [`legacy/README.md`](./legacy/README.md).
 
 ### Use it from an iPad
 
@@ -87,8 +82,7 @@ is an alternative that needs no certificate setup on the iPad.
 
 ```bash
 npm test                     # frontend tests (state machine, timing, resume, live-mode, visuals)
-npm run test:legacy          # archived JS-backend tests (parsers, lesson store)
-npm run test:all             # everything
+npm run test:py              # Python tests (capture replay, prompt snapshot)
 ```
 
 The default suite covers the pure state machine, timing/synchronization

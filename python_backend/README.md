@@ -1,8 +1,7 @@
 # `python_backend/` — FastAPI backend
 
 The canonical backend for the half-duplex paragraph reader and full-live
-conversational tutor. An earlier JS implementation has been archived
-under [`../legacy/`](../legacy/README.md); new development happens here.
+conversational tutor.
 
 For the **Gemini Live Python SDK pitfalls** that the bring-up surfaced —
 the one-turn `receive()` iterator, the snake_case ↔ camelCase Pydantic

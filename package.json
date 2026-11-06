@@ -1,34 +1,17 @@
 {
-  "name": "live-test",
+  "name": "mytutor",
   "version": "1.0.0",
-  "description": "Half-duplex Gemini Flash Live paragraph reader with raise-hand interruption",
+  "description": "Live AI homework tutor: a camera reads the student's paper, Gemini Live talks it through, a browser board shows the work",
   "type": "module",
-  "main": "backend/server.js",
+  "private": true,
   "scripts": {
     "start": "node start.mjs",
-    "start:py": "node start.mjs",
     "test": "node --test tests/*.test.js",
-    "test:legacy": "node --test tests/legacy/*.test.js",
-    "test:all": "node --test tests/*.test.js tests/legacy/*.test.js",
-    "test:py": "python3 -m unittest discover -s tests/python",
-    "gen-visuals": "node scripts/generate-visuals.js"
+    "test:py": "python3 -m unittest discover -s tests/python"
   },
   "engines": {
     "node": ">=24.0.0"
   },
-  "keywords": [
-    "gemini",
-    "live",
-    "audio",
-    "half-duplex",
-    "tts"
-  ],
   "author": "Keyvan Azami",
-  "license": "MIT",
-  "dependencies": {
-    "@google/genai": "^1.0.0",
-    "dotenv": "^16.4.5",
-    "express": "^4.21.0",
-    "ws": "^8.18.0"
-  }
+  "license": "MIT"
 }
