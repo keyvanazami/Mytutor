@@ -33,11 +33,22 @@
 
 export const DEFAULT_CHARACTER = "chalky";
 
+// Each character has a default voice per voice model (ids from
+// python_backend/voices.py), used unless the student picked a voice
+// in the Voice menu:
+//   Chalky        Achird (friendly)   / marin (warm)
+//   Captain Sunny Fenrir (excitable)  / ballad (expressive)
+//   Puffo         Leda (youthful)     / coral (bright)
+//   Dusty         Algenib (gravelly)  / cedar (calm)
+//   Mighty Mo     Orus (firm)         / echo (resonant)
+//   Astra         Kore (firm)         / sage (gentle)
+
 export const CHARACTERS = [
   {
     id: "chalky",
     name: "Chalky",
     kind: "chalk buddy",
+    voices: { gemini: "Achird", openai: "marin" },
     colors: { skin: "#6cb8f0", skinLight: "#cdeeff", outline: "#2a6aa3", cheek: "#ff9cc2", pupil: "#1d2b3a", ring: "#6cb8f0" },
     behind: "",
     overFace: "",
@@ -50,6 +61,7 @@ export const CHARACTERS = [
     id: "pirate",
     name: "Captain Sunny",
     kind: "straw-hat pirate",
+    voices: { gemini: "Fenrir", openai: "ballad" },
     colors: { skin: "#f5c6a0", skinLight: "#ffe6d2", outline: "#a8683f", cheek: "#ff8f8f", pupil: "#2a1d14", ring: "#f2c94c" },
     behind: "",
     overFace: `
@@ -67,6 +79,7 @@ export const CHARACTERS = [
     id: "critter",
     name: "Puffo",
     kind: "pocket-monster buddy",
+    voices: { gemini: "Leda", openai: "coral" },
     colors: { skin: "#86dcc6", skinLight: "#d9fff3", outline: "#2f8c78", cheek: "#ff9fb8", pupil: "#203a34", ring: "#7fe3c9" },
     behind: `
       <g class="acc-sway" style="transform-origin:78px 80px">
@@ -88,6 +101,7 @@ export const CHARACTERS = [
     id: "toy",
     name: "Dusty",
     kind: "wind-up toy cowboy",
+    voices: { gemini: "Algenib", openai: "cedar" },
     colors: { skin: "#f6d2ae", skinLight: "#fff1e2", outline: "#b07a4f", cheek: "#ff8a80", pupil: "#3a2414", ring: "#ffb74d" },
     behind: `
       <g class="acc-sway" style="transform-origin:86px 60px">
@@ -110,6 +124,7 @@ export const CHARACTERS = [
     id: "hero",
     name: "Mighty Mo",
     kind: "caped hero",
+    voices: { gemini: "Orus", openai: "echo" },
     colors: { skin: "#eab48b", skinLight: "#ffdcc0", outline: "#9a5f3a", cheek: "#ff8d8d", pupil: "#22172e", ring: "#ff6b6b" },
     behind: `
       <g class="acc-sway" style="transform-origin:50px 70px">
@@ -126,6 +141,7 @@ export const CHARACTERS = [
     id: "knight",
     name: "Astra",
     kind: "space knight",
+    voices: { gemini: "Kore", openai: "sage" },
     colors: { skin: "#f2c8a4", skinLight: "#ffe8d6", outline: "#9b6a45", cheek: "#ff9a9a", pupil: "#1f2a3a", ring: "#7df3ff" },
     behind: `
       <g class="acc-glow" style="transform-origin:91px 50px">
@@ -148,6 +164,12 @@ export function pickCharacter(id, list = CHARACTERS) {
 }
 
 // "Captain Sunny · straw-hat pirate" for the menu.
+// The voice a character speaks with on `provider` ("gemini" / "openai"),
+// or "" when it has none (the server then uses its own default).
+export function characterVoice(c, provider) {
+  return c?.voices?.[provider] || "";
+}
+
 export function characterLabel(c) {
   return c.kind ? `${c.name} · ${c.kind}` : c.name;
 }

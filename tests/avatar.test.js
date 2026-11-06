@@ -2,6 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   CHARACTERS,
   DEFAULT_CHARACTER,
@@ -12,6 +13,7 @@ import {
   avatarMood,
   avatarSvg,
   characterLabel,
+  characterVoice,
   dockState,
   menuPick,
   nextMouth,
@@ -131,4 +133,21 @@ test("every mic state has a label and a hint", () => {
     assert.ok(DOCK_LABELS[s]?.state, s);
     assert.equal(typeof DOCK_LABELS[s].hint, "string");
   }
+});
+
+test("each character has its own default voice, from the server's voice list", () => {
+  const py = readFileSync(new URL("../python_backend/voices.py", import.meta.url), "utf8");
+  const list = (name) => {
+    const block = py.slice(py.indexOf(`${name}:`), py.indexOf("\n]", py.indexOf(`${name}:`)));
+    return new Set([...block.matchAll(/"id": "([^"]+)"/g)].map((m) => m[1]));
+  };
+  const known = { gemini: list("GEMINI_VOICES"), openai: list("OPENAI_VOICES") };
+  for (const provider of ["gemini", "openai"]) {
+    assert.ok(known[provider].size >= 10, provider);
+    const used = CHARACTERS.map((c) => characterVoice(c, provider));
+    for (const [i, v] of used.entries()) assert.ok(known[provider].has(v), `${CHARACTERS[i].id} ${provider} voice ${v}`);
+    assert.equal(new Set(used).size, used.length, `${provider} voices differ per character`);
+  }
+  assert.equal(characterVoice(null, "gemini"), "");
+  assert.equal(characterVoice(CHARACTERS[0], "nope"), "");
 });

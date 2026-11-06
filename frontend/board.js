@@ -39,7 +39,7 @@ import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
 import { WATCH_DEFAULTS, createRecentFrames, createResponseWatcher } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
-import { CHARACTERS, DEFAULT_CHARACTER, DOCK_LABELS, avatarSvg, createAvatar, dockState, menuPick } from "/avatar.js";
+import { CHARACTERS, DEFAULT_CHARACTER, DOCK_LABELS, avatarSvg, characterVoice, createAvatar, dockState, menuPick } from "/avatar.js";
 import { EVENT_LINES, createFeedback, dataUrlBase64 } from "/feedback.js";
 
 const $ = (id) => document.getElementById(id);
@@ -177,7 +177,9 @@ providerSelect.addEventListener("change", () => {
 // ---------- Voice (top bar) ----------
 // The voices of the active voice model come from /healthz (voices.py).
 // The pick is remembered per model on this device and sent at Start;
-// ?voice= overrides it for one visit.
+// ?voice= overrides it for one visit. With no pick, the avatar's own voice
+// is used (each character has one per model, avatar-characters.js), so
+// changing the avatar changes the voice until the student picks one.
 
 const voiceSelect = $("voice-select");
 const voiceRow = $("voice-row");
@@ -193,6 +195,17 @@ function savedVoice() {
   }
 }
 
+// The current avatar's voice for this model, if the catalog knows it.
+function avatarVoice() {
+  const want = characterVoice(avatar.character, provider).toLowerCase();
+  return voiceCatalog?.[provider]?.voices?.find((v) => v.id.toLowerCase() === want)?.id || "";
+}
+
+// What Start sends: the student's pick, else the avatar's voice.
+function chosenVoice() {
+  return (voiceSelect.hidden ? savedVoice() : voiceSelect.value) || avatarVoice() || characterVoice(avatar.character, provider);
+}
+
 function fillVoices() {
   const entry = voiceCatalog?.[provider];
   if (!entry?.voices?.length) {
@@ -200,8 +213,10 @@ function fillVoices() {
     voiceRow.hidden = true;
     return;
   }
-  const def = entry.default;
-  const opts = [new Option(def ? `Voice: ${def}` : "Voice: default", "")];
+  const own = avatarVoice();
+  const def = own || entry.default;
+  const label = own ? `Voice: ${own} (${avatar.character.name}'s)` : def ? `Voice: ${def}` : "Voice: default";
+  const opts = [new Option(label, "")];
   for (const v of entry.voices) {
     if (v.id === def) continue;
     opts.push(new Option(`${v.id} · ${v.note}`, v.id));
@@ -1062,6 +1077,7 @@ avatarMenu.addEventListener("click", (e) => {
   const next = menuPick({ current: avatar.character.id, visible: avatarOn }, item.dataset.character);
   const c = avatar.setCharacter(next.character);
   showCharacterName();
+  fillVoices(); // the default voice follows the avatar
   try {
     localStorage.setItem(CHARACTER_KEY, c.id);
   } catch {}
@@ -1294,7 +1310,7 @@ async function startSession() {
   const capture = debugPanel.hidden ? "" : "&capture=1";
   capturing = Boolean(capture);
   captureStatus.textContent = capture ? "starting…" : "off (open Debug before Start)";
-  const voice = voiceSelect.hidden ? savedVoice() : voiceSelect.value;
+  const voice = chosenVoice();
   const voiceQ = voice ? `&voice=${encodeURIComponent(voice)}` : "";
   voiceSelect.disabled = true; // a voice is fixed for the whole session
   ws = new WebSocket(
@@ -1466,7 +1482,7 @@ createFeedback({
     live,
     connected,
     provider,
-    voice: (voiceSelect.hidden ? savedVoice() : voiceSelect.value) || null,
+    voice: chosenVoice() || null,
     tutorState: dockState(tutorState()),
     course: courseChip.hidden ? null : courseChip.textContent,
     problemCount,

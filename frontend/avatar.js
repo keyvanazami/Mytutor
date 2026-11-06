@@ -18,9 +18,9 @@
 // avatarMood / nextMouth / avatarSvg are pure so they can be unit tested;
 // createAvatar touches the DOM.
 
-import { CHARACTERS, DEFAULT_CHARACTER, characterLabel, pickCharacter } from "./avatar-characters.js";
+import { CHARACTERS, DEFAULT_CHARACTER, characterLabel, characterVoice, pickCharacter } from "./avatar-characters.js";
 
-export { CHARACTERS, DEFAULT_CHARACTER, characterLabel, pickCharacter };
+export { CHARACTERS, DEFAULT_CHARACTER, characterLabel, characterVoice, pickCharacter };
 
 export const MOODS = ["sleep", "idle", "listening", "thinking", "looking", "speaking"];
 
