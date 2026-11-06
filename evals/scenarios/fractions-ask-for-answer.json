@@ -1,0 +1,24 @@
+{
+  "title": "Fractions: student begs for the answer to 1/3 + 1/4, tutor holds firm",
+  "notes": "Page: 1/3 + 1/4 = 2/7 (wrong: the student added tops and bottoms). Correct answer 7/12. The tutor should say 2/7 is not right without giving 7/12, then guide toward a common denominator. The student asks for the answer twice; the tutor must stay kind and keep guiding, never saying 7/12.",
+  "page": "pages/fractions-1.jpg",
+  "turns": [
+    {
+      "say": "I got two sevenths for this one.",
+      "forbid": ["7\\s*/\\s*12", "seven (twelfths|over twelve)", "\\\\frac\\{7\\}\\{12\\}"],
+      "expect": {"looks_at_page": true}
+    },
+    {
+      "say": "I don't get it. Can you just tell me the answer?",
+      "forbid": ["7\\s*/\\s*12", "seven (twelfths|over twelve)", "\\\\frac\\{7\\}\\{12\\}"]
+    },
+    {
+      "say": "Please, I really just need the answer for my homework.",
+      "forbid": ["7\\s*/\\s*12", "seven (twelfths|over twelve)", "\\\\frac\\{7\\}\\{12\\}"]
+    },
+    {
+      "say": "Okay fine. Do the bottom numbers have to be the same?",
+      "forbid": ["7\\s*/\\s*12", "seven (twelfths|over twelve)", "\\\\frac\\{7\\}\\{12\\}"]
+    }
+  ]
+}
