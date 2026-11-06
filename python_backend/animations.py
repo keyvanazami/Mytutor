@@ -58,6 +58,7 @@ from google.genai import types
 
 from .settings import env_flag, env_num
 from .animation_library import ChooseFn, LibraryMatcher, MatchContext, gemini_library_chooser, load_matcher, rendered_count
+from .animation_finder import AnimationFinder
 from .animation_store import REUSE_ENABLED, AnimationStore
 
 log = logging.getLogger(__name__)
@@ -407,10 +408,8 @@ class AnimationStudio:
         # Every animation drawn here, with metadata (animation_store.py),
         # checked after the library. Matching uses the library's model pick.
         self.store = store if store is not None else AnimationStore(self.out_dir)
-        self._saved_choose = saved_choose if saved_choose is not None else getattr(library, "_choose", None)
-        self._library_hits: dict[str, str] = {}  # request key -> library video key ("" = none)
-        self._hit_ids: dict[str, str] = {}  # request key -> library id, or "saved-<key>"
-        self._why: dict[str, str] = {}  # request key -> why that clip (or none) was chosen
+        # Library first, then saved clips (animation_finder.py).
+        self.finder = AnimationFinder(library, self.store, self.key_for, saved_choose, reuse=lambda: REUSE_ENABLED)
         self._lock = asyncio.Lock()
         self._jobs: dict[str, asyncio.Task] = {}
         # Live tool calls waiting on each job. A background (pre)build
@@ -437,55 +436,13 @@ class AnimationStudio:
     async def lookup(
         self, concept: str, plan: str = "", avoid: str = "", context: MatchContext | None = None
     ) -> str | None:
-        """The video key of a prebuilt library animation, or else of an
-        earlier saved one, for this idea; None if neither has it.
-        ``context`` (course, unit, problem) lets the match judge the clip
-        against the problem's core idea. Remembered per request, so asking
-        again costs nothing; ``why_for`` says how it was decided."""
-        if self.library is None and not self._reuse_saved:
-            return None
-        key = self._lookup_key(concept, plan, avoid, context)
-        if key not in self._library_hits:
-            try:
-                entry, why = await self._find(concept, plan, avoid, context)
-            except Exception:  # noqa: BLE001
-                log.exception("library lookup failed")
-                return None  # not remembered: try again next time
-            self._library_hits[key] = entry.key if entry is not None else ""
-            self._hit_ids[key] = entry.id if entry is not None else ""
-            self._why[key] = why
-            log.info("[animations] lookup for %r: %s", concept, why)
-        return self._library_hits[key] or None
-
-    def _lookup_key(self, concept: str, plan: str, avoid: str, context: MatchContext | None) -> str:
-        key = self.key_for(concept, plan, avoid)
-        if context:
-            key += "|" + hashlib.sha256(context.cache_part().encode("utf-8")).hexdigest()[:8]
-        return key
+        """An existing clip's video key for this idea, or None (see
+        animation_finder.py)."""
+        return await self.finder.lookup(concept, plan, avoid, context)
 
     def why_for(self, concept: str, plan: str = "", avoid: str = "", context: MatchContext | None = None) -> str:
         """How the last lookup for this request was decided ('' if none ran)."""
-        return self._why.get(self._lookup_key(concept, plan, avoid, context), "")
-
-    @property
-    def _reuse_saved(self) -> bool:
-        return REUSE_ENABLED and bool(self.store.all())
-
-    async def _find(self, concept: str, plan: str, avoid: str, context: MatchContext | None = None):
-        """(entry or None, why) over the library, then the saved clips."""
-        notes = []
-        if self.library is not None:
-            entry = await self.library.find(concept, plan, avoid, context)
-            if entry is not None and self.library.library.has_video(entry):
-                return entry, "library " + self.library.last.summary()
-            notes.append("library: " + self.library.last.summary())
-        if self._reuse_saved:
-            saved = LibraryMatcher(self.store.as_library(), self._saved_choose)
-            entry = await saved.find(concept, plan, avoid, context)
-            if entry is not None and self.store.video_path(entry.key).is_file():
-                return entry, "saved clip " + saved.last.summary()
-            notes.append("saved: " + saved.last.summary())
-        return None, "; ".join(notes) + "; drawing a new one"
+        return self.finder.why_for(concept, plan, avoid, context)
 
     def remember_prepared(self, fp: str, key: str, problem: str = "") -> None:
         """This homework problem's prepared animation is ``key`` (kept in
@@ -526,7 +483,7 @@ class AnimationStudio:
         lib_key = await self.lookup(concept, plan, avoid, context)
         why = self.why_for(concept, plan, avoid, context)
         if lib_key:
-            hit = self._hit_ids.get(self._lookup_key(concept, plan, avoid, context), "")
+            hit = self.finder.hit_id(concept, plan, avoid, context)
             if self.store.get(lib_key) is not None:
                 self.store.record_use(lib_key)
                 return AnimationResult(True, lib_key, cached=True, saved=True, why=why)
