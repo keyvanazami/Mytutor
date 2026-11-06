@@ -961,7 +961,11 @@ class AnimationTools(_SessionPart):
         }
         if result.library_id:
             msg["clip"] = result.library_id
-        self.cap("event", "animation", concept=problem.concept, clip=result.library_id or result.key, why=why[:400])
+        critic = problem.critic or result.critic_text
+        if critic:
+            msg["critic"] = critic
+        self.cap("event", "animation", concept=problem.concept, clip=result.library_id or result.key, why=why[:400],
+                 **({"critic": critic} if critic else {}))
         await self.send(msg)  # the browser answers with animation_shown (by student)
 
     async def make(self, concept: str, job: Any, paused: bool = False, why: str = "") -> None:
@@ -986,7 +990,11 @@ class AnimationTools(_SessionPart):
                 msg["clip"] = result.library_id
             if reason:
                 msg["why"] = reason[:400]
-            self.cap("event", "animation", concept=concept, clip=result.library_id or result.key, why=reason[:400])
+            critic = result.critic_text or (self.studio.critic_text(result.key) if self.studio is not None else "")
+            if critic:
+                msg["critic"] = critic
+            self.cap("event", "animation", concept=concept, clip=result.library_id or result.key, why=reason[:400],
+                     **({"critic": critic} if critic else {}))
             await self.send(msg)
             return  # the browser answers with animation_shown
         await self.send({"type": "animation_status", "state": "failed", "concept": concept, "error": error})

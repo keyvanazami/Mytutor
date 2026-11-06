@@ -1219,14 +1219,14 @@ function handleServerMessage(msg) {
       const text = `${label}: ${msg.concept ?? "?"}${msg.error ? ` (${msg.error})` : ""}`;
       if (el) {
         el.textContent = text;
-        el.title = [msg.problem, msg.why].filter(Boolean).join("\n");
+        el.title = [msg.problem, msg.why, msg.critic].filter(Boolean).join("\n");
       }
       if (msg.current !== false) {
         tutorialReady = msg.state === "ready";
         if (tutorialBtn) tutorialBtn.title = msg.concept ?? "";
         updateTutorialBtn();
       }
-      logEvent(`prepared animation ${text}${msg.problem ? ` for "${msg.problem}"` : ""}${msg.why ? ` [${msg.why}]` : ""}`);
+      logEvent(`prepared animation ${text}${msg.problem ? ` for "${msg.problem}"` : ""}${msg.why ? ` [${msg.why}]` : ""}${msg.critic ? ` {${msg.critic}}` : ""}`);
       break;
     }
     case "animation_ready": {
@@ -1235,7 +1235,7 @@ function handleServerMessage(msg) {
       if (!board) break;
       showBoard(board);
       updateTutorialBtn();
-      logEvent(`animation ready${msg.cached ? " (cached)" : ""}: ${msg.concept}${msg.clip ? ` = ${msg.clip}` : ""}${msg.why ? ` [${msg.why}]` : ""}`);
+      logEvent(`animation ready${msg.cached ? " (cached)" : ""}: ${msg.concept}${msg.clip ? ` = ${msg.clip}` : ""}${msg.why ? ` [${msg.why}]` : ""}${msg.critic ? ` {${msg.critic}}` : ""}`);
       pushTranscript("tool", `animation on the board${msg.tutorial ? " (Tutorial)" : ""}: ${msg.concept}`);
       // Have the tutor talk it through now unless someone is mid-sentence.
       const nudge = !(speaker.playing || thinking.thinking || gate.isOpen);

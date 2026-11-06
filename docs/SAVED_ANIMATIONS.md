@@ -37,8 +37,30 @@ The record:
 | `attempts`, `render_seconds` | 2 attempts means the first render failed and was fixed |
 | `duration_seconds`, `video_bytes` | measured after rendering (duration needs `ffprobe`, which comes with ffmpeg) |
 | `created_at`, `uses`, `last_used_at` | when it was made and how often it was played again |
+| `critic`, `revised` | the critic's verdict (`verdict`, `major`, `minor`, `summary`, `model`, `seconds`) and whether a major issue led to the one re-render; `{}` when it was not reviewed |
 
 Unknown fields are ignored when reading, so the record can grow.
+
+## The critic
+
+A freshly rendered clip is watched by a critic model (`animation_critic.py`)
+before it is kept: the MP4 and its scene code go to Gemini with the concept,
+plan and the student's numbers to avoid. Major issues (wrong math,
+overlapping or unreadable text, parts off screen, the student's numbers or
+answer shown, the idea not taught, a near-empty clip) trigger exactly one
+revise-and-re-render pass; the revised video replaces the first only if it
+passes the code check and renders, and it is not critiqued again. Minor
+issues are only recorded. A critic error or timeout lets the clip through.
+
+Only new renders are reviewed: library clips, saved clips played again and
+identical cached requests are not. By default only prebuilds are reviewed,
+since nobody is waiting on them; live `explainWithAnimation` requests skip the
+critic unless `ANIMATION_CRITIC_LIVE=1`. The verdict shows in the Debug
+panel's event log (`{critic: ...}` after "prepared animation ready" or
+"animation ready") and in the prepared-animation status tooltip.
+
+Knobs: `ANIMATION_CRITIC=0` turns it off, `ANIMATION_CRITIC_LIVE=1`,
+`GEMINI_CRITIC_MODEL`, `ANIMATION_CRITIC_TIMEOUT` (seconds, default 60).
 
 ## How it is reused
 

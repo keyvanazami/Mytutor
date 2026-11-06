@@ -19,6 +19,10 @@ It then runs with a scrubbed environment (no API keys), a temp working
 directory, CPU/file-size limits and a wall-clock timeout. That is a
 filter, not a real sandbox; see README "Math animations".
 
+After a fresh render a critic model watches the video
+(animation_critic.py); if it finds a major issue the scene is revised
+and rendered once more. Library and saved clips are not re-reviewed.
+
 Before any of that, the studio looks in the prebuilt library
 (animation_library.py: hand-written scenes for AP Precalculus and AP
 Calculus AB/BC, rendered ahead of time) and plays a matching video at
@@ -60,6 +64,17 @@ from .settings import env_flag, env_num
 from .animation_library import ChooseFn, LibraryMatcher, MatchContext, gemini_library_chooser, load_matcher, rendered_count
 from .animation_finder import AnimationFinder
 from .animation_store import REUSE_ENABLED, AnimationStore
+from .animation_critic import (
+    CRITIC_ENABLED,
+    CRITIC_LIVE,
+    DEFAULT_CRITIC_MODEL,
+    Critique,
+    CriticFn,
+    critic_label,
+    gemini_critic,
+    review,
+    revise_prompt,
+)
 
 log = logging.getLogger(__name__)
 
@@ -372,6 +387,13 @@ class AnimationResult:
     library_id: str = ""  # set when the video came from the prebuilt library
     saved: bool = False  # an earlier generated animation, played again
     why: str = ""  # how the library/saved lookup went, for the Debug panel
+    critic: dict | None = None  # the critic's verdict (animation_critic.py)
+    revised: bool = False  # re-rendered once after a major critic issue
+
+    @property
+    def critic_text(self) -> str:
+        """One line on the critic's verdict for the Debug panel ('' if none)."""
+        return critic_label(self.critic, self.revised)
 
     @property
     def url(self) -> str:
@@ -395,6 +417,8 @@ class AnimationStudio:
         saved_choose: ChooseFn | None = None,
         model: str = "",
         quality: str = ANIMATION_QUALITY,
+        critic: CriticFn | None = None,
+        critic_live: bool = CRITIC_LIVE,
     ) -> None:
         self._generate = generate
         self._render = render
@@ -403,6 +427,10 @@ class AnimationStudio:
         self.attempts = max(1, attempts)
         self.model = model
         self.quality = quality
+        # Reviews fresh renders (animation_critic.py); background jobs
+        # only unless critic_live, so a waiting student isn't slowed.
+        self.critic = critic
+        self.critic_live = critic_live
         # Prebuilt videos (animation_library.py), checked before writing one.
         self.library = library
         # Every animation drawn here, with metadata (animation_store.py),
@@ -450,6 +478,12 @@ class AnimationStudio:
         self.prepared[fp] = key
         self.store.add_problem(key, problem, fp)
 
+    def critic_text(self, key: str) -> str:
+        """The saved critic verdict for a generated clip, as one Debug line
+        ('' for library clips and clips that were not reviewed)."""
+        clip = self.store.get(key)
+        return critic_label(clip.critic, clip.revised) if clip is not None and clip.critic else ""
+
     def key_for(self, concept: str, plan: str = "", avoid: str = "") -> str:
         return cache_key(concept, plan, avoid, allow_latex=self.allow_latex)
 
@@ -478,8 +512,11 @@ class AnimationStudio:
         key = self.key_for(concept, plan, avoid)
         if self.has_video(key):
             self.store.record_use(key)
-            return AnimationResult(True, key, cached=True, saved=self.store.get(key) is not None,
-                                   why="drawn before for this same request")
+            clip = self.store.get(key)
+            return AnimationResult(True, key, cached=True, saved=clip is not None,
+                                   why="drawn before for this same request",
+                                   critic=(clip.critic or None) if clip else None,
+                                   revised=bool(clip and clip.revised))
         lib_key = await self.lookup(concept, plan, avoid, context)
         why = self.why_for(concept, plan, avoid, context)
         if lib_key:
@@ -490,7 +527,8 @@ class AnimationStudio:
             return AnimationResult(True, lib_key, cached=True, library_id=hit, why=why)
         job = self._jobs.get(key)
         if job is None:
-            job = asyncio.create_task(self._make(key, concept, plan, avoid, dict(meta or {})))
+            reviewed = self.critic is not None and (background or self.critic_live)
+            job = asyncio.create_task(self._make(key, concept, plan, avoid, dict(meta or {}), reviewed=reviewed))
             self._jobs[key] = job
 
             def _done(_t: asyncio.Task, key: str = key) -> None:
@@ -516,7 +554,9 @@ class AnimationStudio:
         job.cancel()
         return True
 
-    async def _make(self, key: str, concept: str, plan: str, avoid: str, meta: dict | None = None) -> AnimationResult:
+    async def _make(
+        self, key: str, concept: str, plan: str, avoid: str, meta: dict | None = None, *, reviewed: bool = False
+    ) -> AnimationResult:
         if self._render is None:
             return AnimationResult(False, key, error="not in the animation library, and manim is not installed to draw a new one")
         prompt = scene_prompt(concept, plan, avoid, allow_latex=self.allow_latex)
@@ -539,15 +579,68 @@ class AnimationStudio:
                     except RenderError as err:
                         error = str(err)
                     else:
+                        seconds = time.monotonic() - started
                         await self._save(key, code, concept, plan, avoid, meta or {},
-                                         attempts=attempt + 1, seconds=time.monotonic() - started)
-                        return AnimationResult(True, key)
+                                         attempts=attempt + 1, seconds=seconds)
+                        break
                 log.warning("animation attempt %d failed: %s", attempt + 1, error)
                 ask = fix_prompt(prompt, code, error)
-        return AnimationResult(False, key, error=error.splitlines()[-1] if error else "render failed")
+            else:
+                return AnimationResult(False, key, error=error.splitlines()[-1] if error else "render failed")
+        if not reviewed or self.critic is None:
+            return AnimationResult(True, key)
+        # Outside the lock: the critic is a model call, not a render, so
+        # other sessions' renders don't wait for it.
+        critique = await review(self.critic, self.video_path(key), concept, plan, avoid, code)
+        revised = False
+        if critique.needs_revision:
+            log.info("[animations] critic found major issues for %r: %s", concept, "; ".join(critique.major))
+            new_code = await self._revise(key, prompt, code, critique)
+            if new_code:
+                code, revised = new_code, True
+        else:
+            log.info("[animations] critic: %s for %r", critique.verdict, concept)
+        await self._save(key, code, concept, plan, avoid, meta or {}, attempts=attempt + 1, seconds=seconds,
+                         critic=critique, revised=revised)
+        return AnimationResult(True, key, critic=critique.as_record(), revised=revised)
+
+    async def _revise(self, key: str, prompt: str, code: str, critique: Critique) -> str:
+        """The single revise-and-re-render pass. Returns the new code once
+        its video has replaced the first one, or '' (first video kept)."""
+        try:
+            new_code = extract_code(await asyncio.wait_for(self._generate(revise_prompt(prompt, code, critique)),
+                                                            WRITE_TIMEOUT))
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001
+            log.warning("animation revision could not be written: %s", err)
+            return ""
+        problems = check_scene_code(new_code, allow_latex=self.allow_latex)
+        if problems:
+            log.warning("animation revision failed the code check: %s", "; ".join(problems))
+            return ""
+        final = self.video_path(key)
+        draft = final.with_name(f"{key}.rev.mp4")
+        async with self._lock:
+            try:
+                await self._render(new_code, draft)
+            except RenderError as err:
+                log.warning("animation revision did not render: %s", err)
+                draft.unlink(missing_ok=True)
+                return ""
+            except asyncio.CancelledError:
+                draft.unlink(missing_ok=True)
+                raise
+        try:
+            draft.replace(final)
+        except OSError as err:
+            log.warning("could not keep the revised animation: %s", err)
+            return ""
+        return new_code
 
     async def _save(
-        self, key: str, code: str, concept: str, plan: str, avoid: str, meta: dict, *, attempts: int, seconds: float
+        self, key: str, code: str, concept: str, plan: str, avoid: str, meta: dict, *, attempts: int, seconds: float,
+        critic: Critique | None = None, revised: bool = False,
     ) -> None:
         """Keep the scene code and a metadata record next to the video, so
         it can be found and reused later (and debugged if it is bad)."""
@@ -562,6 +655,7 @@ class AnimationStudio:
             "attempts": attempts,
             "render_seconds": round(seconds, 2),
             "nearest_library": self._nearest_library(concept, plan),
+            **({"critic": critic.as_record(), "revised": revised} if critic is not None else {}),
             **{k: v for k, v in meta.items() if v not in (None, "")},
         }
         try:
@@ -604,7 +698,8 @@ def build_studio(client: Any) -> AnimationStudio | None:
     saved = len(store.all())
     log.info("[animations] %d saved generated animations in %s", saved, ANIMATION_DIR)
     common = dict(
-        library=library, store=store, saved_choose=gemini_library_chooser(client), model=DEFAULT_ANIMATION_MODEL
+        library=library, store=store, saved_choose=gemini_library_chooser(client), model=DEFAULT_ANIMATION_MODEL,
+        critic=gemini_critic(client) if CRITIC_ENABLED else None,
     )
     cmd = manim_command()
     if cmd is None:
@@ -614,7 +709,8 @@ def build_studio(client: Any) -> AnimationStudio | None:
         log.info("[animations] manim not found; only library and saved animations can play")
         return AnimationStudio(gemini_scene_writer(client), None, **common)
     latex = latex_available()
-    log.info("[animations] on: %s, LaTeX %s", " ".join(cmd), "yes" if latex else "no (Text only)")
+    log.info("[animations] on: %s, LaTeX %s, critic %s", " ".join(cmd), "yes" if latex else "no (Text only)",
+             (DEFAULT_CRITIC_MODEL + (" (live too)" if CRITIC_LIVE else " (prebuilds)")) if CRITIC_ENABLED else "off")
     return AnimationStudio(gemini_scene_writer(client), manim_renderer(cmd), allow_latex=latex, **common)
 
 

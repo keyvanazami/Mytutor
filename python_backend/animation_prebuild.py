@@ -185,6 +185,7 @@ class Problem:
     error: str = ""
     shown: bool = False
     why: str = ""  # how the library/saved lookup went (Debug panel)
+    critic: str = ""  # the critic's verdict on a generated clip (Debug panel)
 
 
 NotifyFn = Callable[[dict], Awaitable[None]]
@@ -325,11 +326,13 @@ class AnimationPrebuilder:
         earlier = self.studio.prepared.get(fp)
         if earlier and self.studio.has_video(earlier):
             problem.key, problem.state = earlier, "ready"
+            problem.critic = self.studio.critic_text(earlier)
             await self._send(problem)
             await self._ready(problem)
             return
         if self.studio.has_video(problem.key):
             problem.state = "ready"
+            problem.critic = self.studio.critic_text(problem.key)
             await self._send(problem)
             await self._ready(problem)
             return
@@ -375,6 +378,7 @@ class AnimationPrebuilder:
             result = AnimationResult(False, problem.key, error=str(err))
         if result.ok:
             problem.key, problem.state = result.key, "ready"
+            problem.critic = result.critic_text
             self.studio.remember_prepared(problem.fingerprint, result.key, problem.statement)
             await self._send(problem)
             if self.problem is problem:
@@ -457,6 +461,8 @@ class AnimationPrebuilder:
             msg["error"] = problem.error
         if problem.why:
             msg["why"] = problem.why
+        if problem.critic:
+            msg["critic"] = problem.critic
         if problem.state == "limit":
             msg["error"] = f"{self.max_renders} prepared per session"
         try:

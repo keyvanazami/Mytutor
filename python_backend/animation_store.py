@@ -33,7 +33,7 @@ import logging
 import os
 import shutil
 import subprocess
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -78,6 +78,8 @@ class SavedAnimation:
     created_at: str = ""
     uses: int = 0  # times played again after it was made
     last_used_at: str = ""
+    critic: dict = field(default_factory=dict)  # animation_critic verdict, {} if not reviewed
+    revised: bool = False  # re-rendered once after a major critic issue
 
     @classmethod
     def from_dict(cls, data: dict) -> "SavedAnimation":
