@@ -186,7 +186,7 @@ async def start_server(log_path: Path, animations: bool,
     if not animations:
         server.studio = None  # no Manim renders or prebuilds during evals
     # No parent progress report per eval session.
-    server._schedule_progress_report = lambda _t: None
+    server._schedule_progress_report = lambda *_a, **_k: None
     port = srv.servers[0].sockets[0].getsockname()[1]
     return srv, task, port
 
