@@ -178,8 +178,11 @@ def _animation_tool() -> types.FunctionDeclaration:
                 "concept": types.Schema(
                     type="STRING",
                     description=(
-                        "The idea to explain, short and general, e.g. 'why "
-                        "dividing by a fraction is multiplying by its reciprocal'."
+                        "The core idea the problem is about, the one the student "
+                        "needs, short and general, e.g. 'why dividing by a "
+                        "fraction is multiplying by its reciprocal' or 'the power "
+                        "rule for derivatives'. Name the method of the problem, "
+                        "not a side detail of the student's last line."
                     ),
                 ),
                 "plan": types.Schema(
@@ -205,7 +208,9 @@ def _animation_tool() -> types.FunctionDeclaration:
                     type="BOOLEAN",
                     description=(
                         "True to play the animation a note said was prepared "
-                        "for this problem; it appears at once."
+                        "for this problem; it appears at once. Only when that "
+                        "note's idea is the one you want to explain; otherwise "
+                        "leave it out and describe the idea in concept."
                     ),
                 ),
             },

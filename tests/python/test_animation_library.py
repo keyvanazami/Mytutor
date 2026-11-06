@@ -13,8 +13,11 @@ from python_backend.animation_library import (
     AnimationLibrary,
     LibraryEntry,
     LibraryMatcher,
+    MatchContext,
     choose_prompt,
     parse_choice,
+    parse_choice_full,
+    same_idea,
     shows_avoided,
     words,
 )
@@ -200,6 +203,52 @@ class MatcherTest(unittest.TestCase):
         self.assertEqual(parse_choice('{"id": "none"}', cands), "")
         self.assertIsNone(parse_choice('{"id": "made-up"}', cands))
         self.assertIsNone(parse_choice("nope", cands))
+
+    def test_related_is_not_enough(self):
+        async def choose(request, cands):
+            return {"id": "chain-rule", "fit": "partial", "why": "a different rule", "core_idea": "power rule"}
+
+        m = LibraryMatcher(self.lib, choose)
+        self.assertIsNone(asyncio.run(m.find("the chain rule")))
+        self.assertIn("partial", m.last.summary())
+        self.assertIn("power rule", m.last.why)
+
+    def test_context_goes_to_the_model(self):
+        seen = {}
+
+        async def choose(request, cands):
+            seen["request"] = request
+            return {"id": "chain-rule", "fit": "exact", "why": "composite", "core_idea": "chain rule"}
+
+        ctx = MatchContext("calc", "AP Calculus AB / BC", "Calc 3: Composite functions", "Find d/dx sin(5x)")
+        e = asyncio.run(LibraryMatcher(self.lib, choose).find("the chain rule", "gears", context=ctx))
+        self.assertEqual(e.id, "chain-rule")
+        self.assertIn("The student's problem: Find d/dx sin(5x)", seen["request"])
+        self.assertIn("Calc 3", seen["request"])
+
+    def test_parse_choice_full(self):
+        cands = [self.lib.get("chain-rule")]
+        full = parse_choice_full('{"core_idea": "x", "id": "chain-rule", "fit": "partial", "why": "near"}', cands)
+        self.assertEqual((full["id"], full["fit"]), ("chain-rule", "partial"))
+        self.assertEqual(parse_choice('{"id": "chain-rule", "fit": "partial"}', cands), "")
+        self.assertEqual(parse_choice('{"id": "chain-rule", "fit": "exact"}', cands), "chain-rule")
+
+
+class CourseAndIdeaTest(unittest.TestCase):
+    def test_other_courses_left_out_when_the_course_has_matches(self):
+        lib = AnimationLibrary.load(LIB)
+        ctx = MatchContext(course_id="biology")
+        ids = [e for _, e in lib.shortlist("rate of change", 10, rendered_only=False, context=ctx)]
+        self.assertTrue(ids)
+        self.assertTrue(all("biology" in e.course_ids or not e.course_ids for e in ids))
+
+    def test_same_idea(self):
+        self.assertFalse(same_idea("The Power Rule in differentiation",
+                                   "using the additive identity property to find a missing value"))
+        self.assertTrue(same_idea("the power rule", "power rule for derivatives"))
+        self.assertFalse(same_idea("chain rule", "power rule"))
+        self.assertTrue(same_idea("two-step equations", "solving two-step equations"))
+        self.assertTrue(same_idea("", "anything"))
 
 
 class StudioUsesLibraryTest(unittest.TestCase):

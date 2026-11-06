@@ -63,6 +63,7 @@ class SavedAnimation:
     problem: str = ""  # the homework problem it was prepared for
     problem_fingerprint: str = ""  # animation_prebuild.fingerprint(problem)
     course: str = ""
+    course_id: str = ""  # practice/curriculum id, e.g. "calc"
     unit: str = ""
     nearest_library: str = ""  # closest hand-written library id, as a topic guess
     session_id: str = ""
@@ -209,6 +210,7 @@ class AnimationStore:
                     description=clip.plan,
                     example=scene_texts(code),
                     courses=(clip.course,) if clip.course else (),
+                    course_ids=(clip.course_id,) if clip.course_id else (),
                     unit=clip.unit,
                     video=f"{clip.key}.mp4",
                     video_key=clip.key,

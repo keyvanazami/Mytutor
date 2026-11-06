@@ -347,6 +347,59 @@ class PrebuildSocketTest(unittest.TestCase):
             self.assertIn("already shown", self.session.tool_responses[1]["response"]["error"])
         self.assertEqual(len(self.renders), 1)
 
+    def test_prepared_clip_on_another_idea_is_not_played(self):
+        # 2026-11-05 Debug capture: the tutor asked for the power rule with
+        # usePrepared, and the clip prepared from the student's working
+        # (additive identity) played instead.
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            photo = base64.b64encode(b"jpeg").decode()
+            ws.send_text(json.dumps({"type": "paper_update", "data": photo, "mimeType": "image/jpeg"}))
+            self.next_of(ws, "animation_prebuild", state="ready")
+            args = {"concept": "The power rule in differentiation", "plan": "exponent moves to the front",
+                    "whyStuck": "recap", "usePrepared": True}
+            ws.send_text(json.dumps({"type": "animation_request", "id": "p1", "name": ANIMATION_TOOL_NAME, "args": args}))
+            ready = self.next_of(ws, "animation_ready")
+            self.assertEqual(ready["concept"], "The power rule in differentiation")
+            self.assertIn("not used", ready["why"])
+        self.assertEqual(len(self.renders), 2)  # the prepared one, then the asked-for one
+
+
+class BoardProblemTest(unittest.TestCase):
+    """A practice problem on the board drives the prepared animation."""
+
+    def test_board_problem_and_course_reach_the_identifier(self):
+        from python_backend.animation_library import MatchContext
+
+        async def run():
+            seen = []
+
+            async def identify(page, current, context=""):
+                seen.append((page, context))
+                return {"problem": "Find f'(x) for f(x) = 4x^3 - 5x + 7", "same": False,
+                        "concept": "the power rule for derivatives", "plan": "3x^4", "avoid": "4x^3, 12x^2"}
+
+            with tempfile.TemporaryDirectory() as t:
+                h = Harness(Path(t))
+                ctx = MatchContext("calc", "AP Calculus AB / BC", "Calc 2: Differentiation", "")
+                pre = AnimationPrebuilder(h.studio, identify, min_gap=0, context=lambda: ctx)
+                self.assertTrue(pre.see_board_problem("Find f'(x) for f(x) = 4x^3 - 5x + 7"))
+                await pre._check_task
+                self.assertEqual(pre.problem.concept, "the power rule for derivatives")
+                page, context = seen[0]
+                self.assertEqual(page, "")
+                self.assertIn("Problem on the board (given by the tutor): Find f'(x)", context)
+                self.assertIn("Calc 2: Differentiation", context)
+                # Same problem again: nothing to do.
+                self.assertFalse(pre.see_board_problem("Find f'(x) for f(x) = 4x^3 - 5x + 7"))
+                # A reading of the student's working goes in with the board problem as context.
+                prompt = identify_prompt("12x^2 - 5 + 7\nLast line: 12x^2 - 5 + 7", "", context)
+                self.assertIn("never the problem itself", prompt)
+                self.assertIn("CORE idea", prompt)
+                pre.close()
+
+        asyncio.run(run())
+
 
 if __name__ == "__main__":
     unittest.main()

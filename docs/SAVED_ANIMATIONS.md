@@ -86,3 +86,37 @@ other wordings (an identical request still finds them).
 * No pruning: the folder grows by one ~1 MB clip per new animation. Delete
   `<key>.*` to drop one; `uses` shows which are worth keeping.
 * Saved clips are local to the machine; copy `data/animations/` to move them.
+
+## How a clip is chosen (core-concept matching)
+
+Added 2026-11-06 after a live session (Debug capture
+`20261105T235356Z-f295dc`) played an "additive identity" clip when the
+tutor asked for the power rule on `f(x) = 4x^3 - 5x + 7`. Two things went
+wrong: the prebuilder took the student's working line (`12x^2 - 5 + 7`)
+for the problem, and `usePrepared` played whatever was prepared without
+checking it was about the idea the tutor asked for.
+
+Now:
+
+- The session passes what it knows (`MatchContext`: practice course id
+  and name, unit or setCourseUnit level, the problem on the board) to the
+  prebuilder and to every library/saved lookup.
+- A practice problem is identified the moment it goes on the board
+  (`AnimationPrebuilder.see_board_problem`), and the identify prompt says
+  the handwriting is the student's attempt, never the problem, and asks
+  for the CORE idea the problem tests in its unit.
+- With a course known, the word shortlist leaves out other courses' clips
+  (unless the course has no match at all).
+- The model pick sees the problem and course, names the core idea, and
+  rates the fit `exact` / `partial` / `none`; only `exact` is used. Anything
+  else falls through to drawing a fresh animation for exactly that idea.
+- `usePrepared` is ignored when the prepared clip's idea doesn't match the
+  tutor's `concept` (`animation_library.same_idea`), and the asked-for
+  animation is looked up or drawn instead.
+- Debug panel: "prepared animation ..." and "animation ready ..." lines
+  show the problem, the clip id, and why it was (or wasn't) picked
+  (hover the prepared-animation line for the reason). The same reason is
+  written to the Debug capture as `animation` / `animation_prebuild`
+  events.
+- Saved clips now record `course_id` so the course filter works for them
+  too (older clips have only `course`, which also matches by name).

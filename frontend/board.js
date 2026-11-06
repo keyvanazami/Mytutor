@@ -490,6 +490,8 @@ const pagePane = $("page-pane");
 const pageBtn = $("page-btn");
 const pageImage = $("page-image");
 const pageEmpty = $("page-empty");
+const pageLiveDot = $("page-live");
+const pagePausedNote = $("page-paused");
 const PAGE_PANE_KEY = "mytutor.pagePane";
 
 // The pane only takes room once there is a page to show (the camera's
@@ -527,6 +529,15 @@ pagePane.addEventListener("click", (e) => {
   if (e.target.closest("button")) return;
   if (matchMedia("(max-width: 760px)").matches) pagePane.classList.toggle("is-big");
 });
+
+// Stopping the mic stops the camera too: nothing more is sent to the
+// tutor and the pane keeps the last frame, greyed out and marked paused,
+// until the mic is started again.
+function setPagePaused(paused) {
+  pagePane.classList.toggle("is-paused", paused);
+  pageLiveDot.textContent = paused ? "paused" : "live";
+  pagePausedNote.hidden = !paused || pageImage.hidden;
+}
 
 function showOnPane(src) {
   pageImage.src = src;
@@ -697,7 +708,11 @@ function openPaperCamera() {
       paperStatus.textContent = label;
       refreshCameraPicker(); // labels appear once permission is granted
     })
-    .catch((err) => (paperStatus.textContent = `off (${err?.message ?? err})`));
+    .catch((err) => {
+      // A camera that was still opening when the mic was stopped is
+      // just off, not broken.
+      if (live) paperStatus.textContent = `off (${err?.message ?? err})`;
+    });
 }
 
 // ---------- Tools ----------
@@ -1109,9 +1124,9 @@ function handleServerMessage(msg) {
       const text = `${label}: ${msg.concept ?? "?"}${msg.error ? ` (${msg.error})` : ""}`;
       if (el) {
         el.textContent = text;
-        el.title = msg.problem ?? "";
+        el.title = [msg.problem, msg.why].filter(Boolean).join("\n");
       }
-      logEvent(`prepared animation ${text}`);
+      logEvent(`prepared animation ${text}${msg.problem ? ` for "${msg.problem}"` : ""}${msg.why ? ` [${msg.why}]` : ""}`);
       break;
     }
     case "animation_ready": {
@@ -1119,7 +1134,7 @@ function handleServerMessage(msg) {
       const board = animationBoard(msg);
       if (!board) break;
       showBoard(board);
-      logEvent(`animation ready${msg.cached ? " (cached)" : ""}: ${msg.concept}`);
+      logEvent(`animation ready${msg.cached ? " (cached)" : ""}: ${msg.concept}${msg.clip ? ` = ${msg.clip}` : ""}${msg.why ? ` [${msg.why}]` : ""}`);
       pushTranscript("tool", `animation on the board: ${msg.concept}`);
       // Have the tutor talk it through now unless someone is mid-sentence.
       const nudge = !(activeSources.length > 0 || thinking.thinking || gate.isOpen);
@@ -1215,6 +1230,7 @@ async function startSession() {
   await getAudioCtx().resume();
   openPaperCamera();
   pageLive.start(); // waits for the camera's first frame by itself
+  setPagePaused(false);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   // Debug mode records the session server-side for prompt tuning.
   const capture = debugPanel.hidden ? "" : "&capture=1";
@@ -1247,6 +1263,7 @@ function stopSession(boardText = "Tap Start and say hi.") {
   closeMic();
   paperWatch.stop();
   pageLive.stop();
+  setPagePaused(true);
   focusWatch.stop();
   stopPlayback();
   lookingAtPage = false;

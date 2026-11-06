@@ -20,6 +20,15 @@ library videos teaches the same idea:
   3. A candidate whose own example uses the student's numbers (the
      tutor's 'avoid' text) is skipped, so the Socratic rule still holds.
 
+What the session knows about the problem (``MatchContext``: the AP
+course and unit, the problem on the board) goes into both steps: clips
+from the student's course are looked at first, and the model is shown
+the problem so it judges the clip against the problem's core idea, not
+only against the tutor's few words. The model must call the fit
+"exact"; a merely related clip ("partial") is turned down, so a fresh
+animation is drawn instead. Each decision is kept in ``matcher.last``
+(a ``Match``) so the Debug panel can say why a clip was or wasn't used.
+
 Videos are not committed (see .gitignore); a library entry only counts
 once its MP4 exists. Knobs (env): ANIMATION_LIBRARY=0 turns the lookup
 off, ANIMATION_LIBRARY_DIR moves the folder, GEMINI_LIBRARY_MODEL picks
@@ -103,6 +112,7 @@ class LibraryEntry:
     aliases: tuple[str, ...] = ()
     example: str = ""
     courses: tuple[str, ...] = ()
+    course_ids: tuple[str, ...] = ()
     unit: str = ""
     ced_topics: tuple[str, ...] = ()
     scene_file: str = ""
@@ -126,12 +136,66 @@ class LibraryEntry:
             aliases=tup("aliases"),
             example=str(data.get("example") or ""),
             courses=tup("courses"),
+            course_ids=tup("course_ids"),
             unit=str(data.get("unit") or ""),
             ced_topics=tup("ced_topics"),
             scene_file=str(data.get("scene_file") or ""),
             scene_class=str(data.get("scene_class") or ""),
             video=str(data.get("video") or f"videos/{data['id']}.mp4"),
         )
+
+
+@dataclass(frozen=True)
+class MatchContext:
+    """What the session knows about the student's problem, beyond the
+    tutor's description of the idea: the practice course (its id, as in
+    curriculum/ and the index's course_ids, and its name), the unit, and
+    the problem itself."""
+
+    course_id: str = ""
+    course: str = ""
+    unit: str = ""
+    problem: str = ""
+
+    def __bool__(self) -> bool:
+        return bool(self.course_id or self.course or self.unit or self.problem)
+
+    def in_course(self, entry: LibraryEntry) -> bool | None:
+        """True/False when both sides name a course, None when unknown."""
+        if not (self.course_id or self.course) or not (entry.course_ids or entry.courses):
+            return None
+        if self.course_id and self.course_id in entry.course_ids:
+            return True
+        names = {c.lower() for c in entry.courses}
+        return bool(self.course) and self.course.lower() in names
+
+    def text(self) -> str:
+        lines = []
+        if self.course or self.unit:
+            lines.append("Course and unit: " + ", ".join(x for x in (self.course, self.unit) if x))
+        if self.problem:
+            lines.append(f"The student's problem: {self.problem}")
+        return "\n".join(lines)
+
+    def cache_part(self) -> str:
+        return "|".join((self.course_id, self.course, self.unit, self.problem))
+
+
+@dataclass
+class Match:
+    """One lookup and how it went, for the Debug panel and the log."""
+
+    query: str
+    entry: LibraryEntry | None = None
+    why: str = ""
+    candidates: tuple[str, ...] = ()
+    fit: str = ""
+
+    def summary(self) -> str:
+        what = f"picked {self.entry.id}" if self.entry is not None else "no clip"
+        reason = f" ({self.fit})" if self.fit else ""
+        why = f": {self.why}" if self.why else ""
+        return f"{what}{reason}{why}"[:300]
 
 
 # Field weights: a query word found in a tag counts more than one only in
@@ -232,7 +296,18 @@ class AnimationLibrary:
         doc = next(d for d in self._docs if d.entry is entry)
         return self._phrases(doc, words(query)) > 0
 
-    def shortlist(self, query: str, k: int = SHORTLIST, *, rendered_only: bool = True) -> list[tuple[float, LibraryEntry]]:
+    def shortlist(
+        self,
+        query: str,
+        k: int = SHORTLIST,
+        *,
+        rendered_only: bool = True,
+        context: MatchContext | None = None,
+    ) -> list[tuple[float, LibraryEntry]]:
+        """The best ``k`` word matches. With a course in ``context``,
+        clips from other courses are left out (a biology clip never
+        answers a calculus question just because words overlap), unless
+        the student's course has no match at all."""
         q = words(query)
         scored = [
             (self._score(d, q), d.entry)
@@ -240,8 +315,41 @@ class AnimationLibrary:
             if not rendered_only or self.has_video(d.entry)
         ]
         scored = [s for s in scored if s[0] > 0]
+        if context:
+            same = [s for s in scored if context.in_course(s[1]) is not False]
+            if any(context.in_course(e) for _, e in same):
+                scored = same
         scored.sort(key=lambda s: -s[0])
         return scored[:k]
+
+
+# Words that name a kind of idea rather than the idea ("the power RULE",
+# "the chain RULE"), so sharing one alone doesn't make two ideas the same.
+GENERIC_WORDS = frozenset(
+    words(
+        """rule rules law laws property properties method methods formula
+        formulas theorem theorems solve solving equation equations function
+        functions expression expressions term terms basic simple general
+        problem find calculate compute differentiation derivative derivatives
+        integral integrals graph graphs"""
+    )
+)
+
+
+def same_idea(a: str, b: str) -> bool:
+    """Rough check that two short descriptions name the same idea:
+    at least half of the shorter one's specific words are in the other.
+    "The power rule in differentiation" vs "using the additive identity
+    property to find a missing value" -> False; "the power rule" vs
+    "power rule for derivatives" -> True; "chain rule" vs "power rule" ->
+    False. Used before playing a prepared clip for a request that may be
+    about something else."""
+    wa = set(words(a)) - GENERIC_WORDS or set(words(a))
+    wb = set(words(b)) - GENERIC_WORDS or set(words(b))
+    if not wa or not wb:
+        return True  # nothing to compare: don't second-guess
+    small = min(wa, wb, key=len)
+    return len(wa & wb) * 2 >= len(small)
 
 
 def shows_avoided(entry: LibraryEntry, avoid: str) -> bool:
@@ -263,14 +371,22 @@ def shows_avoided(entry: LibraryEntry, avoid: str) -> bool:
 ChooseFn = Callable[[str, list[LibraryEntry]], Awaitable[str | None]]
 
 CHOOSE_PROMPT = (
-    "An AI math tutor wants a short animation to help a stuck student. "
+    "An AI tutor wants a short animation to help a stuck student. "
     "Prebuilt animations already exist; using one saves a minute of drawing. "
-    "Pick the prebuilt animation that teaches the SAME idea well enough that "
-    "showing it would help the student just as much. If none of them teaches "
-    "that idea (a related topic is not enough), answer none.\n\n"
+    "First work out the core idea the student needs: the method or concept "
+    "the problem is really about in its course and unit (for 'find f\'(x) for "
+    "4x^3 - 5x + 7' in a derivatives unit that is the power rule, not "
+    "combining constants). Then pick the prebuilt animation that teaches that "
+    "SAME idea well enough that showing it would help the student just as "
+    "much. A clip on a related topic, a neighbouring step, or the same words "
+    "used for a different idea is not enough: answer none, and a new "
+    "animation will be drawn for exactly this idea.\n\n"
     "<request>\n{request}\n</request>\n\n"
     "Prebuilt animations:\n{candidates}\n\n"
-    'Reply with JSON only: {{"id": "<one id from the list>" or "none"}}'
+    'Reply with JSON only: {{"core_idea": "the idea in a few words", '
+    '"id": "<one id from the list>" or "none", '
+    '"fit": "exact" if it teaches that very idea, "partial" if only related, "none", '
+    '"why": "one short sentence"}}'
 )
 
 
@@ -280,16 +396,41 @@ def choose_prompt(request: str, candidates: list[LibraryEntry]) -> str:
 
 
 def parse_choice(text: str, candidates: list[LibraryEntry]) -> str | None:
-    """The chosen id, "" for an explicit none, or None if unreadable."""
+    """The chosen id, "" for an explicit none (or a fit that is not
+    exact), or None if unreadable."""
+    full = parse_choice_full(text, candidates)
+    if full is None:
+        return None
+    return full["id"] if full["fit"] == "exact" else ""
+
+
+def parse_choice_full(text: str, candidates: list[LibraryEntry]) -> dict | None:
+    """{"id", "fit", "why", "core_idea"} from the model's reply, or None
+    if unreadable. A reply without "fit" counts as exact."""
     text = (text or "").strip()
     try:
         data = json.loads(text[text.find("{"): text.rfind("}") + 1])
         choice = str(data.get("id") or "").strip()
+        fit = str(data.get("fit") or "").strip().lower()
+        why = " ".join(str(data.get("why") or "").split())[:200]
+        core = " ".join(str(data.get("core_idea") or "").split())[:120]
     except (ValueError, TypeError, AttributeError):
         return None
     if choice.lower() in ("", "none", "null"):
-        return ""
-    return choice if any(e.id == choice for e in candidates) else None
+        return {"id": "", "fit": fit or "none", "why": why, "core_idea": core}
+    if not any(e.id == choice for e in candidates):
+        return None
+    return {"id": choice, "fit": fit or "exact", "why": why, "core_idea": core}
+
+
+def _as_choice(answer: Any) -> dict | None:
+    """A chooser may answer a bare id ("" = none) or a parse_choice_full dict."""
+    if answer is None:
+        return None
+    if isinstance(answer, dict):
+        return answer
+    choice = str(answer)
+    return {"id": choice, "fit": "exact" if choice else "none", "why": "", "core_idea": ""}
 
 
 def gemini_library_chooser(client: Any, model: str = DEFAULT_MATCH_MODEL) -> ChooseFn:
@@ -297,11 +438,11 @@ def gemini_library_chooser(client: Any, model: str = DEFAULT_MATCH_MODEL) -> Cho
 
     config = types.GenerateContentConfig(temperature=0.0, response_mime_type="application/json")
 
-    async def choose(request: str, candidates: list[LibraryEntry]) -> str | None:
+    async def choose(request: str, candidates: list[LibraryEntry]) -> dict | None:
         response = await client.aio.models.generate_content(
             model=model, contents=[choose_prompt(request, candidates)], config=config
         )
-        return parse_choice(response.text or "", candidates)
+        return parse_choice_full(response.text or "", candidates)
 
     return choose
 
@@ -313,32 +454,50 @@ class LibraryMatcher:
         self.library = library
         self._choose = choose
         self.timeout = timeout
+        self.last = Match("")
 
-    async def find(self, concept: str, plan: str = "", avoid: str = "") -> LibraryEntry | None:
+    async def find(
+        self, concept: str, plan: str = "", avoid: str = "", context: MatchContext | None = None
+    ) -> LibraryEntry | None:
+        """The clip to play, or None. How it was decided is left in
+        ``self.last``."""
         query = f"{concept} {plan}".strip()
+        self.last = Match(query)
         if not query:
             return None
         found = [
-            (s, e) for s, e in self.library.shortlist(query)
+            (s, e) for s, e in self.library.shortlist(query, context=context)
             if s >= MIN_SCORE and not shows_avoided(e, avoid)
         ]
+        self.last.candidates = tuple(f"{e.id} {s:.2f}" for s, e in found)
         if not found:
+            self.last.why = "no clip shares enough words with the idea"
             return None
         if self._choose is not None:
             request = f"Idea: {concept}\nWhat it should show: {plan or '(not given)'}"
+            if context:
+                request += "\n" + context.text()
             try:
-                choice = await asyncio.wait_for(self._choose(request, [e for _, e in found]), self.timeout)
+                answer = await asyncio.wait_for(self._choose(request, [e for _, e in found]), self.timeout)
             except Exception as err:  # noqa: BLE001
                 log.warning("[animations] library match call failed (%s); using word match", err)
             else:
-                if choice == "":
-                    return None
-                if choice:
-                    return self.library.get(choice)
+                choice = _as_choice(answer)
+                if choice is not None:
+                    self.last.fit, self.last.why = choice["fit"], choice["why"]
+                    if choice["core_idea"]:
+                        self.last.why = f"core idea {choice['core_idea']!r}. {self.last.why}".strip()
+                    if not choice["id"] or choice["fit"] != "exact":
+                        return None
+                    self.last.entry = self.library.get(choice["id"])
+                    return self.last.entry
         # No model answer: only trust a match that names the idea outright.
         best_score, best = found[0]
         if best_score >= STRONG_SCORE and self.library.names_it(best, query):
+            self.last.entry, self.last.fit = best, "word match"
+            self.last.why = f"names {best.title!r}"
             return best
+        self.last.why = "no model to judge, and no clip names the idea outright"
         return None
 
 

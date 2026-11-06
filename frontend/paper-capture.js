@@ -468,6 +468,9 @@ export class PaperCamera {
     this.quality = quality ?? DEFAULT_JPEG_QUALITY;
     this.preview = preview ?? null; // optional <img> showing the last snap
     this.stream = null;
+    // Bumped by close(): an open() still waiting for the camera when the
+    // session stops lets its stream go instead of leaving the camera on.
+    this.openEpoch = 0;
     this.video = null;
     this.label = null;
   }
@@ -484,6 +487,7 @@ export class PaperCamera {
 
   async open() {
     if (this.stream) return this.label;
+    const epoch = this.openEpoch;
     const md = navigator.mediaDevices;
     // Labels are blank until the page has camera permission. With
     // permission already granted, pick first so the laptop's own camera
@@ -510,6 +514,14 @@ export class PaperCamera {
     video.playsInline = true;
     video.srcObject = stream;
     await video.play();
+    // Closed while we waited (the mic was stopped), or another open()
+    // got there first: let this stream go so the camera turns off.
+    if (epoch !== this.openEpoch || this.stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      video.srcObject = null;
+      if (epoch === this.openEpoch) return this.label;
+      throw new Error("camera closed");
+    }
     this.stream = stream;
     this.video = video;
     this.label = choice?.label || stream.getVideoTracks()[0]?.label || "camera";
@@ -725,6 +737,7 @@ export class PaperCamera {
   }
 
   close() {
+    this.openEpoch += 1;
     this.stream?.getTracks().forEach((t) => t.stop());
     if (this.video) this.video.srcObject = null;
     this.stream = null;

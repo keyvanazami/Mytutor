@@ -741,6 +741,7 @@ a:focus-visible {
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow);
+  position: relative;
 }
 
 .page-image {
@@ -759,6 +760,39 @@ a:focus-visible {
   padding: 16px;
   text-align: center;
   color: var(--muted);
+}
+
+/* Mic stopped: the camera is off; the last frame stays, greyed out. */
+.page-pane.is-paused .page-image {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.page-pane.is-paused .live-dot {
+  color: var(--muted);
+}
+
+.page-pane.is-paused .live-dot::before {
+  animation: none;
+}
+
+.page-paused {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.page-paused[hidden] {
+  display: none;
 }
 
 /* ---------- Voice menu (in the ⋯ menu) ----------
@@ -945,6 +979,12 @@ a:focus-visible {
   }
   .page-pane.is-big .page-pane-head {
     display: flex;
+  }
+  .page-paused {
+    font-size: 11px;
+    padding: 4px 8px;
+    white-space: normal;
+    text-align: center;
   }
 }
 

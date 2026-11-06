@@ -37,6 +37,7 @@ from typing import Any, Awaitable, Callable
 from fastapi import WebSocket, WebSocketDisconnect
 from google.genai import types
 
+from .animation_library import MatchContext, same_idea
 from .animation_prebuild import (
     PREBUILD_ENABLED,
     AnimationPrebuilder,
@@ -382,9 +383,10 @@ class TutorSession:
             self.prebuilder = AnimationPrebuilder(
                 self.studio,
                 gemini_problem_identifier(self.gemini_client),
-                status=self.send,
+                status=self.prebuild_status,
                 on_ready=self.prepared_ready,
                 meta=self.animation_meta,
+                context=self.match_context,
             )
             self.listeners.append(PrebuildOnReading(self.prebuilder))
 
@@ -678,6 +680,8 @@ class TutorSession:
             board, result = None, {"ok": False, "error": f"unknown tool: {name}"}
         if board is not None:
             await self.send({"type": "practice_board", "board": board})
+            if name == PROBLEM_TOOL_NAME:
+                self.board_problem_shown()
         self.cap("event", "practice", tool=str(name), ok=bool(result.get("ok")))
         await self.session.send_tool_response(
             function_responses=[{"id": call_id, "name": name, "response": result}]
@@ -705,10 +709,49 @@ class TutorSession:
             result = {**result, "pending": True}
         if board is not None:
             await self.send({"type": "practice_board", "board": board})
+            if parsed.get("unit"):
+                self.board_problem_shown()
         self.cap("event", "practice_pick", picked=picked, ok=bool(result.get("ok")))
         await self.note(practice.pick_note(picked, result), "practice_pick", reply=True)
 
     # ---- animations ----
+
+    def match_context(self) -> MatchContext | None:
+        """Course, unit and board problem, so animations are matched to
+        the problem's core idea (animation_library.MatchContext)."""
+        practice = self.practice
+        if practice is None:
+            return None
+        course_id = course = unit_name = problem = ""
+        current = practice.current or {}
+        unit = practice.catalog.units.get(str(current.get("unit") or "")) if current else None
+        if practice.course is not None:
+            course_id, course = practice.course.id, practice.course.name
+        if unit is not None:
+            unit_name = unit.name
+        problem = str(current.get("problem") or "")
+        level = practice.course_level
+        if level is not None:
+            # setCourseUnit (or the practice pick): the CED unit, e.g.
+            # "AP Calculus AB and BC, Unit 2: Differentiation..."
+            course_id = course_id or level.course.id
+            unit_name = level.label
+        ctx = MatchContext(course_id, course, unit_name, problem)
+        return ctx or None
+
+    async def prebuild_status(self, msg: dict) -> None:
+        """Prepared-animation progress to the Debug panel, and into the
+        capture so a session can be checked afterwards."""
+        self.cap("event", "animation_prebuild", **{k: v for k, v in msg.items() if k != "type"})
+        await self.send(msg)
+
+    def board_problem_shown(self) -> None:
+        """A practice problem is on the board: the prebuilder prepares its
+        animation from it, not from the student's working on the page."""
+        practice = self.practice
+        if self.prebuilder is None or practice is None or not practice.current:
+            return
+        self.prebuilder.see_board_problem(str(practice.current.get("problem") or ""))
 
     def animation_meta(self) -> dict:
         """What the session knows for a saved animation's record
@@ -725,13 +768,14 @@ class TutorSession:
             course = practice.course
             if course is not None:
                 meta["course"] = course.name
+                meta["course_id"] = course.id
         return meta
 
     async def prepared_ready(self, problem: Any) -> None:
         # Quietly let the tutor know it can offer the animation.
         await self.note(prepared_note(problem.concept), "animation_prepared")
 
-    async def make_animation(self, concept: str, job: Any, paused: bool = False) -> None:
+    async def make_animation(self, concept: str, job: Any, paused: bool = False, why: str = "") -> None:
         # Runs while the conversation goes on; the board plays the video
         # when it is ready, the tutor hears back by note.
         try:
@@ -747,9 +791,14 @@ class TutorSession:
                 self.prebuilder.resume()  # the prepared one carries on
         self.state.anim_drawing = False
         if result is not None and result.ok:
-            await self.send(
-                {"type": "animation_ready", "url": result.url, "concept": concept, "cached": result.cached}
-            )
+            msg = {"type": "animation_ready", "url": result.url, "concept": concept, "cached": result.cached}
+            reason = "; ".join(x for x in (why, result.why) if x)
+            if result.library_id:
+                msg["clip"] = result.library_id
+            if reason:
+                msg["why"] = reason[:400]
+            self.cap("event", "animation", concept=concept, clip=result.library_id or result.key, why=reason[:400])
+            await self.send(msg)
             return  # the browser answers with animation_shown
         await self.send({"type": "animation_status", "state": "failed", "concept": concept, "error": error})
         await self.note(failed_note(concept), "animation_failed")
@@ -761,8 +810,20 @@ class TutorSession:
         avoid = str(args.get("avoid") or "").strip()[:400]
         # usePrepared: play the one drawn ahead for this problem.
         prepared = None
+        why = ""
         if args.get("usePrepared") is True and prebuilder is not None:
             prepared = prebuilder.prepared()
+            if prepared is not None and concept and not same_idea(concept, prepared.concept):
+                # The tutor wants a different idea than the one prepared
+                # (2026-11-05: asked for the power rule, the prepared clip
+                # was about the additive identity): make the asked-for one.
+                why = f"prepared clip was about {prepared.concept!r}, not {concept!r}, so not used"
+                log.info("[animations] %s", why)
+                prepared = None
+            elif prepared is not None:
+                why = f"prepared for this problem: {prepared.concept}"
+                if prepared.why:
+                    why += f" ({prepared.why})"
         if self.studio is None:
             response = {"ok": False, "error": "Animations are not available here; use showOnBoard."}
         elif prepared is not None and prepared.shown:
@@ -789,7 +850,7 @@ class TutorSession:
             }
             if not ready:
                 await self.send({"type": "animation_status", "state": "drawing", "concept": prepared.concept})
-            self.spawn(self.make_animation(prepared.concept, prebuilder.result(prepared)))
+            self.spawn(self.make_animation(prepared.concept, prebuilder.result(prepared), why=why))
         else:
             state.anim_drawing = True
             state.anim_count += 1
@@ -798,7 +859,8 @@ class TutorSession:
             # Don't make the student wait behind a background build.
             paused = prebuilder is not None and prebuilder.pause_for_live()
             meta = {**self.animation_meta(), "source": "live"}
-            self.spawn(self.make_animation(concept, self.studio.make(concept, plan, avoid, meta=meta), paused))
+            job = self.studio.make(concept, plan, avoid, meta=meta, context=self.match_context())
+            self.spawn(self.make_animation(concept, job, paused, why=why))
         await self.session.send_tool_response(
             function_responses=[{"id": call_id, "name": ANIMATION_TOOL_NAME, "response": response}]
         )
