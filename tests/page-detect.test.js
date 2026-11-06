@@ -320,3 +320,26 @@ test("PageTracker keeps the outline through missed frames, then lets go", () => 
   // A found page after that is used at once.
   assert.deepEqual(t.update(quad(200, 200), DIAG).corners, quad(200, 200));
 });
+
+test("detectPage won't use an outline cut off along the frame's edge (pale desk joined the page)", () => {
+  const w = 200;
+  const h = 150;
+  // Bright blob from the left edge to x=150: the left side is the frame's.
+  const cut = deskWithPage(w, h, [
+    { x: 0, y: 20 },
+    { x: 150, y: 10 },
+    { x: 160, y: 140 },
+    { x: 0, y: 130 },
+  ]);
+  const r = detectPage(cut, w, h);
+  assert.equal(r.corners, null);
+  assert.equal(r.reason, "page runs off the photo");
+  // The same page well inside the frame is still found.
+  const inside = deskWithPage(w, h, [
+    { x: 20, y: 20 },
+    { x: 150, y: 10 },
+    { x: 160, y: 140 },
+    { x: 25, y: 130 },
+  ]);
+  assert.ok(detectPage(inside, w, h).corners);
+});
