@@ -21,6 +21,7 @@ import {
   PageOrienter,
   PageTracker,
   detectPage,
+  marginOrientation,
   quadSize,
   rgbaToGrey,
   smallSize,
@@ -369,7 +370,8 @@ function greyOf(canvas, side) {
   small.height = height;
   const ctx = small.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(canvas, 0, 0, width, height);
-  return { grey: rgbaToGrey(ctx.getImageData(0, 0, width, height).data, width, height), width, height };
+  const rgba = ctx.getImageData(0, 0, width, height).data;
+  return { grey: rgbaToGrey(rgba, width, height), rgba, width, height };
 }
 
 // Look for the page in `frame` (a canvas of the camera's view) and
@@ -422,7 +424,10 @@ export function turnUpright(base, orienter, { peek = false, corners = null, read
     return { canvas: rotateCanvas(base, orienter.turn), turn: orienter.turn, reading: null };
   }
   const small = greyOf(base, ORIENT_SIDE);
-  const reading = textOrientation(small.grey, small.width, small.height);
+  // A ruled page's red margin line beats the writing cues (which can't
+  // always tell up from down, e.g. centred maths).
+  const margin = marginOrientation(small.rgba, small.width, small.height);
+  const reading = margin.turn != null ? margin : textOrientation(small.grey, small.width, small.height);
   const turn = orienter.update(reading);
   return { canvas: rotateCanvas(base, turn), turn, reading };
 }

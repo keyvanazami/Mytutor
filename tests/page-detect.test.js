@@ -16,6 +16,7 @@ import {
   reduceToQuad,
   rotateGrey,
   textOrientation,
+  marginOrientation,
   ORIENT_DEFAULTS,
 } from "../frontend/page-detect.js";
 import { warpPage } from "../frontend/paper-capture.js";
@@ -403,4 +404,38 @@ test("a blank ruled page is turned so its lines run across", () => {
   assert.ok(r.sideways >= ORIENT_DEFAULTS.minSideways, String(r.sideways));
   // No rules, no writing: no answer.
   assert.equal(textOrientation(new Uint8Array(w * h).fill(225), w, h).turn, null);
+});
+
+test("the red margin line of ruled paper says which way is up", () => {
+  const w = 300;
+  const h = 400;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) rgba.set([235, 228, 222, 255], i * 4); // warm paper
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (y % 18 === 0) rgba.set([175, 190, 215, 255], (y * w + x) * 4); // blue rules
+      if (x === 50 || x === 51) rgba.set([235, 170, 175, 255], (y * w + x) * 4); // pink margin
+    }
+  }
+  const turned = (t) => {
+    const W = t % 180 ? h : w;
+    const H = t % 180 ? w : h;
+    const out = new Uint8Array(W * H * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const [X, Y] = t === 90 ? [h - 1 - y, x] : t === 180 ? [w - 1 - x, h - 1 - y] : t === 270 ? [y, w - 1 - x] : [x, y];
+        out.set(rgba.subarray((y * w + x) * 4, (y * w + x) * 4 + 4), (Y * W + X) * 4);
+      }
+    }
+    return { data: out, w: W, h: H };
+  };
+  for (const t of [0, 90, 180, 270]) {
+    const p = turned(t);
+    const m = marginOrientation(p.data, p.w, p.h);
+    assert.equal(m.turn, (360 - t) % 360, `page turned ${t}`);
+    assert.equal(m.margin, true);
+  }
+  // No margin (plain or printed paper): no answer.
+  const plain = new Uint8Array(w * h * 4).fill(230);
+  assert.equal(marginOrientation(plain, w, h).turn, null);
 });

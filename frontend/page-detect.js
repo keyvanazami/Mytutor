@@ -671,6 +671,65 @@ export function ruleOrientation(grey, w, h) {
   return { turn: e > 0 ? 0 : 90, sideways: Math.abs(e), updown: 0, rules: true };
 }
 
+// The red margin line of ruled paper runs down the page's left side.
+// rgba: the flattened page (small copy). Finds the strongest straight
+// pink line, a little pinker than the paper either side of it, and
+// returns the turn that puts it on the left, or { turn: null } when there
+// is no clear one (plain, printed or graph paper, or a margin in the
+// middle). Confident about up and down too, unlike the writing cues.
+export function marginOrientation(rgba, w, h) {
+  const n = w * h;
+  const pink = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = rgba[i * 4];
+    const g = rgba[i * 4 + 1];
+    const b = rgba[i * 4 + 2];
+    pink[i] = r - (g + b) / 2;
+  }
+  const k = Math.max(4, Math.round(Math.min(w, h) / 60));
+  const cols = new Float64Array(w);
+  const rows = new Float64Array(h);
+  // Pinker than the mean of the k pixels on each side, across the line.
+  for (let y = 0; y < h; y++) {
+    for (let x = k; x < w - k; x++) {
+      let side = 0;
+      for (let d = 1; d <= k; d++) side += pink[y * w + x - d] + pink[y * w + x + d];
+      if (pink[y * w + x] - side / (2 * k) > 6) cols[x]++;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = k; y < h - k; y++) {
+      let side = 0;
+      for (let d = 1; d <= k; d++) side += pink[(y - d) * w + x] + pink[(y + d) * w + x];
+      if (pink[y * w + x] - side / (2 * k) > 6) rows[y]++;
+    }
+  }
+  const peak = (profile, len, across) => {
+    const lo = Math.round(len * 0.04);
+    const hi = len - lo;
+    const vals = [];
+    let best = lo;
+    for (let i = lo; i < hi; i++) {
+      vals.push(profile[i]);
+      if (profile[i] > profile[best]) best = i;
+    }
+    vals.sort((a, b) => a - b);
+    const median = vals[vals.length >> 1] || 0;
+    const share = profile[best] / across;
+    return { at: best / len, share, ratio: share / Math.max(median / across, 0.005) };
+  };
+  const c = peak(cols, w, h);
+  const r = peak(rows, h, w);
+  const pick = c.share * c.ratio >= r.share * r.ratio ? { ...c, vertical: true } : { ...r, vertical: false };
+  if (pick.share < 0.08 || pick.ratio < 5) return { turn: null, sideways: 0, updown: 0 };
+  let turn = null;
+  // Turns are clockwise: 90 brings the bottom edge round to the left.
+  if (pick.vertical) turn = pick.at < 0.3 ? 0 : pick.at > 0.7 ? 180 : null;
+  else turn = pick.at > 0.7 ? 90 : pick.at < 0.3 ? 270 : null;
+  if (turn == null) return { turn: null, sideways: 0, updown: 0 };
+  return { turn, sideways: 1, updown: 1, margin: true };
+}
+
 export function textOrientation(grey, w, h) {
   const { mask, count } = inkMask(grey, w, h);
   if (count < w * h * 0.002) return ruleOrientation(grey, w, h);
