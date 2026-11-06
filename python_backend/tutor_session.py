@@ -21,6 +21,10 @@ helpers that care subscribe to them:
 ``PageReading`` turns photos into readings and decides how each reading
 reaches the tutor (quiet note, request to answer, lookAtPaper answer).
 ``PrebuildOnReading`` feeds every reading to the animation prebuilder.
+``PracticeTools`` runs practice mode (the practice tools and the board's
+picker) and ``AnimationTools`` the animations (explainWithAnimation, the
+prepared clip, the Tutorial button); TutorSession itself routes messages
+and keeps the turn state.
 tests/python/test_capture_replay.py replays the 2026-11-03 "stale page"
 session through all of this and compares what the model was sent.
 """
@@ -370,6 +374,8 @@ class TutorSession:
         self.prebuilder: AnimationPrebuilder | None = None
         # Practice mode (practice.py): course/unit picker and problems.
         self.practice = PracticeSession()
+        self.practice_tools = PracticeTools(self)
+        self.animations = AnimationTools(self)
         self.reply_watch_task: asyncio.Task | None = None
 
     # ---- plumbing ----
@@ -448,10 +454,10 @@ class TutorSession:
             self.prebuilder = AnimationPrebuilder(
                 self.studio,
                 gemini_problem_identifier(self.gemini_client),
-                status=self.prebuild_status,
-                on_ready=self.prepared_ready,
-                meta=self.animation_meta,
-                context=self.match_context,
+                status=self.animations.prebuild_status,
+                on_ready=self.animations.prepared_ready,
+                meta=self.animations.meta,
+                context=self.animations.match_context,
             )
             self.listeners.append(PrebuildOnReading(self.prebuilder))
 
@@ -587,9 +593,9 @@ class TutorSession:
                 args = fc.get("arguments") if isinstance(fc.get("arguments"), dict) else {}
             try:
                 if name == ANIMATION_TOOL_NAME:
-                    await self.start_animation(fc.get("id"), args)
+                    await self.animations.start(fc.get("id"), args)
                 else:
-                    await self.on_practice_call(fc.get("id"), name, args)
+                    await self.practice_tools.call(fc.get("id"), name, args)
             except Exception as err:  # noqa: BLE001
                 log.exception("server tool %s failed", name)
                 await self.send({"type": "error", "message": f"{name} failed: {err}"})
@@ -627,25 +633,14 @@ class TutorSession:
             # still sends them; the call was answered from the toolCall.
             pass
         elif msg_type == "animation_shown":
-            # The board is playing it. Have the tutor talk it through
-            # now, or just note it if someone is talking.
-            concept = str(parsed.get("concept") or "").strip()[:300]
-            reply = bool(parsed.get("nudge"))
-            if parsed.get("by") == "student":
-                text = tutorial_text(concept) if reply else tutorial_note(concept)
-            else:
-                text = shown_text(concept) if reply else shown_note(concept)
-            await self.note(text, "animation_shown", reply=reply)
+            await self.animations.shown(parsed)
         elif msg_type == "animation_back":
-            # The clip ended and the student tapped "Back to the problem":
-            # the board shows their problem again.
-            concept = str(parsed.get("concept") or "").strip()[:300]
-            await self.note(back_note(concept), "animation_back")
+            await self.animations.back(parsed)
         elif msg_type == "tutorial_request":
             # The student tapped the Tutorial button (board, bottom left).
-            await self.play_tutorial()
+            await self.animations.play_tutorial()
         elif msg_type == "practice_pick":
-            await self.on_practice_pick(parsed)
+            await self.practice_tools.pick(parsed)
         elif msg_type == "tool_response":
             await self.on_tool_response(parsed)
         else:
@@ -740,9 +735,57 @@ class TutorSession:
         else:
             await self.session.send_tool_response(function_responses=[fr])
 
-    # ---- practice mode ----
 
-    async def on_practice_call(self, call_id: Any, name: Any, args: dict) -> None:
+class _SessionPart:
+    """A slice of TutorSession's work, reading the session's state and
+    plumbing through ``owner``."""
+
+    def __init__(self, owner: TutorSession) -> None:
+        self.owner = owner
+
+    @property
+    def session(self) -> Any:
+        return self.owner.session
+
+    @property
+    def state(self) -> SessionState:
+        return self.owner.state
+
+    @property
+    def studio(self) -> AnimationStudio | None:
+        return self.owner.studio
+
+    @property
+    def capture(self) -> SessionCapture | None:
+        return self.owner.capture
+
+    @property
+    def prebuilder(self) -> AnimationPrebuilder | None:
+        return self.owner.prebuilder
+
+    @property
+    def practice(self) -> PracticeSession:
+        return self.owner.practice
+
+    async def send(self, msg: dict) -> None:
+        await self.owner.send(msg)
+
+    async def note(self, text: str, source: str, *, reply: bool = False) -> None:
+        await self.owner.note(text, source, reply=reply)
+
+    def cap(self, method: str, *args: Any, **kwargs: Any) -> None:
+        self.owner.cap(method, *args, **kwargs)
+
+    def spawn(self, coro) -> None:
+        self.owner.spawn(coro)
+
+
+class PracticeTools(_SessionPart):
+    """Practice mode (practice.py): the tutor's showPracticeMenu /
+    givePracticeProblem / setCourseUnit calls and the student's taps on
+    the board's picker."""
+
+    async def call(self, call_id: Any, name: Any, args: dict) -> None:
         """The tutor asked for the practice picker or a problem: show it on
         the board and answer the call."""
         practice = self.practice
@@ -764,13 +807,13 @@ class TutorSession:
         if board is not None:
             await self.send({"type": "practice_board", "board": board})
             if name == PROBLEM_TOOL_NAME:
-                self.board_problem_shown()
+                self.owner.animations.board_problem_shown()
         self.cap("event", "practice", tool=str(name), ok=bool(result.get("ok")))
         await self.session.send_tool_response(
             function_responses=[{"id": call_id, "name": name, "response": result}]
         )
 
-    async def on_practice_pick(self, parsed: dict) -> None:
+    async def pick(self, parsed: dict) -> None:
         """The student tapped the practice picker on the board: show the
         next board and tell the tutor (it answers)."""
         practice = self.practice
@@ -793,11 +836,32 @@ class TutorSession:
         if board is not None:
             await self.send({"type": "practice_board", "board": board})
             if parsed.get("unit"):
-                self.board_problem_shown()
+                self.owner.animations.board_problem_shown()
         self.cap("event", "practice_pick", picked=picked, ok=bool(result.get("ok")))
         await self.note(practice.pick_note(picked, result), "practice_pick", reply=True)
 
-    # ---- animations ----
+
+class AnimationTools(_SessionPart):
+    """explainWithAnimation, the prepared (prebuilt) animation, the
+    Tutorial button and the notes the tutor gets when a clip plays."""
+
+    async def shown(self, parsed: dict) -> None:
+        # The board is playing it. Have the tutor talk it through
+        # now, or just note it if someone is talking.
+        concept = str(parsed.get("concept") or "").strip()[:300]
+        reply = bool(parsed.get("nudge"))
+        if parsed.get("by") == "student":
+            text = tutorial_text(concept) if reply else tutorial_note(concept)
+        else:
+            text = shown_text(concept) if reply else shown_note(concept)
+        await self.note(text, "animation_shown", reply=reply)
+
+    async def back(self, parsed: dict) -> None:
+        # The clip ended and the student tapped "Back to the problem":
+        # the board shows their problem again.
+        concept = str(parsed.get("concept") or "").strip()[:300]
+        await self.note(back_note(concept), "animation_back")
+
 
     def match_context(self) -> MatchContext | None:
         """Course, unit and board problem, so animations are matched to
@@ -836,7 +900,7 @@ class TutorSession:
             return
         self.prebuilder.see_board_problem(str(practice.current.get("problem") or ""))
 
-    def animation_meta(self) -> dict:
+    def meta(self) -> dict:
         """What the session knows for a saved animation's record
         (animation_store.py): Debug capture id, practice course and unit."""
         meta: dict = {}
@@ -894,7 +958,7 @@ class TutorSession:
         self.cap("event", "animation", concept=problem.concept, clip=result.library_id or result.key, why=why[:400])
         await self.send(msg)  # the browser answers with animation_shown (by student)
 
-    async def make_animation(self, concept: str, job: Any, paused: bool = False, why: str = "") -> None:
+    async def make(self, concept: str, job: Any, paused: bool = False, why: str = "") -> None:
         # Runs while the conversation goes on; the board plays the video
         # when it is ready, the tutor hears back by note.
         try:
@@ -922,7 +986,7 @@ class TutorSession:
         await self.send({"type": "animation_status", "state": "failed", "concept": concept, "error": error})
         await self.note(failed_note(concept), "animation_failed")
 
-    async def start_animation(self, call_id: Any, args: dict) -> None:
+    async def start(self, call_id: Any, args: dict) -> None:
         state, prebuilder = self.state, self.prebuilder
         concept = str(args.get("concept") or "").strip()[:300]
         plan = str(args.get("plan") or "").strip()[:800]
@@ -969,7 +1033,7 @@ class TutorSession:
             }
             if not ready:
                 await self.send({"type": "animation_status", "state": "drawing", "concept": prepared.concept})
-            self.spawn(self.make_animation(prepared.concept, prebuilder.result(prepared), why=why))
+            self.spawn(self.make(prepared.concept, prebuilder.result(prepared), why=why))
         else:
             state.anim_drawing = True
             state.anim_count += 1
@@ -977,9 +1041,9 @@ class TutorSession:
             await self.send({"type": "animation_status", "state": "drawing", "concept": concept})
             # Don't make the student wait behind a background build.
             paused = prebuilder is not None and prebuilder.pause_for_live()
-            meta = {**self.animation_meta(), "source": "live"}
+            meta = {**self.meta(), "source": "live"}
             job = self.studio.make(concept, plan, avoid, meta=meta, context=self.match_context())
-            self.spawn(self.make_animation(concept, job, paused, why=why))
+            self.spawn(self.make(concept, job, paused, why=why))
         await self.session.send_tool_response(
             function_responses=[{"id": call_id, "name": ANIMATION_TOOL_NAME, "response": response}]
         )
