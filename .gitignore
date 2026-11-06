@@ -13,6 +13,8 @@ __pycache__/
 progress-reports/
 # Debug-mode prompt captures (session_capture.py). Override via SESSION_CAPTURE_DIR.
 data/captures/
+# Feedback from the board's pencil button (feedback_store.py). Override via FEEDBACK_DIR.
+data/feedback/
 # Local HTTPS certificates (scripts/make-cert.sh).
 certs/
 # Tutor Manim animations (animations.py). Override via ANIMATION_DIR.

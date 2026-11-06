@@ -74,6 +74,7 @@ from .tutor_mode import (
 )
 from .tutor_session import TutorSession
 from .session_capture import SessionCapture, capture_dir, is_valid_session_id, list_captures
+from .feedback_store import feedback_file, list_feedback, save_feedback
 from .research import SOURCE_IDS, SOURCE_LABELS, normalize_source_ids
 from .visual_generator import DEFAULT_VISUAL_MODEL
 
@@ -581,6 +582,47 @@ async def api_capture_zip(session_id: str) -> Response:
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="mytutor-capture-{session_id}.zip"'},
     )
+
+
+# ---------- Feedback from the board's pencil button (feedback_store) ----------
+
+@app.post("/api/feedback")
+async def api_feedback(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Expected JSON")
+    record = body.get("record") if isinstance(body, dict) else None
+    images = body.get("images") if isinstance(body, dict) else None
+    if not isinstance(record, dict):
+        raise HTTPException(status_code=400, detail="Missing record")
+    server_info = {
+        "liveModel": agent.live_model if agent is not None else DEFAULT_LIVE_MODEL,
+        "openaiModel": DEFAULT_OPENAI_REALTIME_MODEL,
+        "paperModel": DEFAULT_PAPER_MODEL,
+        "paperReadEnabled": PAPER_READ_ENABLED,
+    }
+    try:
+        doc = await asyncio.to_thread(
+            save_feedback, record, images if isinstance(images, dict) else {}, server=server_info
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    log.info("[server] feedback %s (%s): %s", doc["id"], doc.get("pane"), (doc.get("note") or "")[:80])
+    return JSONResponse({"id": doc["id"], "images": doc["images"]})
+
+
+@app.get("/api/feedback")
+async def api_feedback_list() -> JSONResponse:
+    return JSONResponse({"feedback": await asyncio.to_thread(list_feedback)})
+
+
+@app.get("/api/feedback/{feedback_id}/{name}")
+async def api_feedback_file(feedback_id: str, name: str) -> FileResponse:
+    path = feedback_file(feedback_id, name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="No such feedback")
+    return FileResponse(path)
 
 
 # ---------- /ws — Live API relay ----------

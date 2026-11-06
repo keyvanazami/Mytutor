@@ -40,6 +40,7 @@ import { buildDiagram } from "/diagram.js";
 import { WATCH_DEFAULTS, createRecentFrames, createResponseWatcher } from "/paper-watch.js";
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
 import { CHARACTERS, DEFAULT_CHARACTER, DOCK_LABELS, avatarSvg, createAvatar, dockState, menuPick } from "/avatar.js";
+import { EVENT_LINES, createFeedback, dataUrlBase64 } from "/feedback.js";
 
 const $ = (id) => document.getElementById(id);
 const startBtn = $("start-btn");
@@ -272,7 +273,9 @@ const thinking = createThinkingTracker({
 
 // ---------- Blackboard ----------
 
+let lastBoard = null; // for feedback (feedback.js)
 function showBoard(board) {
+  lastBoard = board ?? null;
   boardContent = renderBoard(boardContent, board, { katex: window.katex });
 }
 
@@ -1439,3 +1442,57 @@ try {
 } catch {}
 if (params.has("avatar")) avatarInitial = params.get("avatar") !== "0";
 setAvatar(avatarInitial);
+
+// ---------- Feedback (feedback.js) ----------
+// A faint pencil in the corner of the board and of the page pane: a
+// picture of that pane, a short note and what the app knew right then go
+// to the server (data/feedback/<id>/) for future training.
+function boardForFeedback() {
+  if (!lastBoard) return null;
+  try {
+    const json = JSON.stringify(lastBoard);
+    return json.length > 200_000 ? { kind: lastBoard.kind, truncated: true } : JSON.parse(json);
+  } catch {
+    return { kind: lastBoard?.kind ?? null, unreadable: true };
+  }
+}
+
+createFeedback({
+  boardEl: $("board"),
+  pageEl: pagePane,
+  logEvent,
+  getContext: () => ({
+    captureId,
+    live,
+    connected,
+    provider,
+    voice: (voiceSelect.hidden ? savedVoice() : voiceSelect.value) || null,
+    tutorState: dockState(tutorState()),
+    course: courseChip.hidden ? null : courseChip.textContent,
+    problemCount,
+    board: boardForFeedback(),
+    boardText: (boardContent?.innerText ?? "").slice(0, 4000),
+    caption: captionText.textContent,
+    transcript: [...transcriptEl.children].map((li) => ({ who: li.dataset.who, text: li.textContent })),
+    page: {
+      ...(paperCamera.lastPage ?? {}),
+      cameraOpen: paperCamera.isOpen,
+      straighten: paperCamera.straighten,
+      rotate180: paperCamera.rotate180,
+      turnPinned: paperCamera.orienter.locked,
+      status: pageDetectStatus.textContent,
+      paused: pagePane.classList.contains("is-paused"),
+      paneShown: !pagePane.hidden,
+    },
+    prebuild: $("prebuild-status")?.textContent ?? null,
+    tutorialReady,
+    events: [...eventLogEl.children].slice(0, EVENT_LINES).map((li) => li.textContent),
+    viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
+    userAgent: navigator.userAgent,
+    query: location.search,
+  }),
+  pageImages: () => ({
+    camera: paperCamera.isOpen ? paperCamera.cameraFrame(1280) : null,
+    tutorPhoto: dataUrlBase64(paperPreview.src),
+  }),
+});

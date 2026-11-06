@@ -657,7 +657,7 @@ export class PaperCamera {
       if (read && !this.orienter.trusted && !this.orienter.locked) this.liveReadAt = now;
     }
     const { canvas, turn, reading } = turnUpright(base, this.orienter, { peek, corners, read });
-    this.lastPage = { found, reason, turn, locked: this.orienter.locked, reading: reading ?? this.lastPage?.reading ?? null };
+    this.lastPage = { found, reason, turn, corners, locked: this.orienter.locked, reading: reading ?? this.lastPage?.reading ?? null };
     return canvas;
   }
 
