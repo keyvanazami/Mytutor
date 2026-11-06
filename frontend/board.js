@@ -43,6 +43,7 @@ import { WATCH_DEFAULTS, createRecentFrames, createResponseWatcher } from "/pape
 import { FOCUS_DEFAULTS, createFocusWatch } from "/focus-watch.js";
 import { CHARACTERS, DEFAULT_CHARACTER, DOCK_LABELS, avatarSvg, characterVoice, createAvatar, dockState, menuPick } from "/avatar.js";
 import { EVENT_LINES, createFeedback, dataUrlBase64 } from "/feedback.js";
+import { LEARNER_KEY, chipName, learnerInitial, learnerMenuItems, learnerQuery, pickLearner, recentCoursesKey } from "/learner-menu.js";
 
 const $ = (id) => document.getElementById(id);
 const startBtn = $("start-btn");
@@ -687,7 +688,7 @@ function withCameraView(msg) {
 }
 
 // Tools the server runs (python_backend/tutor_mode.py TOOLS, "server").
-const SERVER_TOOLS = new Set(["explainWithAnimation", "showPracticeMenu", "givePracticeProblem", "setCourseUnit"]);
+const SERVER_TOOLS = new Set(["explainWithAnimation", "showPracticeMenu", "givePracticeProblem", "recordPracticeResult", "setCourseUnit"]);
 
 function dispatchTool(call) {
   if (call.name === PAPER_TOOL_NAME) {
@@ -748,6 +749,8 @@ function dispatchTool(call) {
       ? a.concept ?? ""
       : call.name === "setCourseUnit"
         ? `${a.course ?? ""}, ${a.unit ?? ""}`
+        : call.name === "recordPracticeResult"
+          ? a.outcome ?? ""
         : `${a.unit ?? a.course ?? ""}${a.topic ? `, ${a.topic}` : ""}${a.difficulty ? `, ${a.difficulty}` : ""}`;
     pushTranscript("tool", `${call.name}(${detail})`);
     return null;
@@ -999,6 +1002,7 @@ avatarMenu.addEventListener("click", (e) => {
   try {
     localStorage.setItem(CHARACTER_KEY, c.id);
   } catch {}
+  saveLearnerPrefs({ avatar: c.id });
   setAvatar(next.visible);
   setAvatarMenu(false);
   avatarBtn.focus();
@@ -1020,6 +1024,122 @@ try {
 if (params.get("character")) characterInitial = params.get("character");
 avatar.setCharacter(characterInitial);
 showCharacterName();
+
+// ---------- Who is learning (learner-menu.js) ----------
+//
+// The name chip at the left of the top bar picks the learner whose
+// history this session writes. It is locked while a session is live.
+// Their avatar comes with them; adding and renaming is on the parent page.
+
+const learnerBtn = $("learner-btn");
+const learnerMenu = $("learner-menu");
+let learners = [];
+let learnerId = null;
+
+function currentLearner() {
+  return learners.find((l) => l.id === learnerId) ?? null;
+}
+
+function showLearner() {
+  const l = currentLearner();
+  learnerBtn.hidden = !l;
+  if (!l) return;
+  $("learner-initial").textContent = learnerInitial(l.name);
+  $("learner-name").textContent = chipName(l.name);
+  learnerBtn.title = live ? `${l.name} is learning (stop the session to switch)` : `${l.name} is learning. Tap to switch.`;
+}
+
+function setLearner(id, { applyPrefs = true } = {}) {
+  learnerId = id;
+  try {
+    if (id) localStorage.setItem(LEARNER_KEY, id);
+  } catch {}
+  practiceCatalog = null; // unit dots are per learner
+  const l = currentLearner();
+  if (applyPrefs && l?.avatar && !params.get("character")) {
+    avatar.setCharacter(l.avatar);
+    showCharacterName();
+    fillVoices();
+  }
+  showLearner();
+}
+
+function saveLearnerPrefs(prefs) {
+  const l = currentLearner();
+  if (!l) return;
+  Object.assign(l, prefs);
+  fetch(`/api/learners/${l.id}/prefs`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(prefs),
+  }).catch(() => {});
+}
+
+function setLearnerMenu(open) {
+  learnerMenu.hidden = !open;
+  learnerBtn.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  learnerMenu.replaceChildren();
+  for (const it of learnerMenuItems(learners, learnerId)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "learner-menu-item" + (it.current ? " is-current" : "");
+    b.setAttribute("role", "menuitemradio");
+    b.setAttribute("aria-checked", String(it.current));
+    b.dataset.learner = it.id;
+    const i = document.createElement("span");
+    i.className = "learner-initial";
+    i.textContent = it.initial;
+    b.append(i, document.createTextNode(it.name));
+    learnerMenu.appendChild(b);
+  }
+  const manage = document.createElement("a");
+  manage.className = "learner-menu-item is-manage";
+  manage.href = "/parent.html#learners";
+  manage.textContent = "Manage learners…";
+  learnerMenu.appendChild(manage);
+}
+
+learnerBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (live) {
+    showCaption("Stop the session to switch learners.", { fresh: true });
+    return;
+  }
+  setLearnerMenu(learnerMenu.hidden);
+});
+learnerMenu.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const item = e.target.closest("[data-learner]");
+  if (!item) return;
+  setLearner(item.dataset.learner);
+  setLearnerMenu(false);
+  learnerBtn.focus();
+});
+document.addEventListener("click", () => {
+  if (!learnerMenu.hidden) setLearnerMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !learnerMenu.hidden) setLearnerMenu(false);
+});
+
+async function loadLearners() {
+  try {
+    const res = await fetch("/api/learners");
+    if (!res.ok) return;
+    const data = await res.json();
+    learners = Array.isArray(data.learners) ? data.learners : [];
+    let stored = null;
+    try {
+      stored = localStorage.getItem(LEARNER_KEY);
+    } catch {}
+    // Keep this device's avatar on load; a switch brings the learner's.
+    setLearner(pickLearner(learners, params.get("learner") || stored, data.default), { applyPrefs: false });
+  } catch (err) {
+    logEvent(`learners: ${err?.message ?? err}`);
+  }
+}
+loadLearners();
 
 // ---------- Session ----------
 
@@ -1231,8 +1351,9 @@ async function startSession() {
   const voice = chosenVoice();
   const voiceQ = voice ? `&voice=${encodeURIComponent(voice)}` : "";
   voiceSelect.disabled = true; // a voice is fixed for the whole session
+  showLearner(); // locked while live
   ws = new WebSocket(
-    `${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}${voiceQ}${capture}`,
+    `${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}${voiceQ}${capture}${learnerQuery(learnerId)}`,
   );
   ws.onopen = () => {
     logEvent("ws open");
@@ -1262,6 +1383,7 @@ function stopSession(boardText = "Tap Start and say hi.") {
   lookingAtPage = false;
   thinking.reset();
   voiceSelect.disabled = false;
+  showLearner();
   paperCamera.close();
   paperStatus.textContent = "off";
   animBadge.hidden = true;
@@ -1291,13 +1413,13 @@ startBtn.addEventListener("click", () => (live ? stopSession() : startSession())
 // problem (sent once the tutor's greeting is over).
 
 const coursesBtn = $("courses-btn");
-const RECENT_COURSES_KEY = "mytutor.recentCourses";
 let practiceCatalog = null;
 
 // Courses the student picked lately, pinned at the top of the picker.
 function recentCourses() {
   try {
-    const list = JSON.parse(localStorage.getItem(RECENT_COURSES_KEY) || "[]");
+    // Per learner; the old device-wide list is the first learner's start.
+    const list = JSON.parse(localStorage.getItem(recentCoursesKey(learnerId)) ?? localStorage.getItem(recentCoursesKey(null)) ?? "[]");
     return rememberCourse(list, "");
   } catch {
     return [];
@@ -1307,14 +1429,14 @@ function recentCourses() {
 function noteRecentCourse(courseId) {
   if (!courseId) return;
   try {
-    localStorage.setItem(RECENT_COURSES_KEY, JSON.stringify(rememberCourse(recentCourses(), courseId)));
+    localStorage.setItem(recentCoursesKey(learnerId), JSON.stringify(rememberCourse(recentCourses(), courseId)));
   } catch {}
 }
 let pendingPractice = null; // unit picked before Start
 
 async function loadPracticeCatalog() {
   if (!practiceCatalog) {
-    const res = await fetch("/api/practice/catalog");
+    const res = await fetch(`/api/practice/catalog${learnerId ? `?learner=${learnerId}` : ""}`);
     if (!res.ok) throw new Error(`catalog ${res.status}`);
     practiceCatalog = await res.json();
   }

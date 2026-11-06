@@ -264,6 +264,15 @@ to and including that unit and is told not to use methods from later units or
 courses: no derivatives on a Precalculus unit 1 problem, no calculus in AP
 Physics 1. See [docs/CURRICULUM_GROUNDING.md](docs/CURRICULUM_GROUNDING.md).
 
+### Learners, practice history and skills
+
+Several children can use the same set-up: the name chip at the top left
+picks who is learning. Practice never repeats a problem that learner has
+done, the tutor reports how much help each problem took, and Bayesian
+knowledge tracing over the College Board topics (a skill tree built from
+`curriculum/`) picks the next topic and level. Parents add learners and
+see each one's skills on the parent page. See [docs/LEARNERS.md](docs/LEARNERS.md).
+
 ### Math animations for a struggling student (Manim)
 
 When a student is struggling with the idea itself (they have tried and a

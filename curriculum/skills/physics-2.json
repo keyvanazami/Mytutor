@@ -1,0 +1,17 @@
+{
+ "course": "physics-2",
+ "about": "Prerequisites per CED topic code, replacing the default (the topic before) for the codes listed. Hand-written; extend with scripts/build_skill_tree.py edges.",
+ "prereqs": {
+  "9.1": [
+   "physics-1/8.1"
+  ],
+  "9.4": [
+   "9.3",
+   "physics-1/3.4"
+  ],
+  "10.1": [
+   "9.6",
+   "physics-1/2.6"
+  ]
+ }
+}

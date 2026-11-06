@@ -69,6 +69,21 @@ Transcript:
 {transcript}
 """
 
+# Added when the session's AP course unit is known (setCourseUnit), so
+# homework outcomes can feed the learner's knowledge tracing (mastery.py).
+SKILLS_PROMPT = """
+For each problem, also add "skills": the ids (at most 3) of the topics below that
+the problem practised, or [] if none fits:
+{skills}
+"""
+
+# Report outcome -> mastery outcome for a homework problem.
+HOMEWORK_OUTCOMES = {
+    "solved_independently": "alone",
+    "solved_with_hints": "hints",
+    "not_finished": "skipped",
+}
+
 Generate = Callable[[str], Awaitable[str]]
 
 
@@ -117,6 +132,7 @@ def normalize_analysis(raw: dict[str, Any]) -> dict[str, Any]:
             "hints": {lvl: _int(hints_raw.get(lvl)) for lvl in HINT_LEVELS},
             "outcome": outcome if outcome in ("solved_independently", "solved_with_hints", "not_finished") else "not_finished",
             "stuck_on": str(p.get("stuck_on") or "").strip(),
+            "skills": _strs(p.get("skills"), 3),
         })
     engagement = raw.get("engagement")
     return {
@@ -142,6 +158,8 @@ async def build_progress_report(
     generate: Generate | None,
     *,
     student: str = "",
+    learner: str = "",
+    skills: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Build the stored report. ``generate`` is a prompt → text coroutine
     (None skips the analysis, e.g. no GEMINI_API_KEY)."""
@@ -149,6 +167,7 @@ async def build_progress_report(
     report: dict[str, Any] = {
         "id": new_report_id(),
         "student": student,
+        **({"learner": learner} if learner else {}),
         "started_at": transcript.started_at,
         "ended_at": transcript.ended_at,
         "provider": transcript.provider,
@@ -166,12 +185,40 @@ async def build_progress_report(
         half = TRANSCRIPT_CAP // 2
         script = script[:half] + "\n…(middle of session omitted)…\n" + script[-half:]
     try:
-        text = await generate(REPORT_PROMPT.format(transcript=script))
+        prompt = REPORT_PROMPT.format(transcript=script)
+        if skills:
+            prompt += SKILLS_PROMPT.format(skills="\n".join(f"{sid}: {title}" for sid, title in skills))
+        text = await generate(prompt)
         analysis = normalize_analysis(_parse_json(text))
     except Exception as err:  # noqa: BLE001
         log.warning("progress report analysis failed: %s", err)
         report["analysis_error"] = str(err)[:300]
         return report
+    if skills:
+        allowed = {sid for sid, _t in skills}
+        for prob in analysis["problems"]:
+            prob["skills"] = [s for s in prob["skills"] if s in allowed]
+    else:
+        for prob in analysis["problems"]:
+            prob["skills"] = []
     analysis["hint_totals"] = hint_totals(analysis["problems"])
     report["analysis"] = analysis
     return report
+
+
+def homework_events(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """History events (learners.py, kind "homework") for the report's
+    problems that name skills."""
+    out = []
+    for prob in (report.get("analysis") or {}).get("problems") or []:
+        if not prob.get("skills"):
+            continue
+        out.append({
+            "kind": "homework",
+            "report": report.get("id"),
+            "skills": list(prob["skills"]),
+            "outcome": HOMEWORK_OUTCOMES.get(prob.get("outcome"), "skipped"),
+            "hints": prob.get("hints") or {},
+            "description": str(prob.get("description") or "")[:200],
+        })
+    return out

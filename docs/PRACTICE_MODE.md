@@ -78,6 +78,13 @@ the same way. No extra model call or latency.
 - `frontend/board-render.js` draws `practice_menu` (tiles) and
   `practice_problem` (unit heading, level, problem with KaTeX) boards.
 
+## Per learner
+
+With a learner picked (the board's name chip), "never repeating" holds
+across sessions, `givePracticeProblem` may leave out the unit to get the
+next topic for that learner, and the tutor reports each problem with
+`recordPracticeResult`. See [LEARNERS.md](LEARNERS.md).
+
 ## Socratic rules while practising
 
 The usual rules hold. The prompt (`practice_rules` in `practice.py`)

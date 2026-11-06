@@ -17,7 +17,7 @@ from google.genai import types
 
 from .curriculum import GROUNDING_RULES
 from .curriculum import TOOL_NAME as COURSE_UNIT_TOOL_NAME
-from .practice import DIFFICULTIES, MENU_TOOL_NAME, PROBLEM_TOOL_NAME, practice_rules
+from .practice import DIFFICULTIES, MENU_TOOL_NAME, OUTCOMES, PROBLEM_TOOL_NAME, RESULT_TOOL_NAME, practice_rules
 
 BOARD_KINDS = ("text", "math", "svg")
 # Must match MANIPULATIVE_KINDS / _VARIANTS in frontend/manipulatives.js.
@@ -271,7 +271,10 @@ def _practice_tools() -> list[types.FunctionDeclaration]:
                 properties={
                     "unit": types.Schema(
                         type="STRING",
-                        description="Unit id from the menu result (e.g. 'calc-2', 'stats-4', 'chemistry-7') or its name.",
+                        description=(
+                            "Unit id from the menu result (e.g. 'calc-2', 'stats-4', 'chemistry-7') or its name. "
+                            "Leave it out for 'another one' in the course they are on: it picks the next topic."
+                        ),
                     ),
                     "topic": types.Schema(
                         type="STRING",
@@ -287,7 +290,36 @@ def _practice_tools() -> list[types.FunctionDeclaration]:
                         description="Only when the result asked you to write one: the problem text, math in $...$.",
                     ),
                 },
-                required=["unit"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name=RESULT_TOOL_NAME,
+            description=(
+                "Practice mode: when the practice problem on the board is over "
+                "(solved, or they move on), say how it went, once. Draws "
+                "nothing; never mention it to the student."
+            ),
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "outcome": types.Schema(
+                        type="STRING",
+                        enum=list(OUTCOMES),
+                        description=(
+                            "alone: no hints or only a pointing question; hints: needed the rule or a "
+                            "worked example; shown_steps: most steps broken down for them; skipped: gave up "
+                            "or moved on."
+                        ),
+                    ),
+                    "hints": types.Schema(
+                        type="OBJECT",
+                        description="Optional count of hints per rung: pointer, concept, example, breakdown.",
+                        properties={
+                            k: types.Schema(type="INTEGER") for k in ("pointer", "concept", "example", "breakdown")
+                        },
+                    ),
+                },
+                required=["outcome"],
             ),
         ),
         types.FunctionDeclaration(
@@ -484,6 +516,7 @@ TOOLS: dict[str, tuple[str, bool]] = {
     ANIMATION_TOOL_NAME: ("server", True),
     MENU_TOOL_NAME: ("server", True),
     PROBLEM_TOOL_NAME: ("server", True),
+    RESULT_TOOL_NAME: ("server", False),
     COURSE_UNIT_TOOL_NAME: ("server", False),
 }
 BOARD_TOOL_NAMES = frozenset(name for name, (_where, board) in TOOLS.items() if board)
@@ -691,7 +724,9 @@ BOARD_RULES = (
 )
 
 
-def build_tutor_system_instruction(*, animations: bool = False) -> str:
+def build_tutor_system_instruction(*, animations: bool = False, learner_note: str = "") -> str:
+    """The tutor's system prompt. ``learner_note`` (mastery.tutor_note) is
+    who the learner is and what they have practised; empty for none."""
     return (
         "You are a warm, patient homework tutor talking live with a student. "
         "The student works on paper under an overhead camera. A fresh photo of "
@@ -742,6 +777,7 @@ def build_tutor_system_instruction(*, animations: bool = False) -> str:
         + practice_rules()
         + GROUNDING_RULES
         + (ANIMATION_RULES + ready_animation_rules(_ready_topics()) if animations else "")
+        + learner_note
     )
 
 

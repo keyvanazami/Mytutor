@@ -1,0 +1,1259 @@
+{
+ "about": "Practice-bank problem id -> CED skills it practises. Built by scripts/build_skill_tree.py tags.",
+ "problems": {
+  "pc1-avg-rate": [
+   "precalc/1.2"
+  ],
+  "pc1-zeros-multiplicity": [
+   "precalc/1.5",
+   "precalc/1.8"
+  ],
+  "pc1-transformations": [
+   "precalc/1.12"
+  ],
+  "pc1-rational-asymptotes": [
+   "precalc/1.9",
+   "precalc/1.10"
+  ],
+  "pc2-sequence": [
+   "precalc/2.1"
+  ],
+  "pc2-inverse": [
+   "precalc/2.8"
+  ],
+  "pc2-log-equation": [
+   "precalc/2.13"
+  ],
+  "pc2-growth-model": [
+   "precalc/2.5",
+   "precalc/2.6"
+  ],
+  "pc3-radians": [
+   "precalc/3.3"
+  ],
+  "pc3-sinusoid": [
+   "precalc/3.5",
+   "precalc/3.6"
+  ],
+  "pc3-trig-equation": [
+   "precalc/3.9",
+   "precalc/3.10"
+  ],
+  "pc3-pythagorean": [
+   "precalc/3.12"
+  ],
+  "c1-limit-factor": [
+   "calc/1.6"
+  ],
+  "c1-limit-infinity": [
+   "calc/1.15"
+  ],
+  "c1-continuity-k": [
+   "calc/1.11",
+   "calc/1.12"
+  ],
+  "c1-ivt": [
+   "calc/1.16"
+  ],
+  "c2-power-rule": [
+   "calc/2.5"
+  ],
+  "c2-product-rule": [
+   "calc/2.8",
+   "calc/2.7"
+  ],
+  "c2-quotient-rule": [
+   "calc/2.9"
+  ],
+  "c2-limit-definition": [
+   "calc/2.2"
+  ],
+  "c3-chain-rule": [
+   "calc/3.1"
+  ],
+  "c3-implicit": [
+   "calc/3.2"
+  ],
+  "c3-inverse-trig": [
+   "calc/3.4"
+  ],
+  "c3-inverse-derivative": [
+   "calc/3.3"
+  ],
+  "c4-motion": [
+   "calc/4.2"
+  ],
+  "c4-linear-approx": [
+   "calc/4.6"
+  ],
+  "c4-lhopital": [
+   "calc/4.7"
+  ],
+  "c4-related-rates-ladder": [
+   "calc/4.4",
+   "calc/4.5"
+  ],
+  "c5-increasing": [
+   "calc/5.4",
+   "calc/5.3"
+  ],
+  "c5-concavity": [
+   "calc/5.7",
+   "calc/5.9"
+  ],
+  "c5-mvt": [
+   "calc/5.1",
+   "calc/5.2"
+  ],
+  "c5-optimization-box": [
+   "calc/5.10",
+   "calc/5.11"
+  ],
+  "c6-antiderivative": [
+   "calc/6.8"
+  ],
+  "c6-ftc": [
+   "calc/6.7"
+  ],
+  "c6-riemann": [
+   "calc/6.2"
+  ],
+  "c6-u-sub": [
+   "calc/6.9"
+  ],
+  "c6-accumulation": [
+   "calc/6.4",
+   "calc/6.5"
+  ],
+  "c6-by-parts": [
+   "calc/6.11"
+  ],
+  "c7-separation": [
+   "calc/7.6",
+   "calc/7.7"
+  ],
+  "c7-slope-field": [
+   "calc/7.3",
+   "calc/7.4"
+  ],
+  "c7-cooling": [
+   "calc/7.8"
+  ],
+  "c7-euler": [
+   "calc/7.5"
+  ],
+  "c7-logistic": [
+   "calc/7.9"
+  ],
+  "c8-average-value": [
+   "calc/8.1"
+  ],
+  "c8-area-between": [
+   "calc/8.4",
+   "calc/8.5"
+  ],
+  "c8-disc": [
+   "calc/8.9",
+   "calc/8.10"
+  ],
+  "c8-washer": [
+   "calc/8.11",
+   "calc/8.12"
+  ],
+  "c8-arc-length": [
+   "calc/8.13"
+  ],
+  "c9-parametric-slope": [
+   "calc/9.1",
+   "calc/9.2"
+  ],
+  "c9-vector-speed": [
+   "calc/9.6",
+   "calc/9.4"
+  ],
+  "c9-polar-area": [
+   "calc/9.8",
+   "calc/9.9"
+  ],
+  "c10-geometric": [
+   "calc/10.2",
+   "calc/10.1"
+  ],
+  "c10-nth-term": [
+   "calc/10.3"
+  ],
+  "c10-interval": [
+   "calc/10.13",
+   "calc/10.7"
+  ],
+  "c10-taylor": [
+   "calc/10.11",
+   "calc/10.14"
+  ],
+  "s1-five-number": [
+   "stats/1.7",
+   "stats/1.8"
+  ],
+  "s1-z-scores": [
+   "stats/1.7"
+  ],
+  "s1-empirical-rule": [
+   "stats/2.11"
+  ],
+  "s1-mean-median": [
+   "stats/1.6",
+   "stats/1.7"
+  ],
+  "s2-lsrl-interpret": [
+   "stats/5.5"
+  ],
+  "s2-correlation": [
+   "stats/5.2"
+  ],
+  "s2-two-way": [
+   "stats/2.1",
+   "stats/2.2"
+  ],
+  "s2-lsrl-from-stats": [
+   "stats/5.5"
+  ],
+  "s3-bias": [
+   "stats/1.12"
+  ],
+  "s3-sampling-method": [
+   "stats/1.11"
+  ],
+  "s3-experiment": [
+   "stats/1.13"
+  ],
+  "s3-causation": [
+   "stats/1.13"
+  ],
+  "s4-addition-rule": [
+   "stats/2.5"
+  ],
+  "s4-independence": [
+   "stats/2.7"
+  ],
+  "s4-binomial": [
+   "stats/2.10",
+   "stats/2.8"
+  ],
+  "s4-expected-value": [
+   "stats/2.8",
+   "stats/2.9"
+  ],
+  "s4-geometric": [
+   "stats/2.8",
+   "stats/2.9"
+  ],
+  "s4-tree": [
+   "stats/2.6"
+  ],
+  "s5-sample-mean": [
+   "stats/2.12"
+  ],
+  "s5-sample-proportion": [
+   "stats/2.12",
+   "stats/3.2"
+  ],
+  "s5-clt": [
+   "stats/2.12"
+  ],
+  "s6-ci-proportion": [
+   "stats/3.3",
+   "stats/3.4"
+  ],
+  "s6-interpret-ci": [
+   "stats/3.4"
+  ],
+  "s6-significance-test": [
+   "stats/3.5",
+   "stats/3.7"
+  ],
+  "s6-errors": [
+   "stats/3.8"
+  ],
+  "s7-t-interval": [
+   "stats/4.2",
+   "stats/4.3"
+  ],
+  "s7-standard-error": [
+   "stats/4.1",
+   "stats/4.2"
+  ],
+  "s7-two-sample": [
+   "stats/4.9",
+   "stats/4.10"
+  ],
+  "s8-gof": [
+   "stats/3.14",
+   "stats/3.15"
+  ],
+  "s8-expected-count": [
+   "stats/3.14"
+  ],
+  "s8-independence": [
+   "stats/3.14",
+   "stats/3.15"
+  ],
+  "s9-slope-test": [
+   "stats/5.5"
+  ],
+  "s9-slope-interval": [
+   "stats/5.5"
+  ],
+  "s9-conditions": [
+   "stats/5.3",
+   "stats/5.4"
+  ],
+  "bio1-water-hbond": [
+   "biology/1.1"
+  ],
+  "bio1-dehydration-count": [
+   "biology/1.3"
+  ],
+  "bio1-dna-complement": [
+   "biology/1.6"
+  ],
+  "bio2-sa-v-ratio": [
+   "biology/2.2"
+  ],
+  "bio2-water-potential": [
+   "biology/2.7"
+  ],
+  "bio2-transport-type": [
+   "biology/2.5",
+   "biology/2.8"
+  ],
+  "bio3-inhibitor": [
+   "biology/3.2"
+  ],
+  "bio3-temperature": [
+   "biology/3.2"
+  ],
+  "bio3-photo-resp": [
+   "biology/3.5",
+   "biology/3.4"
+  ],
+  "bio4-amplification": [
+   "biology/4.2",
+   "biology/4.3"
+  ],
+  "bio4-feedback": [
+   "biology/4.4"
+  ],
+  "bio4-checkpoint": [
+   "biology/4.5",
+   "biology/4.6"
+  ],
+  "bio5-dihybrid": [
+   "biology/5.3"
+  ],
+  "bio5-sex-linked": [
+   "biology/5.4"
+  ],
+  "bio5-chi-square": [
+   "biology/5.3"
+  ],
+  "bio5-meiosis": [
+   "biology/5.2"
+  ],
+  "bio6-transcribe-translate": [
+   "biology/6.3",
+   "biology/6.4"
+  ],
+  "bio6-lac-operon": [
+   "biology/6.5",
+   "biology/6.6"
+  ],
+  "bio6-mutation-type": [
+   "biology/6.7"
+  ],
+  "bio7-hardy-weinberg": [
+   "biology/7.5"
+  ],
+  "bio7-selection-mode": [
+   "biology/7.1",
+   "biology/7.2"
+  ],
+  "bio7-cladogram": [
+   "biology/7.7",
+   "biology/7.9"
+  ],
+  "bio8-ten-percent": [
+   "biology/8.2"
+  ],
+  "bio8-logistic": [
+   "biology/8.3",
+   "biology/8.4"
+  ],
+  "bio8-keystone": [
+   "biology/8.5",
+   "biology/8.7"
+  ],
+  "chem1-grams-to-molecules": [
+   "chemistry/1.1"
+  ],
+  "chem1-pes-identify": [
+   "chemistry/1.6"
+  ],
+  "chem1-trend-explain": [
+   "chemistry/1.7",
+   "chemistry/1.5"
+  ],
+  "chem2-lewis-hcn": [
+   "chemistry/2.5",
+   "chemistry/2.6"
+  ],
+  "chem2-vsepr-pcl3": [
+   "chemistry/2.7"
+  ],
+  "chem2-pe-curve": [
+   "chemistry/2.2"
+  ],
+  "chem3-imf-compare": [
+   "chemistry/3.1"
+  ],
+  "chem3-ideal-gas": [
+   "chemistry/3.4",
+   "chemistry/3.6"
+  ],
+  "chem3-beer-lambert": [
+   "chemistry/3.13"
+  ],
+  "chem4-net-ionic": [
+   "chemistry/4.2"
+  ],
+  "chem4-limiting": [
+   "chemistry/4.5"
+  ],
+  "chem4-titration": [
+   "chemistry/4.6",
+   "chemistry/4.2"
+  ],
+  "chem5-rate-law-table": [
+   "chemistry/5.2",
+   "chemistry/5.8"
+  ],
+  "chem5-first-order-half-life": [
+   "chemistry/5.3"
+  ],
+  "chem5-mechanism": [
+   "chemistry/5.8",
+   "chemistry/5.7"
+  ],
+  "chem6-calorimetry": [
+   "chemistry/6.4",
+   "chemistry/6.3"
+  ],
+  "chem6-hess": [
+   "chemistry/6.9",
+   "chemistry/6.6"
+  ],
+  "chem6-bond-enthalpy": [
+   "chemistry/6.7",
+   "chemistry/6.6"
+  ],
+  "chem7-q-vs-k": [
+   "chemistry/7.2",
+   "chemistry/7.3"
+  ],
+  "chem7-ice": [
+   "chemistry/7.7",
+   "chemistry/7.1"
+  ],
+  "chem7-ksp-common-ion": [
+   "chemistry/7.12",
+   "chemistry/7.11"
+  ],
+  "chem8-strong-ph": [
+   "chemistry/8.2",
+   "chemistry/8.3"
+  ],
+  "chem8-weak-acid-ph": [
+   "chemistry/8.3",
+   "chemistry/8.4"
+  ],
+  "chem8-buffer-hh": [
+   "chemistry/8.4",
+   "chemistry/8.9"
+  ],
+  "chem9-gibbs-temp": [
+   "chemistry/9.3",
+   "chemistry/9.5"
+  ],
+  "chem9-galvanic": [
+   "chemistry/9.9",
+   "chemistry/9.10"
+  ],
+  "chem9-faraday": [
+   "chemistry/9.11"
+  ],
+  "csa1-int-division-casting": [
+   "computer-science-a/1.5",
+   "computer-science-a/1.3"
+  ],
+  "csa1-substring-trace": [
+   "computer-science-a/1.15"
+  ],
+  "csa1-aliasing": [
+   "computer-science-a/1.12",
+   "computer-science-a/1.13"
+  ],
+  "csa1-math-random-range": [
+   "computer-science-a/1.11"
+  ],
+  "csa2-while-trace": [
+   "computer-science-a/2.7"
+  ],
+  "csa2-nested-loop-count": [
+   "computer-science-a/2.11"
+  ],
+  "csa2-if-else-if-order": [
+   "computer-science-a/2.3",
+   "computer-science-a/2.4"
+  ],
+  "csa2-short-circuit": [
+   "computer-science-a/2.5"
+  ],
+  "csa2-write-count-char": [
+   "computer-science-a/2.10"
+  ],
+  "csa3-this-bug": [
+   "computer-science-a/3.4",
+   "computer-science-a/3.9"
+  ],
+  "csa3-static-ids": [
+   "computer-science-a/3.7"
+  ],
+  "csa3-write-class": [
+   "computer-science-a/3.4",
+   "computer-science-a/3.5"
+  ],
+  "csa4-write-array-max": [
+   "computer-science-a/4.4",
+   "computer-science-a/4.5"
+  ],
+  "csa4-arraylist-remove-trace": [
+   "computer-science-a/4.9",
+   "computer-science-a/4.10"
+  ],
+  "csa4-2d-column-sum": [
+   "computer-science-a/4.12"
+  ],
+  "csa4-binary-search-trace": [
+   "computer-science-a/4.14"
+  ],
+  "csa4-recursion-trace": [
+   "computer-science-a/4.16"
+  ],
+  "csa4-selection-sort-passes": [
+   "computer-science-a/4.15"
+  ],
+  "csp1-error-types": [
+   "computer-science-principles/1.4"
+  ],
+  "csp1-test-boundaries": [
+   "computer-science-principles/1.4"
+  ],
+  "csp1-iterative-incremental": [
+   "computer-science-principles/1.3"
+  ],
+  "csp2-binary-decimal": [
+   "computer-science-principles/2.1"
+  ],
+  "csp2-bits-needed": [
+   "computer-science-principles/2.1"
+  ],
+  "csp2-overflow": [
+   "computer-science-principles/2.1",
+   "computer-science-principles/2.4"
+  ],
+  "csp2-compression-choice": [
+   "computer-science-principles/2.2"
+  ],
+  "csp3-repeat-trace": [
+   "computer-science-principles/3.8"
+  ],
+  "csp3-list-insert-remove": [
+   "computer-science-principles/3.10"
+  ],
+  "csp3-binary-search-checks": [
+   "computer-science-principles/3.11"
+  ],
+  "csp3-reasonable-time": [
+   "computer-science-principles/3.17",
+   "computer-science-principles/3.9"
+  ],
+  "csp3-write-count-above": [
+   "computer-science-principles/3.10",
+   "computer-science-principles/3.13"
+  ],
+  "csp4-parallel-speedup": [
+   "computer-science-principles/4.3"
+  ],
+  "csp4-fault-tolerance": [
+   "computer-science-principles/4.2"
+  ],
+  "csp4-packets": [
+   "computer-science-principles/4.1"
+  ],
+  "csp5-public-key": [
+   "computer-science-principles/5.6"
+  ],
+  "csp5-safe-computing": [
+   "computer-science-principles/5.6"
+  ],
+  "csp5-digital-divide": [
+   "computer-science-principles/5.2"
+  ],
+  "apes1-ten-percent": [
+   "environmental-science/1.10"
+  ],
+  "apes1-npp": [
+   "environmental-science/1.8"
+  ],
+  "apes1-nitrogen-cycle": [
+   "environmental-science/1.5",
+   "environmental-science/1.4"
+  ],
+  "apes1-carbon-sinks": [
+   "environmental-science/1.4",
+   "environmental-science/1.5"
+  ],
+  "apes2-island-biogeography": [
+   "environmental-science/2.3"
+  ],
+  "apes2-succession": [
+   "environmental-science/2.7"
+  ],
+  "apes2-simpson-richness": [
+   "environmental-science/2.1"
+  ],
+  "apes3-rule-of-70": [
+   "environmental-science/3.8"
+  ],
+  "apes3-growth-rate": [
+   "environmental-science/3.8"
+  ],
+  "apes3-percent-change": [
+   "environmental-science/3.8"
+  ],
+  "apes3-survivorship": [
+   "environmental-science/3.2",
+   "environmental-science/3.3"
+  ],
+  "apes3-age-structure": [
+   "environmental-science/3.6",
+   "environmental-science/3.7"
+  ],
+  "apes4-plate-boundaries": [
+   "environmental-science/4.1"
+  ],
+  "apes4-soil-texture": [
+   "environmental-science/4.3"
+  ],
+  "apes4-hadley-deserts": [
+   "environmental-science/4.5",
+   "environmental-science/4.8"
+  ],
+  "apes4-el-nino": [
+   "environmental-science/4.9"
+  ],
+  "apes5-tragedy-commons": [
+   "environmental-science/5.1",
+   "environmental-science/5.8"
+  ],
+  "apes5-irrigation-water": [
+   "environmental-science/5.5"
+  ],
+  "apes5-aquifer": [
+   "environmental-science/5.5"
+  ],
+  "apes5-feed-conversion": [
+   "environmental-science/5.7"
+  ],
+  "apes6-power-plant-efficiency": [
+   "environmental-science/6.5"
+  ],
+  "apes6-kwh-cost": [
+   "environmental-science/6.13"
+  ],
+  "apes6-half-life": [
+   "environmental-science/6.6"
+  ],
+  "apes6-renewable-tradeoffs": [
+   "environmental-science/6.8",
+   "environmental-science/6.9",
+   "environmental-science/6.12"
+  ],
+  "apes7-smog": [
+   "environmental-science/7.2"
+  ],
+  "apes7-ph-acid-rain": [
+   "environmental-science/7.7"
+  ],
+  "apes7-scrubber": [
+   "environmental-science/7.6"
+  ],
+  "apes7-inversion": [
+   "environmental-science/7.3"
+  ],
+  "apes8-eutrophication": [
+   "environmental-science/8.5"
+  ],
+  "apes8-biomagnification": [
+   "environmental-science/8.8"
+  ],
+  "apes8-ld50": [
+   "environmental-science/8.12",
+   "environmental-science/8.13"
+  ],
+  "apes8-landfill": [
+   "environmental-science/8.9"
+  ],
+  "apes9-greenhouse": [
+   "environmental-science/9.3",
+   "environmental-science/9.4"
+  ],
+  "apes9-co2-percent": [
+   "environmental-science/9.4"
+  ],
+  "apes9-ozone": [
+   "environmental-science/9.1",
+   "environmental-science/9.2"
+  ],
+  "apes9-ocean-acidification": [
+   "environmental-science/9.7"
+  ],
+  "hugeo-1-mercator": [
+   "human-geography/1.1"
+  ],
+  "hugeo-1-scale-of-analysis": [
+   "human-geography/1.6"
+  ],
+  "hugeo-2-dtm-stage": [
+   "human-geography/2.5"
+  ],
+  "hugeo-2-pyramid": [
+   "human-geography/2.4",
+   "human-geography/2.9"
+  ],
+  "hugeo-2-push-pull": [
+   "human-geography/2.10"
+  ],
+  "hugeo-3-relocation-expansion": [
+   "human-geography/3.4"
+  ],
+  "hugeo-3-hierarchical-stimulus": [
+   "human-geography/3.4"
+  ],
+  "hugeo-4-gerrymandering": [
+   "human-geography/4.6"
+  ],
+  "hugeo-4-boundary-types": [
+   "human-geography/4.4"
+  ],
+  "hugeo-5-von-thunen": [
+   "human-geography/5.8"
+  ],
+  "hugeo-5-survey-methods": [
+   "human-geography/5.2"
+  ],
+  "hugeo-6-rank-size": [
+   "human-geography/6.4"
+  ],
+  "hugeo-6-bid-rent-burgess": [
+   "human-geography/6.5",
+   "human-geography/6.6"
+  ],
+  "hugeo-7-weber": [
+   "human-geography/7.5"
+  ],
+  "hugeo-7-rostow-wallerstein": [
+   "human-geography/7.5",
+   "human-geography/7.6"
+  ],
+  "macro-1-equilibrium-change": [
+   "macroeconomics/1.6"
+  ],
+  "macro-2-gdp-expenditure": [
+   "macroeconomics/2.1",
+   "macroeconomics/2.2"
+  ],
+  "macro-2-unemployment-rate": [
+   "macroeconomics/2.3"
+  ],
+  "macro-2-cpi-inflation": [
+   "macroeconomics/2.4"
+  ],
+  "macro-2-real-gdp": [
+   "macroeconomics/2.6",
+   "macroeconomics/2.7"
+  ],
+  "macro-3-multiplier": [
+   "macroeconomics/3.2"
+  ],
+  "macro-3-ad-as-shock": [
+   "macroeconomics/3.3",
+   "macroeconomics/3.6"
+  ],
+  "macro-3-fiscal-gap": [
+   "macroeconomics/3.7",
+   "macroeconomics/3.8"
+  ],
+  "macro-4-money-multiplier": [
+   "macroeconomics/4.4",
+   "macroeconomics/4.3"
+  ],
+  "macro-4-monetary-policy": [
+   "macroeconomics/4.5",
+   "macroeconomics/4.2"
+  ],
+  "macro-4-bonds-real-rate": [
+   "macroeconomics/4.2"
+  ],
+  "macro-5-phillips": [
+   "macroeconomics/5.2"
+  ],
+  "macro-5-crowding-out": [
+   "macroeconomics/5.5"
+  ],
+  "macro-5-quantity-theory": [
+   "macroeconomics/5.3"
+  ],
+  "macro-6-forex": [
+   "macroeconomics/6.5"
+  ],
+  "macro-6-balance-payments": [
+   "macroeconomics/6.1"
+  ],
+  "macro-6-policy-chain": [
+   "macroeconomics/6.4",
+   "macroeconomics/6.6"
+  ],
+  "micro-1-ppc-opportunity-cost": [
+   "microeconomics/1.3"
+  ],
+  "micro-1-comparative-advantage": [
+   "microeconomics/1.4"
+  ],
+  "micro-1-marginal-utility-per-dollar": [
+   "microeconomics/1.6"
+  ],
+  "micro-1-marginal-analysis": [
+   "microeconomics/1.5",
+   "microeconomics/1.6"
+  ],
+  "micro-2-shift-both": [
+   "microeconomics/2.7"
+  ],
+  "micro-2-surplus-calc": [
+   "microeconomics/2.6"
+  ],
+  "micro-2-price-ceiling": [
+   "microeconomics/2.8"
+  ],
+  "micro-2-tax-incidence": [
+   "microeconomics/2.8"
+  ],
+  "micro-2-elasticity-revenue": [
+   "microeconomics/2.3"
+  ],
+  "micro-3-cost-table": [
+   "microeconomics/3.2"
+  ],
+  "micro-3-pc-profit": [
+   "microeconomics/3.5",
+   "microeconomics/3.7"
+  ],
+  "micro-3-shutdown": [
+   "microeconomics/3.6"
+  ],
+  "micro-4-monopoly": [
+   "microeconomics/4.2"
+  ],
+  "micro-4-nash": [
+   "microeconomics/4.5"
+  ],
+  "micro-4-monopolistic-competition": [
+   "microeconomics/4.4"
+  ],
+  "micro-5-mrp-hire": [
+   "microeconomics/5.3"
+  ],
+  "micro-5-monopsony": [
+   "microeconomics/5.4"
+  ],
+  "micro-5-factor-demand-shift": [
+   "microeconomics/5.2"
+  ],
+  "micro-6-negative-externality": [
+   "microeconomics/6.2",
+   "microeconomics/6.4"
+  ],
+  "micro-6-public-goods": [
+   "microeconomics/6.3"
+  ],
+  "micro-6-lorenz-gini": [
+   "microeconomics/6.5"
+  ],
+  "music-1-major-scale-pattern": [
+   "music-theory/1.3",
+   "music-theory/1.4"
+  ],
+  "music-1-key-signatures": [
+   "music-theory/1.5"
+  ],
+  "music-1-half-step-count": [
+   "music-theory/1.3"
+  ],
+  "music-3-triad-quality": [
+   "music-theory/3.1"
+  ],
+  "music-3-diatonic-triads": [
+   "music-theory/3.2",
+   "music-theory/3.1"
+  ],
+  "music-3-build-triads": [
+   "music-theory/3.1"
+  ],
+  "phys1-1-vt-graph": [
+   "physics-1/1.3"
+  ],
+  "phys1-1-free-fall": [
+   "physics-1/1.2"
+  ],
+  "phys1-1-projectile-cliff": [
+   "physics-1/1.5"
+  ],
+  "phys1-2-net-force": [
+   "physics-1/2.2",
+   "physics-1/2.5"
+  ],
+  "phys1-2-incline": [
+   "physics-1/2.5",
+   "physics-1/2.7"
+  ],
+  "phys1-2-atwood": [
+   "physics-1/2.5"
+  ],
+  "phys1-2-circular": [
+   "physics-1/2.9"
+  ],
+  "phys1-3-energy-ramp": [
+   "physics-1/3.4"
+  ],
+  "phys1-3-work-friction": [
+   "physics-1/3.2"
+  ],
+  "phys1-3-spring-power": [
+   "physics-1/3.3",
+   "physics-1/3.5"
+  ],
+  "phys1-4-impulse": [
+   "physics-1/4.2"
+  ],
+  "phys1-4-inelastic": [
+   "physics-1/4.4"
+  ],
+  "phys1-4-recoil": [
+   "physics-1/4.3"
+  ],
+  "phys1-5-seesaw": [
+   "physics-1/5.5"
+  ],
+  "phys1-5-pulley-alpha": [
+   "physics-1/5.6"
+  ],
+  "phys1-5-angle-torque": [
+   "physics-1/5.3"
+  ],
+  "phys1-6-skater": [
+   "physics-1/6.4"
+  ],
+  "phys1-6-rolling": [
+   "physics-1/6.1"
+  ],
+  "phys1-6-angular-impulse": [
+   "physics-1/6.3",
+   "physics-1/6.2"
+  ],
+  "phys1-7-spring-period": [
+   "physics-1/7.2"
+  ],
+  "phys1-7-shm-energy": [
+   "physics-1/7.4"
+  ],
+  "phys1-7-pendulum": [
+   "physics-1/7.2"
+  ],
+  "phys1-8-pressure-depth": [
+   "physics-1/8.2"
+  ],
+  "phys1-8-buoyancy": [
+   "physics-1/8.3"
+  ],
+  "phys1-8-bernoulli": [
+   "physics-1/8.4"
+  ],
+  "p2-9-ideal-gas": [
+   "physics-2/9.2"
+  ],
+  "p2-9-first-law": [
+   "physics-2/9.4"
+  ],
+  "p2-9-pv-cycle": [
+   "physics-2/9.4"
+  ],
+  "p2-10-coulomb": [
+   "physics-2/10.1"
+  ],
+  "p2-10-field-potential": [
+   "physics-2/10.3",
+   "physics-2/10.5"
+  ],
+  "p2-10-parallel-plates": [
+   "physics-2/10.3",
+   "physics-2/10.4"
+  ],
+  "p2-11-series-parallel": [
+   "physics-2/11.5"
+  ],
+  "p2-11-kirchhoff-opposing": [
+   "physics-2/11.6",
+   "physics-2/11.7"
+  ],
+  "p2-11-rc-charging": [
+   "physics-2/11.8"
+  ],
+  "p2-12-charge-in-field": [
+   "physics-2/12.2"
+  ],
+  "p2-12-wire-field": [
+   "physics-2/12.1"
+  ],
+  "p2-12-faraday-coil": [
+   "physics-2/12.4"
+  ],
+  "p2-13-snell": [
+   "physics-2/13.3"
+  ],
+  "p2-13-magnifier": [
+   "physics-2/13.4"
+  ],
+  "p2-13-concave-mirror": [
+   "physics-2/13.2"
+  ],
+  "p2-14-standing-string": [
+   "physics-2/14.6"
+  ],
+  "p2-14-doppler": [
+   "physics-2/14.5"
+  ],
+  "p2-14-double-slit": [
+   "physics-2/14.8"
+  ],
+  "p2-15-photoelectric": [
+   "physics-2/15.5"
+  ],
+  "p2-15-hydrogen-levels": [
+   "physics-2/15.2",
+   "physics-2/15.3"
+  ],
+  "p2-15-half-life": [
+   "physics-2/15.8"
+  ],
+  "p2-15-alpha-decay": [
+   "physics-2/15.7",
+   "physics-2/15.8"
+  ],
+  "pcem8-flux": [
+   "physics-c-em/8.5"
+  ],
+  "pcem8-gauss-solid-sphere": [
+   "physics-c-em/8.6"
+  ],
+  "pcem8-rod-axis": [
+   "physics-c-em/8.4"
+  ],
+  "pcem9-potential-two-charges": [
+   "physics-c-em/9.2"
+  ],
+  "pcem9-field-from-potential": [
+   "physics-c-em/9.2"
+  ],
+  "pcem9-energy-conservation": [
+   "physics-c-em/9.3"
+  ],
+  "pcem10-series-capacitors": [
+   "physics-c-em/10.3"
+  ],
+  "pcem10-dielectric-battery": [
+   "physics-c-em/10.4"
+  ],
+  "pcem10-conducting-shell": [
+   "physics-c-em/10.2"
+  ],
+  "pcem11-power": [
+   "physics-c-em/11.4"
+  ],
+  "pcem11-rc-charging": [
+   "physics-c-em/11.8"
+  ],
+  "pcem11-kirchhoff-two-batteries": [
+   "physics-c-em/11.6",
+   "physics-c-em/11.7"
+  ],
+  "pcem12-parallel-wires": [
+   "physics-c-em/12.3"
+  ],
+  "pcem12-proton-circle": [
+   "physics-c-em/12.1",
+   "physics-c-em/12.2"
+  ],
+  "pcem12-ampere-thick-wire": [
+   "physics-c-em/12.4"
+  ],
+  "pcem12-loop-center": [
+   "physics-c-em/12.3",
+   "physics-c-em/12.1"
+  ],
+  "pcem13-faraday-coil": [
+   "physics-c-em/13.2"
+  ],
+  "pcem13-sliding-rod": [
+   "physics-c-em/13.2",
+   "physics-c-em/13.3"
+  ],
+  "pcem13-lr-circuit": [
+   "physics-c-em/13.5"
+  ],
+  "pcem13-flux-calculus": [
+   "physics-c-em/13.1",
+   "physics-c-em/13.2"
+  ],
+  "pcm-1-position-function": [
+   "physics-c-mech/1.2"
+  ],
+  "pcm-1-integrate-acceleration": [
+   "physics-c-mech/1.2"
+  ],
+  "pcm-2-drag-terminal": [
+   "physics-c-mech/2.9"
+  ],
+  "pcm-2-variable-force": [
+   "physics-c-mech/2.5"
+  ],
+  "pcm-3-work-integral": [
+   "physics-c-mech/3.2"
+  ],
+  "pcm-3-force-from-potential": [
+   "physics-c-mech/3.3"
+  ],
+  "pcm-4-impulse-integral": [
+   "physics-c-mech/4.2"
+  ],
+  "pcm-4-center-of-mass-rod": [
+   "physics-c-mech/4.1"
+  ],
+  "pcm-5-rod-inertia": [
+   "physics-c-mech/5.4"
+  ],
+  "pcm-5-falling-rod": [
+   "physics-c-mech/5.3",
+   "physics-c-mech/5.6"
+  ],
+  "pcm-6-rod-swing-energy": [
+   "physics-c-mech/6.1"
+  ],
+  "pcm-6-variable-torque": [
+   "physics-c-mech/6.3"
+  ],
+  "pcm-7-shm-differential": [
+   "physics-c-mech/7.1"
+  ],
+  "pcm-7-physical-pendulum": [
+   "physics-c-mech/7.5"
+  ],
+  "psych-1-action-potential-steps": [
+   "psychology/1.3"
+  ],
+  "psych-1-ssri-reuptake": [
+   "psychology/1.3"
+  ],
+  "psych-1-heredity-twin-study": [
+   "psychology/1.1"
+  ],
+  "psych-2-memory-stages": [
+   "psychology/2.3",
+   "psychology/2.4"
+  ],
+  "psych-2-serial-position": [
+   "psychology/2.6"
+  ],
+  "psych-2-heuristics": [
+   "psychology/2.2"
+  ],
+  "psych-3-classical-labels": [
+   "psychology/3.7"
+  ],
+  "psych-3-reinforcement-schedules": [
+   "psychology/3.8"
+  ],
+  "psych-3-experiment-design": [
+   "psychology/3.1"
+  ],
+  "psych-4-attribution-error": [
+   "psychology/4.1"
+  ],
+  "psych-4-bystander": [
+   "psychology/4.3"
+  ],
+  "psych-5-gas": [
+   "psychology/5.1"
+  ],
+  "psych-5-diathesis-stress": [
+   "psychology/5.3"
+  ],
+  "psych-5-treatment": [
+   "psychology/5.5"
+  ],
+  "gov-1-checks-balances": [
+   "us-government/1.6"
+  ],
+  "gov-1-federalism-powers": [
+   "us-government/1.7",
+   "us-government/1.8"
+  ],
+  "gov-2-bill-to-law": [
+   "us-government/2.2"
+  ],
+  "gov-2-judicial-review-scenario": [
+   "us-government/2.8",
+   "us-government/2.11"
+  ],
+  "gov-3-selective-incorporation": [
+   "us-government/3.7"
+  ],
+  "gov-3-gideon": [
+   "us-government/3.9"
+  ],
+  "gov-4-socialization": [
+   "us-government/4.2"
+  ],
+  "gov-4-polling": [
+   "us-government/4.5",
+   "us-government/4.6"
+  ],
+  "gov-5-electoral-college": [
+   "us-government/5.8"
+  ],
+  "gov-5-linkage": [
+   "us-government/5.3",
+   "us-government/5.6",
+   "us-government/5.12"
+  ]
+ }
+}

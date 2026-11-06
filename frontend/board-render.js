@@ -64,6 +64,8 @@ export function boardToReturnTo(saved, current, next) {
 // clean board or null.
 const PRACTICE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
+// Unit tile dots: no dot for a unit not started yet.
+export const UNIT_STATES = { working: "Working on it", getting: "Getting there", got: "Got it" };
 export function practiceBoard(board) {
   if (board?.kind === "practice_menu") {
     const items = [];
@@ -80,7 +82,11 @@ export function practiceBoard(board) {
       const keywords = clip(it?.keywords, 400);
       if (keywords) item.keywords = keywords;
       if (it.back === true) item.back = true;
-      else if (PRACTICE_ID.test(String(it.unit ?? ""))) item.unit = String(it.unit);
+      else if (PRACTICE_ID.test(String(it.unit ?? ""))) {
+        item.unit = String(it.unit);
+        // How well this learner knows the unit (python_backend/mastery.py).
+        if (UNIT_STATES[it.state]) item.state = it.state;
+      }
       else if (PRACTICE_ID.test(String(it.course ?? ""))) item.course = String(it.course);
       else continue;
       items.push(item);
@@ -290,13 +296,20 @@ function practiceGrid(items, dense) {
     if (it.back) btn.dataset.practiceBack = "1";
     else if (it.unit) btn.dataset.practiceUnit = it.unit;
     else btn.dataset.practiceCourse = it.course;
-    if (it.kicker || it.badge) {
+    if (it.kicker || it.badge || it.state) {
       const top = document.createElement("span");
       top.className = "practice-top";
       const k = document.createElement("span");
       k.className = "practice-kicker";
       k.textContent = it.kicker;
       top.appendChild(k);
+      if (it.state) {
+        const d = document.createElement("span");
+        d.className = `practice-dot is-${it.state}`;
+        d.title = UNIT_STATES[it.state];
+        d.setAttribute("aria-label", UNIT_STATES[it.state]);
+        top.appendChild(d);
+      }
       if (it.badge) {
         const b = document.createElement("span");
         b.className = "practice-badge";

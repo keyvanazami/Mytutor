@@ -1,0 +1,59 @@
+{
+ "course": "calc",
+ "about": "Prerequisites per CED topic code, replacing the default (the topic before) for the codes listed. Hand-written; extend with scripts/build_skill_tree.py edges.",
+ "prereqs": {
+  "1.1": [
+   "precalc/1.2"
+  ],
+  "1.15": [
+   "1.14",
+   "precalc/1.7"
+  ],
+  "2.1": [
+   "1.16",
+   "precalc/1.3"
+  ],
+  "2.7": [
+   "2.6",
+   "precalc/2.11",
+   "precalc/3.4"
+  ],
+  "3.1": [
+   "2.10",
+   "precalc/2.7"
+  ],
+  "3.3": [
+   "3.2",
+   "precalc/2.8"
+  ],
+  "3.4": [
+   "3.3",
+   "precalc/3.9"
+  ],
+  "6.9": [
+   "6.8",
+   "3.1"
+  ],
+  "6.11": [
+   "6.10",
+   "2.8"
+  ],
+  "7.6": [
+   "7.5",
+   "6.9"
+  ],
+  "8.4": [
+   "8.3",
+   "6.7"
+  ],
+  "9.1": [
+   "8.13",
+   "precalc/4.1",
+   "precalc/4.3"
+  ],
+  "9.4": [
+   "9.3",
+   "precalc/4.9"
+  ]
+ }
+}

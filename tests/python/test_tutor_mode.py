@@ -19,7 +19,7 @@ class TutorModeTest(unittest.TestCase):
         names = [fd.name for fd in build_tutor_tool_declarations()[0].function_declarations]
         self.assertEqual(names, [
             "lookAtPaper", "showOnBoard", "drawDiagram", "showManipulative", "clearBoard",
-            "showPracticeMenu", "givePracticeProblem", "setCourseUnit",
+            "showPracticeMenu", "givePracticeProblem", "recordPracticeResult", "setCourseUnit",
         ])
 
     def test_openai_conversion(self):
@@ -85,7 +85,7 @@ class TutorModeTest(unittest.TestCase):
         self.assertIn("Never put the answer", BOARD_RULES)
         # Every board tool the model has counts as using the board.
         names = {fd.name for fd in build_tutor_tool_declarations(animations=True)[0].function_declarations}
-        self.assertEqual(BOARD_TOOL_NAMES, names - {"lookAtPaper", "clearBoard", "setCourseUnit"})
+        self.assertEqual(BOARD_TOOL_NAMES, names - {"lookAtPaper", "clearBoard", "setCourseUnit", "recordPracticeResult"})
         self.assertIn("board", BOARD_REMINDER)
 
     def test_relook_after_context_drops(self):
@@ -122,7 +122,7 @@ class TutorModeTest(unittest.TestCase):
         import inspect
         from python_backend import server
         src = inspect.getsource(server)
-        self.assertIn("instructions = build_tutor_system_instruction(animations=animations_on)\n", src)
+        self.assertIn("instructions = build_tutor_system_instruction(animations=animations_on, learner_note=learner_note)\n", src)
         self.assertIn("tools = build_tutor_tool_declarations(animations=animations_on)\n", src)
         self.assertIn("instructions=instructions, tools=tools", src)
 

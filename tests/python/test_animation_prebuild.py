@@ -256,12 +256,14 @@ class PrebuildSocketTest(unittest.TestCase):
     def setUp(self):
         from fastapi.testclient import TestClient
         from python_backend import server
+        from python_backend.learners import LearnerStore
         from python_backend.progress_store import ProgressStore
 
         self.tmp = tempfile.TemporaryDirectory()
         self.server = server
         self._orig = (server.progress_store, server.agent, server.studio)
         server.progress_store = ProgressStore(self.tmp.name)
+        server.learner_store = LearnerStore(self.tmp.name + "/learners")
         self.session = session = SimpleNamespace(texts=[], tool_responses=[])
         self.renders = []
         self.model_calls = model_calls = queue.Queue()

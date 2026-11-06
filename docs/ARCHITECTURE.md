@@ -18,6 +18,7 @@ flowchart LR
     reader["paper_reader.py<br/>page reader"]
     anim["animations.py + animation_finder.py<br/>animation_prebuild.py"]
     practice["practice.py, curriculum.py"]
+    learners["learners.py, mastery.py,<br/>skill_tree.py"]
   end
   live["Gemini Live<br/>(agent.py)<br/>or OpenAI Realtime<br/>(openai_realtime.py)"]
   flash["Gemini Flash<br/>(page reading, scene writing,<br/>clip matching)"]
@@ -31,6 +32,7 @@ flowchart LR
   sess --> reader --> flash
   sess --> anim --> flash
   sess --> practice
+  practice --> learners
 ```
 
 ## Who does what
@@ -53,6 +55,11 @@ flowchart LR
 - **`board.js`** wires the page: the session socket, the board, the
   camera and page pane, the avatar and the menus. The pure pieces it uses
   live in their own modules with tests in `tests/*.test.js`.
+- **`learners.py`**, **`skill_tree.py`**, **`mastery.py`**: learner
+  profiles and their practice history, the College Board skill tree, and
+  knowledge tracing. `PracticeSession` reads and writes the history;
+  `server.py` adds the learner note to the prompt. See
+  [LEARNERS.md](LEARNERS.md).
 - **`settings.py`** lists every environment setting.
 
 ## The /ws session
@@ -89,6 +96,7 @@ The browser speaks Gemini Live's message shapes for both providers.
 | `showOnBoard`, `drawDiagram`, `showManipulative`, `clearBoard` | browser | draws, then `tool_response` |
 | `explainWithAnimation` | server | answered at once; the clip arrives later as `animation_ready` |
 | `showPracticeMenu`, `givePracticeProblem` | server | `practice_board`, then the tool response |
+| `recordPracticeResult` | server | tool response only (how the practice problem went, into the learner's history) |
 | `setCourseUnit` | server | tool response only (course and unit for curriculum grounding) |
 
 ## Design notes
@@ -96,6 +104,7 @@ The browser speaks Gemini Live's message shapes for both providers.
 - [SOCRATIC_TUTORING.md](SOCRATIC_TUTORING.md): how the tutor teaches
 - [tutor-stalls.md](tutor-stalls.md): the reply watch and carried-over answers
 - [PRACTICE_MODE.md](PRACTICE_MODE.md), [CURRICULUM_GROUNDING.md](CURRICULUM_GROUNDING.md)
+- [LEARNERS.md](LEARNERS.md): learner profiles, practice history, skill tree, knowledge tracing
 - [SAVED_ANIMATIONS.md](SAVED_ANIMATIONS.md): library, saved and prepared clips
 - [GEMINI_LIVE_PROTOCOL.md](GEMINI_LIVE_PROTOCOL.md): Live API details and SDK traps
 - [../evals/README.md](../evals/README.md): the voice evals

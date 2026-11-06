@@ -141,3 +141,17 @@ test("recent courses are pinned on top of the course picker only", () => {
   assert.equal(withRecentCourses(units, ["calc"]), units);
   assert.equal(withRecentCourses(null, ["calc"]), null);
 });
+
+test("unit tiles keep a known mastery state, nothing else", () => {
+  const b = practiceBoard({
+    kind: "practice_menu",
+    title: "AP Calculus",
+    items: [
+      { unit: "calc-1", label: "Limits", state: "got" },
+      { unit: "calc-2", label: "Derivatives", state: "new" },
+      { unit: "calc-3", label: "Chain rule", state: "<img>" },
+      { course: "calc", label: "Calc", state: "got" },
+    ],
+  });
+  assert.deepEqual(b.items.map((i) => i.state), ["got", undefined, undefined, undefined]);
+});

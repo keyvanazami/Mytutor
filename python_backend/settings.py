@@ -99,6 +99,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("PROGRESS_DIR", "progress-reports", "Parent reports and PIN settings", "progress_store"),
     Setting("SESSION_CAPTURE_DIR", "data/captures", "Debug session captures", "session_capture"),
     Setting("FEEDBACK_DIR", "data/feedback", "Feedback from the board's pencil button", "feedback_store"),
+    Setting("LEARNERS_DIR", "data/learners", "Learner profiles and practice history", "learners"),
 )
 
 

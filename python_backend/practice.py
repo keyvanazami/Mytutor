@@ -33,14 +33,16 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import curriculum
+from . import curriculum, mastery as kt, skill_tree
 from .practice_problems import PROBLEMS
 
 INDEX_PATH = Path(__file__).resolve().parent.parent / "animation_library" / "index.json"
 
 MENU_TOOL_NAME = "showPracticeMenu"
 PROBLEM_TOOL_NAME = "givePracticeProblem"
-PRACTICE_TOOL_NAMES = frozenset({MENU_TOOL_NAME, PROBLEM_TOOL_NAME})
+RESULT_TOOL_NAME = "recordPracticeResult"
+PRACTICE_TOOL_NAMES = frozenset({MENU_TOOL_NAME, PROBLEM_TOOL_NAME, RESULT_TOOL_NAME})
+OUTCOMES = tuple(kt.OUTCOMES)  # alone, hints, shown_steps, skipped
 
 @dataclass(frozen=True)
 class CourseDef:
@@ -334,7 +336,9 @@ def courses_board(catalog: Catalog) -> dict:
     }
 
 
-def units_board(course: Course) -> dict:
+def units_board(course: Course, states: dict[str, str] | None = None) -> dict:
+    """A course's unit picker. ``states`` (unit id: new / working /
+    getting / got, from mastery) puts a dot on each tile."""
     items = [
         {
             "unit": u.id,
@@ -342,6 +346,7 @@ def units_board(course: Course) -> dict:
             "label": u.title,
             "sub": ", ".join(u.topics[:3]) + ("…" if len(u.topics) > 3 else ""),
             "badge": "BC only" if u.bc_only else "",
+            **({"state": states[u.id]} if states and u.id in states else {}),
         }
         for u in course.units
     ]
@@ -365,14 +370,34 @@ def problem_board(unit: Unit, course: Course | None, text: str, level: int | Non
     }
 
 
-def catalog_boards(catalog: Catalog | None = None) -> dict:
+def unit_states(catalog: Catalog, mastery: dict[str, Any]) -> dict[str, str]:
+    """Each practice unit's mastery state (for the unit tiles' dots)."""
+    if not mastery:
+        return {}
+    tree = skill_tree.load_tree()
+    out = {}
+    for uid in catalog.units:
+        skills = skill_tree.skills_for_practice_unit(uid, tree)
+        if skills:
+            out[uid] = kt.unit_rollup(mastery, skills)["state"]
+    return out
+
+
+def catalog_boards(catalog: Catalog | None = None, mastery: dict[str, Any] | None = None) -> dict:
     """Every picker board, for the top bar's Courses menu before a
-    session starts (GET /api/practice/catalog)."""
+    session starts (GET /api/practice/catalog?learner=)."""
     catalog = catalog or load_catalog()
+    states = unit_states(catalog, mastery or {})
     return {
         "courses": courses_board(catalog),
-        "units": {c.id: units_board(c) for c in catalog.courses},
+        "units": {c.id: units_board(c, states) for c in catalog.courses},
     }
+
+
+def _own_id(text: str) -> str:
+    from .learners import own_problem_id
+
+    return own_problem_id(text)
 
 
 # ---- what the tutor is told ----
@@ -391,9 +416,20 @@ PROBLEM_NOTE = (
 )
 
 
-def own_problem_message(unit: Unit, examples: list[dict], topic: str) -> str:
+RESULT_NOTE = (
+    f" When this problem is over (solved, or they move on), call {RESULT_TOOL_NAME} "
+    "once, quietly, with how it went."
+)
+
+
+def own_problem_message(unit: Unit, examples: list[dict], topic: str, done_before: list[str] | None = None) -> str:
     style = " | ".join(p["problem"] for p in examples[:3])
     about = f" on '{topic}'" if topic else ""
+    before = (
+        " This student already did these ones you wrote, so write a different one: "
+        + " | ".join(done_before) + "."
+        if done_before else ""
+    )
     return (
         f"No stored problem left{about} for {unit.name}. Write one yourself: "
         f"standard {unit.name.split(':')[0]} material using only topics covered "
@@ -402,6 +438,7 @@ def own_problem_message(unit: Unit, examples: list[dict], topic: str) -> str:
         f"Then call {PROBLEM_TOOL_NAME} again with the same unit and the "
         "problem as ownProblem (plain words, math in $...$). Say nothing about "
         "this; if you need a moment, say 'let me find you a good one'."
+        + before
     )
 
 
@@ -416,8 +453,10 @@ def unit_summary(unit: Unit) -> dict:
 
 @dataclass
 class PracticeSession:
-    """Practice state for one live session: which problems were used and
-    the level of the last one."""
+    """Practice state for one live session: which problems were used, the
+    level of the last one, and (with a ``learner``, a
+    learners.LearnerHistory) every problem they did before and how well
+    they know each skill (mastery.py)."""
 
     catalog: Catalog = field(default_factory=load_catalog)
     used: set[str] = field(default_factory=set)
@@ -427,6 +466,10 @@ class PracticeSession:
     # Course level the tutor was last grounded on (curriculum.Level), from
     # a practice pick or setCourseUnit; the note is sent once per change.
     course_level: Any = None
+    learner: Any = None
+    # The problem on the board still needs a recordPracticeResult.
+    result_owed: bool = False
+    _mastery: dict | None = None
 
     def _ground(self, level: Any) -> str:
         """Grounding note when the level changed, else ''."""
@@ -467,7 +510,7 @@ class PracticeSession:
                     "error": "No such course. Courses: " + ", ".join(c.name for c in self.catalog.courses),
                 }
             self.course = course
-            return units_board(course), {
+            return units_board(course, self.unit_states()), {
                 "ok": True,
                 "shown": f"the units of {course.name}",
                 "units": [unit_summary(u) for u in course.units],
@@ -481,15 +524,182 @@ class PracticeSession:
             "note": MENU_NOTE,
         }
 
+    # ---- the learner ----
+
+    def mastery(self) -> dict:
+        if self.learner is None:
+            return {}
+        if self._mastery is None:
+            self._mastery = kt.compute(self.learner.events)
+        return self._mastery
+
+    def unit_states(self) -> dict[str, str]:
+        return unit_states(self.catalog, self.mastery())
+
+    def _seen(self) -> set[str]:
+        seen = set(self.used)
+        if self.learner is not None:
+            seen |= self.learner.seen_problem_ids()
+        return seen
+
+    def _record(self, event: dict) -> None:
+        if self.learner is None:
+            return
+        try:
+            self.learner.record(event)
+        except Exception:  # noqa: BLE001 - history must never break practice
+            import logging
+
+            logging.getLogger(__name__).exception("could not write practice history")
+        self._mastery = None
+
+    def _skills_of(self, problem: dict) -> list[str]:
+        if problem.get("id"):
+            return list(skill_tree.problem_skills(problem))
+        unit_skills = skill_tree.skills_for_practice_unit(str(problem.get("unit") or ""))
+        guess = skill_tree.guess_skills(str(problem.get("problem") or ""), unit_skills)
+        return guess or [s.id for s in unit_skills]
+
+    def _served(self, problem: dict, unit: Unit, own: bool) -> None:
+        """A problem went on the board: close the last one and note it."""
+        self._close_open("skipped")
+        self.result_owed = True
+        self.current = {**problem, "skills": self._skills_of(problem)}
+        if own:
+            self.current["id"] = None
+        event = {
+            "kind": "served",
+            "problem": problem.get("id") or _own_id(problem["problem"]),
+            "unit": unit.id,
+            "course": unit.course,
+            "skills": self.current["skills"],
+            "level": problem.get("level"),
+        }
+        if own:
+            event["text"] = problem["problem"][:MAX_OWN_PROBLEM]
+        self._record(event)
+
+    def _close_open(self, outcome: str, hints: dict | None = None) -> dict | None:
+        if not self.result_owed or not self.current:
+            return None
+        self.result_owed = False
+        cur = self.current
+        event = {
+            "kind": "result",
+            "problem": cur.get("id") or _own_id(str(cur.get("problem") or "")),
+            "unit": cur.get("unit"),
+            "course": self.catalog.units[cur["unit"]].course if cur.get("unit") in self.catalog.units else None,
+            "skills": cur.get("skills") or [],
+            "level": cur.get("level"),
+            "outcome": outcome,
+            "hints": hints or {},
+        }
+        self._record(event)
+        return event
+
+    def record_result(self, outcome: Any, hints: Any = None) -> tuple[None, dict]:
+        """recordPracticeResult: how the problem on the board went."""
+        outcome = str(outcome or "").strip().lower()
+        if outcome not in kt.OUTCOMES:
+            return None, {"ok": False, "error": "outcome must be one of: " + ", ".join(kt.OUTCOMES)}
+        if not self.result_owed or not self.current:
+            return None, {"ok": True, "note": "Nothing to record: no practice problem is waiting for a result."}
+        clean_hints = {}
+        if isinstance(hints, dict):
+            clean_hints = {k: int(v) for k, v in hints.items()
+                           if k in ("pointer", "concept", "example", "breakdown") and isinstance(v, (int, float))}
+        event = self._close_open(outcome, clean_hints)
+        result: dict = {"ok": True, "recorded": outcome}
+        if self.learner is not None and event:
+            m = self.mastery()
+            states = [m[s].state for s in event["skills"] if s in m]
+            if states:
+                result["state"] = kt.STATE_LABELS[min(states, key=["working", "getting", "got", "new"].index)]
+            result["note"] = "Recorded. Don't mention it; carry on as usual."
+        else:
+            result["note"] = "Recorded."
+        return None, result
+
+    def _course_for_next(self) -> Course | None:
+        if self.course is not None:
+            return self.course
+        if self.course_level is not None:
+            found = next((c for c in self.catalog.courses if c.id == self.course_level.course.id), None)
+            if found is not None:
+                return found
+        if self.learner is not None:
+            last = self.learner.last_course()
+            return next((c for c in self.catalog.courses if c.id == last), None)
+        return None
+
+    def _covered_limit(self, course: Course) -> int | None:
+        """Highest CED unit covered in class, when setCourseUnit said so."""
+        lvl = self.course_level
+        if lvl is not None and lvl.course.id == course.id:
+            return lvl.unit.number
+        return None
+
+    def _recommend(self, course: Course) -> tuple[Unit, dict, str] | None:
+        """No unit asked for: the next problem by mastery in this course."""
+        seen = self._seen()
+        limit = self._covered_limit(course)
+        m = self.mastery()
+        tree = skill_tree.load_tree()
+        by_skill: dict[str, list[dict]] = {}
+        units = []
+        for u in course.units:
+            lvl = curriculum.level_for_practice_unit(u.id)
+            if limit is not None and lvl is not None and lvl.unit.number > limit:
+                continue
+            units.append(u)
+            for prob in self.catalog.unit_problems(u):
+                if prob["id"] in seen or prob["unit"] != u.id:
+                    continue
+                for sid in skill_tree.problem_skills(prob, tree):
+                    by_skill.setdefault(sid, []).append(prob)
+        if not by_skill:
+            return None
+        cands = [tree.skills[s] for s in tree.skills if s in by_skill]
+        best = kt.next_skills(cands, m, tree)[0]
+        target = self._start_level(best.id) if self.level is None else self.level
+        prob = min(by_skill[best.id], key=lambda q: (abs(q["level"] - target), q["level"]))
+        unit = self.catalog.units[prob["unit"]]
+        tried = best.id in m and m[best.id].attempts > 0
+        why = (f"next topic they haven't tried: {best.title}" if not tried
+               else f"a topic they are still working on: {best.title}")
+        return unit, prob, why
+
+    def _start_level(self, sid: str) -> int:
+        m = self.mastery()
+        if sid in m and m[sid].attempts > 0:
+            return kt.level_for(m[sid].p)
+        return 1
+
     def problem(
         self,
-        unit_query: Any,
+        unit_query: Any = None,
         *,
         topic: str = "",
         difficulty: str = "same",
         own_problem: str = "",
     ) -> tuple[dict | None, dict]:
-        unit = self.catalog.unit(unit_query, self.course)
+        topic = str(topic or "").strip()[:120]
+        own = str(own_problem or "").strip()[:MAX_OWN_PROBLEM]
+        why = ""
+        if not str(unit_query or "").strip():
+            course = self._course_for_next()
+            if course is None:
+                return None, {"ok": False, "error": f"Which course? Ask them, or call {MENU_TOOL_NAME}."}
+            rec = self._recommend(course) if not own else None
+            if rec is None:
+                if own:
+                    return None, {"ok": False, "error": "Pass the unit with ownProblem."}
+                return None, {"ok": False, "error": f"No stored problems left in {course.name}; pick a unit and write your own."}
+            unit, pick, why = rec
+            self.course = course
+        else:
+            unit = self.catalog.unit(unit_query, self.course)
+            pick = None
         if unit is None:
             course = self.course
             options = course.units if course is not None else tuple(self.catalog.units.values())
@@ -499,12 +709,11 @@ class PracticeSession:
             }
         course = next((c for c in self.catalog.courses if c.id == unit.course), None)
         self.course = course
-        topic = str(topic or "").strip()[:120]
-        own = str(own_problem or "").strip()[:MAX_OWN_PROBLEM]
         target = self._target_level(difficulty)
         if own:
-            self.current = {"id": None, "unit": unit.id, "problem": own, "level": target}
+            problem = {"id": None, "unit": unit.id, "problem": own, "level": target}
             self.level = target
+            self._served(problem, unit, own=True)
             return problem_board(unit, course, own, target), {
                 "ok": True,
                 "unit": unit.name,
@@ -512,27 +721,30 @@ class PracticeSession:
                 "note": PROBLEM_NOTE,
                 **self._ground_unit(unit),
             }
-        pick = self._pick(unit, topic, target)
+        if pick is None:
+            pick, why = self._pick(unit, topic, target, first=self.level is None)
         if pick is None:
             examples = self.catalog.unit_problems(unit)
+            done = self.learner.own_problems(unit.id) if self.learner is not None else []
             return None, {
                 "ok": True,
                 "status": "write_your_own",
                 "unit": unit.name,
                 "topics": list(unit.topics),
-                "message": own_problem_message(unit, examples, topic),
+                "message": own_problem_message(unit, examples, topic, done),
                 **self._ground_unit(unit),
             }
         self.used.add(pick["id"])
-        self.current = pick
         self.level = pick["level"]
+        self._served(pick, unit, own=False)
         result = {
             "ok": True,
             "unit": unit.name,
             "level": LEVEL_NAMES[pick["level"]],
             "problem": pick["problem"],
             "answer": pick["answer"],
-            "note": PROBLEM_NOTE,
+            "note": PROBLEM_NOTE + (RESULT_NOTE if self.learner is not None else ""),
+            **({"why": why} if why else {}),
             **self._ground_unit(unit),
         }
         if pick.get("bc"):
@@ -546,23 +758,44 @@ class PracticeSession:
         step = {"easier": -1, "harder": 1}.get(d, 0)
         return max(1, min(3, self.level + step))
 
-    def _pick(self, unit: Unit, topic: str, target: int) -> dict | None:
-        pool = [p for p in self.catalog.unit_problems(unit) if p["id"] not in self.used]
+    def _pick(self, unit: Unit, topic: str, target: int, *, first: bool = False) -> tuple[dict | None, str]:
+        seen = self._seen()
+        pool = [p for p in self.catalog.unit_problems(unit) if p["id"] not in seen]
         if topic:
             tw = set(_words(topic))
             scored = [(len(tw & set(_words(p["topic"] + " " + p["problem"]))), p) for p in pool]
             pool = [p for s, p in scored if s > 0]
         if not pool:
-            return None
+            return None, ""
+        why = ""
+        m = self.mastery()
+        if self.learner is not None and not topic and m:
+            # Weakest skill first among what is left (mastery.next_skills).
+            tree = skill_tree.load_tree()
+            by_skill: dict[str, list[dict]] = {}
+            for p in pool:
+                for sid in skill_tree.problem_skills(p, tree):
+                    by_skill.setdefault(sid, []).append(p)
+            cands = [tree.skills[s] for s in tree.skills if s in by_skill]
+            if cands:
+                best = kt.next_skills(cands, m, tree)[0]
+                pool = by_skill[best.id]
+                if first:
+                    target = self._start_level(best.id)
+                tried = best.id in m and m[best.id].attempts > 0
+                why = (f"a topic they are still working on: {best.title}" if tried and m[best.id].p < kt.GOT_IT
+                       else f"next topic in this unit: {best.title}")
         # Closest level to the target, the lower one on a tie; bank order
         # otherwise, so a session runs warm-up first.
-        return min(pool, key=lambda p: (abs(p["level"] - target), p["level"]))
+        return min(pool, key=lambda p: (abs(p["level"] - target), p["level"])), why
 
     # ---- taps on the board ----
 
     def pick_note(self, picked: str, result: dict) -> str:
         """Note for the tutor after a tap on the picker (reply wanted)."""
         note = self._pick_note(picked, result)
+        if self.learner is not None and "answer" in result:
+            note += f" ({RESULT_NOTE.strip()})"
         if result.get("grounding"):
             note += f" ({result['grounding']})"
         return note
@@ -625,8 +858,12 @@ def practice_rules(catalog: Catalog | None = None) -> str:
         "these, so it matches their class; if they want something else, say "
         "what you have. If they already named a course, pass it to show its "
         f"units; once they name a unit, call {PROBLEM_TOOL_NAME} with it (and "
-        "a topic if they said one). When they tap the board, a note tells you "
-        "what they picked and what is on the board.\n"
+        "a topic if they said one). If they just want another problem in the "
+        f"course they are on, call {PROBLEM_TOOL_NAME} without a unit: it picks "
+        "the next topic for this learner from what they have practised (say "
+        "the topic in a few words, from 'why' in the result). When they tap "
+        "the board, a note tells you what they picked and what is on the "
+        "board.\n"
         "While they work a practice problem, every Socratic rule holds just as "
         "for homework. The answer in the result is only for you to check their "
         "work: never say it, put it on the board, or hint so much only copying "
@@ -638,5 +875,10 @@ def practice_rules(catalog: Catalog | None = None) -> str:
         "problem). When they finish and it is right, ask the check-it "
         "question, then offer another: 'harder' if it went smoothly, 'same' "
         "if they needed a lot of help, 'easier' after two hard ones in a row, "
-        "or a different unit (show the menu again)."
+        "or a different unit (show the menu again). Each time a practice "
+        f"problem ends, call {RESULT_TOOL_NAME} once, quietly: 'alone' if they "
+        "solved it with no hints or only a pointing question, 'hints' if they "
+        "needed the rule or a worked example, 'shown_steps' if you had to "
+        "break most steps down, 'skipped' if they gave up or moved on. It is "
+        "not a board action and you never mention it."
     )

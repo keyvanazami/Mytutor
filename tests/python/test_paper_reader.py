@@ -19,6 +19,7 @@ from python_backend.paper_reader import (
     reading_note,
     tool_page_text,
 )
+from python_backend.learners import LearnerStore
 from python_backend.progress_store import ProgressStore
 from python_backend.tutor_mode import PAPER_NUDGE_TEXT, build_tutor_system_instruction
 
@@ -204,6 +205,7 @@ class TutorSocketTest(unittest.TestCase):
         self._orig_store = server.progress_store
         self._orig_agent = server.agent
         server.progress_store = ProgressStore(self.tmp.name)
+        server.learner_store = LearnerStore(self.tmp.name + "/learners")
         self.server = server
         self.client = TestClient(server.app)
 

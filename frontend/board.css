@@ -1035,3 +1035,115 @@ a:focus-visible {
   color: inherit;
   font-size: 1em;
 }
+
+/* ---- Who is learning: name chip + menu (learner-menu.js) ---- */
+.learner-menu-wrap {
+  position: relative;
+  margin-left: 6px;
+}
+.learner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--ink, inherit);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.learner-btn[hidden] {
+  display: none;
+}
+.learner-btn:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+.learner-initial {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #e8eefc;
+  color: var(--accent);
+  font-weight: 600;
+}
+.learner-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 50;
+  min-width: 200px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(31 45 74 / 0.18);
+}
+.learner-menu[hidden] {
+  display: none;
+}
+.learner-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.learner-menu-item:hover,
+.learner-menu-item:focus-visible {
+  background: #f1f4fb;
+}
+.learner-menu-item.is-current::after {
+  content: "\2713";
+  margin-left: auto;
+  color: var(--accent);
+}
+.learner-menu-item.is-manage {
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Unit tile dots: how well this learner knows the unit (mastery.py). */
+.practice-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: auto;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+.practice-dot + .practice-badge {
+  margin-left: 6px;
+}
+.practice-dot.is-working {
+  background: conic-gradient(var(--accent) 0 25%, transparent 0);
+}
+.practice-dot.is-getting {
+  background: linear-gradient(90deg, var(--accent) 50%, transparent 50%);
+}
+.practice-dot.is-got {
+  background: var(--accent);
+}
+@media (max-width: 700px) {
+  .learner-name {
+    display: none;
+  }
+  .learner-btn {
+    padding-right: 4px;
+  }
+}

@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from python_backend.progress_report import build_progress_report, normalize_analysis
+from python_backend.learners import LearnerStore
 from python_backend.progress_store import ProgressStore
 from python_backend.tutor_transcript import TutorTranscript
 
@@ -169,6 +170,7 @@ class ApiTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self._orig = server.progress_store
         server.progress_store = ProgressStore(self.tmp.name)
+        server.learner_store = LearnerStore(self.tmp.name + "/learners")
         self.server = server
         self.client = TestClient(server.app)
 

@@ -70,7 +70,7 @@ from .paper_reader import (
     tool_page_text,
 )
 from .curriculum import TOOL_NAME as COURSE_UNIT_TOOL_NAME
-from .practice import MENU_TOOL_NAME, PROBLEM_TOOL_NAME, PracticeSession
+from .practice import MENU_TOOL_NAME, PROBLEM_TOOL_NAME, RESULT_TOOL_NAME, PracticeSession
 from .session_capture import SessionCapture
 from .tutor_mode import (
     ANIMATION_TOOL_NAME,
@@ -357,7 +357,10 @@ class TutorSession:
         studio: AnimationStudio | None = None,
         gemini_client: Any = None,
         transcript: TutorTranscript | None = None,
+        learner: Any = None,
     ) -> None:
+        """``learner`` is a learners.LearnerHistory: practice then skips
+        what they did before and records what they do now."""
         self.client_ws = client_ws
         self.send = send
         self.studio = studio
@@ -373,7 +376,7 @@ class TutorSession:
         # page reader to know the problem); created once the session opens.
         self.prebuilder: AnimationPrebuilder | None = None
         # Practice mode (practice.py): course/unit picker and problems.
-        self.practice = PracticeSession()
+        self.practice = PracticeSession(learner=learner)
         self.practice_tools = PracticeTools(self)
         self.animations = AnimationTools(self)
         self.reply_watch_task: asyncio.Task | None = None
@@ -799,6 +802,9 @@ class PracticeTools(_SessionPart):
                 difficulty=str(args.get("difficulty") or "same"),
                 own_problem=str(args.get("ownProblem") or ""),
             )
+        elif name == RESULT_TOOL_NAME:
+            # How the practice problem went (learners.py history, mastery.py).
+            board, result = practice.record_result(args.get("outcome"), args.get("hints"))
         elif name == COURSE_UNIT_TOOL_NAME:
             # AP course and unit seen on the page (curriculum.py): no board.
             board, result = practice.set_course_unit(args.get("course"), args.get("unit"))

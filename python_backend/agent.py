@@ -117,7 +117,9 @@ class GeminiLive:
     # ---------- Live session ----------
 
     @asynccontextmanager
-    async def tutor_session(self, *, animations: bool = False, voice: str | None = None) -> AsyncIterator[Any]:
+    async def tutor_session(
+        self, *, animations: bool = False, voice: str | None = None, learner_note: str = ""
+    ) -> AsyncIterator[Any]:
         """Gemini Live session for the blackboard homework tutor.
 
         The tutor's tools are lookAtPaper + the blackboard (see tutor_mode).
@@ -126,7 +128,8 @@ class GeminiLive:
         so a sitting isn't cut short. See live_resume.
 
         ``voice`` is a Gemini prebuilt voice name (voices.py, the board's
-        Voice menu); None keeps the model's default voice.
+        Voice menu); None keeps the model's default voice. ``learner_note``
+        is the learner section of the prompt (mastery.tutor_note).
         """
 
         media = live_media_resolution()
@@ -145,7 +148,7 @@ class GeminiLive:
                 session_resumption=types.SessionResumptionConfig(handle=handle),
                 tools=build_tutor_tool_declarations(animations=animations),
                 system_instruction=types.Content(
-                    parts=[types.Part(text=build_tutor_system_instruction(animations=animations))]
+                    parts=[types.Part(text=build_tutor_system_instruction(animations=animations, learner_note=learner_note))]
                 ),
             )
             return self.client.aio.live.connect(model=self.live_model, config=config)

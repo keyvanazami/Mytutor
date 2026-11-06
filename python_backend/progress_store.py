@@ -40,6 +40,7 @@ def summarize(report: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": report.get("id"),
         "student": report.get("student") or "",
+        "learner": report.get("learner") or "",
         "started_at": report.get("started_at"),
         "ended_at": report.get("ended_at"),
         "stats": report.get("stats") or {},

@@ -11,6 +11,9 @@ Routes:
   GET  /api/animations/:key.mp4                 — tutor's Manim animations (animations.py)
   /api/parent/*                                 — PIN-protected progress reports
                                                   (parent.html)
+  /api/learners, /api/learners/:id/*            — learner profiles, mastery, history
+                                                  (learners.py; changes need the PIN)
+  GET  /api/skills/:course                      — the skill tree (skill_tree.py)
   GET  /                                        — static frontend
 
 The live session itself is handled in tutor_session.py; Gemini calls go
@@ -22,6 +25,7 @@ import asyncio
 import json
 import logging
 import os
+import secrets
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -46,7 +50,10 @@ from .paper_reader import (
     PageReader,
     gemini_reader,
 )
-from .progress_report import DEFAULT_REPORT_MODEL, build_progress_report
+from . import mastery, skill_tree
+from .curriculum import covered_units
+from .learners import PREF_FIELDS, LearnerHistory, LearnerStore
+from .progress_report import DEFAULT_REPORT_MODEL, build_progress_report, homework_events
 from .progress_store import ProgressStore
 from .tutor_transcript import TutorTranscript
 from .voices import pick_voice, voice_catalog
@@ -81,6 +88,8 @@ OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 agent: GeminiLive | None = None
 # Parent progress reports (opt-in from /parent.html). See progress_store.py.
 progress_store = ProgressStore()
+# Learner profiles and practice history (learners.py, docs/LEARNERS.md).
+learner_store = LearnerStore()
 # Report builds run after the tutor WS closes; hold refs so they aren't GC'd.
 _report_tasks: set[asyncio.Task] = set()
 # Manim animations for the tutor (None when manim isn't installed).
@@ -90,6 +99,12 @@ studio: AnimationStudio | None = None
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     global agent, studio
+    try:
+        # First start after learners were added: one learner named after
+        # the parent page's student, so nothing changes for one child.
+        learner_store.ensure_default(progress_store.student_name())
+    except Exception:  # noqa: BLE001
+        log.exception("could not set up the learners folder")
     if API_KEY:
         agent = GeminiLive(API_KEY)
     studio = build_studio(getattr(agent, "client", None))
@@ -164,9 +179,114 @@ async def healthz() -> dict:
 
 
 @app.get("/api/practice/catalog")
-async def practice_catalog() -> dict:
-    """Course and unit picker boards for the top bar's Courses menu."""
-    return catalog_boards()
+async def practice_catalog(learner: str = "") -> dict:
+    """Course and unit picker boards for the top bar's Courses menu
+    (with ?learner=, each unit tile carries its mastery state)."""
+    known = learner_store.get(learner) if learner else None
+    if known is None:
+        return catalog_boards()
+    return catalog_boards(mastery=mastery.compute(learner_store.history(known["id"])))
+
+
+# ---------- Learners (learners.py) ----------
+
+def _public_learner(p: dict) -> dict:
+    return {k: p.get(k) for k in ("id", "name", "avatar", "voices", "recent_courses", "default")}
+
+
+def _learner_or_404(learner_id: str) -> dict:
+    profile = learner_store.get(learner_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="No such learner.")
+    return profile
+
+
+@app.get("/api/learners")
+async def learners_list() -> dict:
+    """For the board's name chip: no PIN, only names and preferences."""
+    return {"learners": [_public_learner(p) for p in learner_store.list()], "default": learner_store.default_id()}
+
+
+@app.post("/api/learners")
+async def learners_add(request: Request) -> dict:
+    _require_parent(request)
+    body = await request.json()
+    try:
+        return _public_learner(learner_store.create(body.get("name"), avatar=body.get("avatar")))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
+
+
+@app.put("/api/learners/{learner_id}")
+async def learners_update(learner_id: str, request: Request) -> dict:
+    _require_parent(request)
+    _learner_or_404(learner_id)
+    body = await request.json()
+    try:
+        return _public_learner(learner_store.update(learner_id, **{
+            k: body[k] for k in ("name", "default", *PREF_FIELDS) if k in body
+        }))
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
+
+
+@app.put("/api/learners/{learner_id}/prefs")
+async def learners_prefs(learner_id: str, request: Request) -> dict:
+    """The board remembers a learner's avatar, voices and recent courses."""
+    _learner_or_404(learner_id)
+    body = await request.json()
+    return _public_learner(learner_store.update(learner_id, **{k: body[k] for k in PREF_FIELDS if k in body}))
+
+
+@app.delete("/api/learners/{learner_id}")
+async def learners_delete(learner_id: str, request: Request) -> dict:
+    _require_parent(request)
+    if not learner_store.delete(learner_id):
+        raise HTTPException(status_code=404, detail="No such learner.")
+    return {"ok": True}
+
+
+@app.post("/api/learners/{learner_id}/reset")
+async def learners_reset(learner_id: str, request: Request) -> dict:
+    _require_parent(request)
+    if not learner_store.reset(learner_id):
+        raise HTTPException(status_code=404, detail="No such learner.")
+    return {"ok": True}
+
+
+@app.get("/api/learners/{learner_id}/mastery")
+async def learners_mastery(learner_id: str, request: Request, course: str = "") -> dict:
+    """Topic states for the parent page's Skills view. Without a course:
+    the courses this learner has practised, with their unit roll-ups."""
+    _require_parent(request)
+    _learner_or_404(learner_id)
+    events = learner_store.history(learner_id)
+    m = mastery.compute(events)
+    if course:
+        return mastery.course_mastery(course, m)
+    tree = skill_tree.load_tree()
+    practised = []
+    for sid, st in m.items():
+        c = tree.skills[sid].course
+        if st.attempts > 0 and c not in practised:
+            practised.append(c)
+    return {"courses": [mastery.course_mastery(c, m) for c in practised]}
+
+
+@app.get("/api/learners/{learner_id}/history")
+async def learners_history(learner_id: str, request: Request, limit: int = 100) -> dict:
+    _require_parent(request)
+    _learner_or_404(learner_id)
+    events = learner_store.history(learner_id)
+    return {"events": events[-max(1, min(limit, 1000)):][::-1]}
+
+
+@app.get("/api/skills/{course}")
+async def skills_course(course: str) -> dict:
+    tree = skill_tree.load_tree()
+    if not tree.course_skills(course):
+        raise HTTPException(status_code=404, detail="No such course.")
+    return skill_tree.tree_json(course, tree)
 
 
 # ---------- Parent progress reports ----------
@@ -255,29 +375,55 @@ async def parent_delete_report(report_id: str, request: Request) -> dict:
     return {"ok": True}
 
 
-async def _save_progress_report(transcript: TutorTranscript) -> None:
+def _homework_skills(relay: TutorSession | None) -> list[tuple[str, str]]:
+    """Topics a homework session's report may tag problems with: the
+    covered topics of the course unit setCourseUnit named. None when the
+    session did practice problems (they are recorded already)."""
+    practice = getattr(relay, "practice", None)
+    if practice is None or practice.course_level is None or practice.used or practice.current:
+        return []
+    level = practice.course_level
+    out = []
+    for unit, topics in covered_units(level)[-2:]:  # this unit and the one before
+        out += [(skill_tree.skill_id(level.course.id, t.code), t.title) for t in topics]
+    return out
+
+
+async def _save_progress_report(
+    transcript: TutorTranscript, learner: dict | None = None, skills: list[tuple[str, str]] | None = None
+) -> None:
     generate = None
     if agent is not None:
         generate = lambda prompt: agent.generate(DEFAULT_REPORT_MODEL, prompt)  # noqa: E731
     try:
         report = await build_progress_report(
-            transcript, generate, student=progress_store.student_name()
+            transcript,
+            generate,
+            student=(learner or {}).get("name") or progress_store.student_name(),
+            learner=(learner or {}).get("id") or "",
+            skills=skills,
         )
         path = await progress_store.save(report)
         log.info("[server] progress report saved: %s", path)
+        if learner is not None:
+            for event in homework_events(report):
+                learner_store.append(learner["id"], event)
     except Exception:  # noqa: BLE001
         log.exception("progress report failed")
 
 
-def _schedule_progress_report(transcript: TutorTranscript | None) -> None:
+def _schedule_progress_report(
+    transcript: TutorTranscript | None, learner: dict | None = None, relay: TutorSession | None = None
+) -> None:
     """After a tutor session: build + store its report, if reports are on
-    and the student actually said something."""
+    and the student actually said something. Homework problems it finds
+    in a known course unit feed the learner's mastery (half weight)."""
     if transcript is None:
         return
     transcript.finish()
     if not transcript.has_student_activity() or not progress_store.reports_enabled():
         return
-    task = asyncio.create_task(_save_progress_report(transcript))
+    task = asyncio.create_task(_save_progress_report(transcript, learner, _homework_skills(relay)))
     _report_tasks.add(task)
     task.add_done_callback(_report_tasks.discard)
 
@@ -403,9 +549,21 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         await fail("Server has no GEMINI_API_KEY configured.")
         return
 
+    # Who is learning (?learner= from the board's name chip, else the
+    # default learner): practice skips what they did before, and the
+    # prompt gets a short note on what they have practised.
+    learner = learner_store.resolve(params.get("learner"))
+    history = LearnerHistory(learner_store, learner["id"], session_id=secrets.token_hex(6)) if learner else None
+    learner_note = ""
+    if history is not None:
+        try:
+            learner_note = mastery.tutor_note(learner["name"], history.events, mastery.compute(history.events))
+        except Exception:  # noqa: BLE001 - the session must open regardless
+            log.exception("learner note failed")
+
     # explainWithAnimation is offered only when this server can render.
     animations_on = studio is not None
-    instructions = build_tutor_system_instruction(animations=animations_on)
+    instructions = build_tutor_system_instruction(animations=animations_on, learner_note=learner_note)
     tools = build_tutor_tool_declarations(animations=animations_on)
     # Every session keeps a transcript for the parent progress report.
     transcript = TutorTranscript(provider=provider)
@@ -423,7 +581,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             return openai_realtime_session(
                 api_key=OPENAI_API_KEY, instructions=instructions, tools=tools, voice=voice
             )
-        return agent.tutor_session(animations=animations_on, voice=voice)
+        return agent.tutor_session(animations=animations_on, voice=voice, learner_note=learner_note)
 
     # Read each paper photo with a full vision model and hand the live
     # model a transcription (see paper_reader). Needs Gemini even when
@@ -439,11 +597,14 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         studio=studio,
         gemini_client=gemini_client,
         transcript=transcript,
+        learner=history,
     )
 
     try:
         async with open_session_ctx() as session:
             opened: dict[str, Any] = {"type": "live_open", "mode": "tutor", "provider": provider}
+            if learner:
+                opened["learner"] = {"id": learner["id"], "name": learner["name"]}
             if voice:
                 opened["voice"] = voice
             # What this session's model was actually given (Debug panel).
@@ -478,7 +639,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         name = "OpenAI Realtime" if provider == "openai" else "Gemini Live"
         await fail(f"Failed to open {name} session: {err}")
     finally:
-        _schedule_progress_report(transcript)
+        _schedule_progress_report(transcript, learner, relay)
 
 
 # ---------- Static frontend (LAST so explicit routes win) ----------

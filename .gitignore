@@ -12,6 +12,8 @@ progress-reports/
 data/captures/
 # Feedback from the board's pencil button (feedback_store.py). Override via FEEDBACK_DIR.
 data/feedback/
+# Learner profiles and practice history (learners.py). Override via LEARNERS_DIR.
+data/learners/
 # Local HTTPS certificates (scripts/make-cert.sh).
 certs/
 # Tutor Manim animations (animations.py). Override via ANIMATION_DIR.

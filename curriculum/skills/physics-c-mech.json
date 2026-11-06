@@ -1,0 +1,18 @@
+{
+ "course": "physics-c-mech",
+ "about": "Prerequisites per CED topic code, replacing the default (the topic before) for the codes listed. Hand-written; extend with scripts/build_skill_tree.py edges.",
+ "prereqs": {
+  "1.2": [
+   "1.1",
+   "calc/2.2"
+  ],
+  "3.2": [
+   "3.1",
+   "calc/6.7"
+  ],
+  "5.4": [
+   "5.3",
+   "calc/6.7"
+  ]
+ }
+}

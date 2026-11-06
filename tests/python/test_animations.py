@@ -105,8 +105,8 @@ class PromptTest(unittest.TestCase):
     def test_server_passes_flag_to_both_providers(self):
         from python_backend import agent, server
         src = inspect.getsource(server)
-        self.assertIn("build_tutor_system_instruction(animations=animations_on)", src)
-        self.assertIn("agent.tutor_session(animations=animations_on, voice=voice)", src)
+        self.assertIn("build_tutor_system_instruction(animations=animations_on, learner_note=learner_note)", src)
+        self.assertIn("agent.tutor_session(animations=animations_on, voice=voice, learner_note=learner_note)", src)
         self.assertIn("build_tutor_tool_declarations(animations=animations)", inspect.getsource(agent))
 
 
@@ -197,6 +197,7 @@ class AnimationSocketTest(unittest.TestCase):
 
         from fastapi.testclient import TestClient
         from python_backend import server
+        from python_backend.learners import LearnerStore
         from python_backend.progress_store import ProgressStore
 
         self.json = json
@@ -204,6 +205,7 @@ class AnimationSocketTest(unittest.TestCase):
         self.server = server
         self._orig = (server.progress_store, server.agent, server.studio)
         server.progress_store = ProgressStore(self.tmp.name)
+        server.learner_store = LearnerStore(self.tmp.name + "/learners")
         self.session = session = SimpleNamespace(texts=[], tool_responses=[])
         self.gate = None
         self.model_calls = model_calls = queue.Queue()
@@ -281,7 +283,7 @@ class AnimationSocketTest(unittest.TestCase):
     def test_answers_at_once_then_plays_and_tells_the_tutor(self):
         with self.client.websocket_connect("/ws?mode=tutor") as ws:
             self.next_of(ws, "live_open")
-            self.assertEqual(self.flags, {"animations": True, "voice": None})
+            self.assertEqual(self.flags, {"animations": True, "voice": None, "learner_note": ""})
             self.request(ws, "a1", "halves")
             self.assertEqual(self.next_of(ws, "animation_status")["state"], "drawing")
             ready = self.next_of(ws, "animation_ready")

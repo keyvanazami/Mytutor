@@ -91,6 +91,12 @@ try {
   // Courses before Start: the picker comes from /api/practice/catalog.
   await page.click("#courses-btn");
   await page.waitForSelector("#board-content .practice-tile", { timeout: 5000 });
+  // The learner chip shows who is learning; its menu lists them.
+  await page.waitForSelector("#learner-btn:not([hidden])", { timeout: 5000 });
+  await page.click("#learner-btn");
+  await page.waitForSelector("#learner-menu [data-learner]", { timeout: 5000 });
+  assert.ok(await page.$("#learner-menu a[href='/parent.html#learners']"), "no Manage learners link");
+  await page.click("#learner-menu [data-learner]");
   // The ⋯ menu opens.
   await page.click("#more-btn");
   assert.equal(await page.getAttribute("#more-btn", "aria-expanded"), "true");
@@ -99,6 +105,7 @@ try {
   // Start a session and open it from the "server".
   await page.click("#start-btn");
   await page.waitForFunction(() => window.__socket);
+  assert.match(await page.evaluate(() => window.__socket.url), /[?&]learner=[0-9a-f]{8}/);
   await page.evaluate(() => window.__server({ type: "live_open", mode: "tutor", provider: "gemini", tools: [] }));
   await page.waitForFunction(() => window.__sent.some((m) => m.type === "audio_chunk") || document.body.innerText.includes("mic"), null, { timeout: 5000 }).catch(() => {});
 

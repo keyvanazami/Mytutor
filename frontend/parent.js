@@ -1,9 +1,11 @@
 // frontend/parent.js
 //
 // Parent / teacher pages: PIN gate, settings (reports on/off, student
-// name, PIN change), session list with trends, and one session's report.
-// Routes live in the hash: #  (list), #report/<id>, #settings.
-// Talks to /api/parent/* in python_backend/server.py.
+// name, PIN change), session list with trends, one session's report,
+// the learners (add, rename, reset, delete) and each learner's skills.
+// Routes live in the hash: #  (list), #report/<id>, #settings,
+// #learners, #skills/<learner id>.
+// Talks to /api/parent/* and /api/learners/* in python_backend/server.py.
 
 import {
   HINT_LABELS,
@@ -14,9 +16,11 @@ import {
   totalHints,
   trendSummary,
 } from "./parent-trends.js";
+import { courseSkillsHtml, historyHtml, workingOn } from "./parent-skills.js";
 
 const view = document.getElementById("view");
 const settingsBtn = document.getElementById("settings-btn");
+const learnersBtn = document.getElementById("learners-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const TOKEN_KEY = "mytutor-parent-token";
 
@@ -69,7 +73,7 @@ function list(items) {
 // ---------- PIN gate ----------
 
 function renderPin(pinSet) {
-  settingsBtn.hidden = logoutBtn.hidden = true;
+  settingsBtn.hidden = logoutBtn.hidden = learnersBtn.hidden = true;
   view.innerHTML = `
     <form class="card pin-card" id="pin-form">
       <h1>${pinSet ? "Enter parent PIN" : "Set a parent PIN"}</h1>
@@ -100,12 +104,18 @@ function renderPin(pinSet) {
 // ---------- Session list + trends ----------
 
 async function renderList() {
-  const [{ reports }, settings] = await Promise.all([api("/api/parent/reports"), api("/api/parent/settings")]);
+  const [{ reports }, settings, { learners }] = await Promise.all([
+    api("/api/parent/reports"),
+    api("/api/parent/settings"),
+    api("/api/learners"),
+  ]);
+  const learnerName = Object.fromEntries((learners || []).map((l) => [l.id, l.name]));
+  const many = (learners || []).length > 1;
   const t = trendSummary(reports);
   const banner = settings.enabled
     ? ""
     : `<div class="card notice">Reports are off, so new sessions aren't analyzed. <a href="#settings">Turn them on in Settings</a>.</div>`;
-  const who = settings.student ? escapeHtml(settings.student) : "Your student";
+  const who = many ? "Your learners" : escapeHtml(learners?.[0]?.name || settings.student || "Your student");
   const change =
     t.independenceChange == null ? "" : `<span class="${t.independenceChange >= 0 ? "up" : "down"}">${t.independenceChange >= 0 ? "▲" : "▼"} ${Math.abs(t.independenceChange)} vs earlier</span>`;
   const rows = reports
@@ -120,7 +130,7 @@ async function renderList() {
             <strong>${escapeHtml(title)}</strong>
             ${typeof r.independence === "number" ? `<span class="pill">${r.independence}% independent</span>` : r.analysis_error ? `<span class="pill warn">No analysis</span>` : ""}
           </div>
-          <div class="muted">${escapeHtml(fmtDate(r.started_at))} · ${escapeHtml(facts.join(" · "))}</div>
+          <div class="muted">${many && learnerName[r.learner] ? `${escapeHtml(learnerName[r.learner])} · ` : ""}${escapeHtml(fmtDate(r.started_at))} · ${escapeHtml(facts.join(" · "))}</div>
           ${r.summary ? `<p>${escapeHtml(r.summary)}</p>` : ""}
         </a>`;
     })
@@ -128,7 +138,8 @@ async function renderList() {
   view.innerHTML = `
     ${banner}
     <section class="card">
-      <h1>${who}'s progress</h1>
+      <h1>${many ? who + "'" : who + "'s"} progress</h1>
+      ${(learners || []).length ? `<p>${learners.map((l) => `<a class="pill" href="#skills/${encodeURIComponent(l.id)}">${escapeHtml(l.name)}'s skills</a>`).join(" ")}</p>` : ""}
       <div class="stats">
         <div><span class="big">${t.sessions}</span><span class="muted">sessions</span></div>
         <div><span class="big">${t.totalMinutes}</span><span class="muted">minutes</span></div>
@@ -223,6 +234,94 @@ async function renderReport(id) {
   });
 }
 
+// ---------- Learners ----------
+
+async function renderLearners() {
+  const { learners, default: def } = await api("/api/learners");
+  const rows = (learners || [])
+    .map(
+      (l) => `<li class="learner-row" data-id="${escapeHtml(l.id)}">
+        <input class="learner-name" type="text" maxlength="40" value="${escapeHtml(l.name)}" aria-label="Name" />
+        <button type="button" data-act="rename">Rename</button>
+        <a class="pill" href="#skills/${encodeURIComponent(l.id)}">Skills</a>
+        ${l.id === def ? `<span class="pill good">Default</span>` : `<button type="button" data-act="default">Make default</button>`}
+        <button type="button" data-act="reset">Reset history</button>
+        <button type="button" data-act="delete" class="danger">Delete</button>
+      </li>`,
+    )
+    .join("");
+  view.innerHTML = `
+    <a href="#" class="back">← All sessions</a>
+    <section class="card">
+      <h1>Learners</h1>
+      <p class="muted">Each learner has their own practice history, so the tutor never repeats a problem they did, and knows which topics they have got. Pick who is learning from the name at the top left of the tutor.</p>
+      <ul class="learners">${rows}</ul>
+      <form id="add-form" class="add-learner">
+        <input id="add-name" type="text" maxlength="40" placeholder="Name" required aria-label="New learner's name" />
+        <button type="submit" class="primary">Add learner</button>
+      </form>
+      <p id="learners-msg" class="muted" role="status"></p>
+    </section>`;
+  const msg = document.getElementById("learners-msg");
+  const fail = (err) => {
+    msg.className = "error";
+    msg.textContent = err.message;
+  };
+  document.getElementById("add-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/learners", { method: "POST", body: { name: document.getElementById("add-name").value } });
+      await renderLearners();
+    } catch (err) {
+      fail(err);
+    }
+  });
+  view.querySelectorAll(".learner-row").forEach((row) =>
+    row.addEventListener("click", async (e) => {
+      const act = e.target.dataset?.act;
+      if (!act) return;
+      const id = row.dataset.id;
+      const name = row.querySelector(".learner-name").value;
+      try {
+        if (act === "rename") await api(`/api/learners/${id}`, { method: "PUT", body: { name } });
+        if (act === "default") await api(`/api/learners/${id}`, { method: "PUT", body: { default: true } });
+        if (act === "reset") {
+          if (!confirm(`Forget everything ${name} has practised? Problems can come up again.`)) return;
+          await api(`/api/learners/${id}/reset`, { method: "POST" });
+        }
+        if (act === "delete") {
+          if (!confirm(`Delete ${name} and their practice history? This can't be undone.`)) return;
+          await api(`/api/learners/${id}`, { method: "DELETE" });
+        }
+        await renderLearners();
+      } catch (err) {
+        fail(err);
+      }
+    }),
+  );
+}
+
+async function renderSkills(id) {
+  const [{ learners }, m, h] = await Promise.all([
+    api("/api/learners"),
+    api(`/api/learners/${encodeURIComponent(id)}/mastery`),
+    api(`/api/learners/${encodeURIComponent(id)}/history?limit=200`),
+  ]);
+  const l = (learners || []).find((x) => x.id === id);
+  const titles = {};
+  for (const c of m.courses || []) for (const u of c.units || []) for (const s of u.skills || []) titles[s.id] = s.title;
+  const next = workingOn(m.courses);
+  view.innerHTML = `
+    <a href="#learners" class="back">← Learners</a>
+    <section class="card">
+      <h1>${escapeHtml(l?.name || "Learner")}'s skills</h1>
+      <p class="muted">One dot per College Board topic: empty is not started, then working on it, getting there, and filled when they've got it. It comes from how much help each practice problem took.</p>
+      ${next.length ? `<h2>Working on</h2><ul>${next.map((s) => `<li>${escapeHtml(s.title)} <span class="muted">(${escapeHtml(s.course)})</span></li>`).join("")}</ul>` : ""}
+    </section>
+    ${(m.courses || []).map(courseSkillsHtml).join("") || `<p class="muted">No practice yet. Topics show up here once they practise a course.</p>`}
+    <section class="card"><h2>Recent practice</h2>${historyHtml(h.events, titles)}</section>`;
+}
+
 // ---------- Settings ----------
 
 async function renderSettings() {
@@ -234,6 +333,7 @@ async function renderSettings() {
       <label class="check"><input type="checkbox" id="enabled" ${s.enabled ? "checked" : ""}/> Make a progress report after each tutoring session</label>
       <p class="muted">When this is on, each session's transcript is kept on this computer and analyzed by the tutor's AI model. Audio and photos are never stored.</p>
       <label>Student's name <input id="student" type="text" maxlength="60" value="${escapeHtml(s.student)}" placeholder="Optional"/></label>
+      <p class="muted">Several children? Add each one under <a href="#learners">Learners</a>.</p>
       <label>New PIN <input id="new-pin" type="password" inputmode="numeric" pattern="\\d{4,8}" maxlength="8" placeholder="Leave blank to keep"/></label>
       <button type="submit" class="primary">Save</button>
       <p id="settings-msg" class="muted" role="status"></p>
@@ -269,9 +369,11 @@ async function route() {
       renderPin(pin_set);
       return;
     }
-    settingsBtn.hidden = logoutBtn.hidden = false;
+    settingsBtn.hidden = logoutBtn.hidden = learnersBtn.hidden = false;
     const hash = location.hash.slice(1);
     if (hash.startsWith("report/")) await renderReport(decodeURIComponent(hash.slice(7)));
+    else if (hash.startsWith("skills/")) await renderSkills(decodeURIComponent(hash.slice(7)));
+    else if (hash === "learners") await renderLearners();
     else if (hash === "settings") await renderSettings();
     else await renderList();
     window.scrollTo(0, 0);
@@ -281,6 +383,7 @@ async function route() {
 }
 
 settingsBtn.addEventListener("click", () => (location.hash = "#settings"));
+learnersBtn.addEventListener("click", () => (location.hash = "#learners"));
 logoutBtn.addEventListener("click", () => {
   setToken("");
   location.hash = "";

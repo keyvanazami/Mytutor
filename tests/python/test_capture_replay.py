@@ -31,6 +31,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from python_backend.paper_reader import pending_note
+from python_backend.learners import LearnerStore
 from python_backend.progress_store import ProgressStore
 from python_backend.tutor_mode import SERVER_TOOL_NAMES, BOARD_REMINDER, VISUAL_HELP_REMINDER
 
@@ -96,6 +97,7 @@ class CaptureReplayTest(unittest.TestCase):
         orig = (server.progress_store, server.agent, server.studio)
         self.addCleanup(self._restore, orig)
         server.progress_store = ProgressStore(self.tmp.name)
+        server.learner_store = LearnerStore(self.tmp.name + "/learners")
         server.studio = None
         self.client = TestClient(server.app)
 
