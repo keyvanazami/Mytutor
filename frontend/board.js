@@ -717,6 +717,18 @@ function openPaperCamera() {
 
 // ---------- Tools ----------
 
+// Debug capture on (Debug open at Start): photos for the tutor also carry
+// the plain camera view, saved next to them (camera-NNN.jpg) so page
+// finding can be checked afterwards. Never sent to the model.
+let capturing = false;
+function withCameraView(msg) {
+  if (capturing) {
+    const camera = paperCamera.cameraFrame();
+    if (camera) msg.camera = camera;
+  }
+  return msg;
+}
+
 function dispatchTool(call) {
   if (call.name === PAPER_TOOL_NAME) {
     latency.photo();
@@ -726,7 +738,7 @@ function dispatchTool(call) {
       // the server keeps that reading (often nearly done) instead of
       // restarting it for this photo.
       const reuse = paperWatch.looksUnchanged();
-      wsSend({ type: "paper_frame", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", reuse });
+      wsSend(withCameraView({ type: "paper_frame", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", reuse }));
       paperWatch.sentElsewhere();
     }
     pushTranscript("tool", snap ? `lookAtPaper → ${snap.width}×${snap.height}` : "lookAtPaper → no camera");
@@ -844,7 +856,7 @@ const paperWatch = (() => {
     lastSentAt = performance.now();
     const msg = { type: "paper_update", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", nudge: false };
     if (recent.length) msg.recent = recent;
-    wsSend(msg);
+    wsSend(withCameraView(msg));
     watchStatus.textContent = `${sends} sent`;
     const extra = recent.length ? ` + ${recent.length} older` : "";
     pushTranscript("tool", `page sent ${snap.width}×${snap.height}${extra}`);
@@ -1234,6 +1246,7 @@ async function startSession() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   // Debug mode records the session server-side for prompt tuning.
   const capture = debugPanel.hidden ? "" : "&capture=1";
+  capturing = Boolean(capture);
   captureStatus.textContent = capture ? "starting…" : "off (open Debug before Start)";
   const voice = voiceSelect.hidden ? savedVoice() : voiceSelect.value;
   const voiceQ = voice ? `&voice=${encodeURIComponent(voice)}` : "";

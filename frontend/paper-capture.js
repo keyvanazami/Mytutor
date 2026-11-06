@@ -656,6 +656,14 @@ export class PaperCamera {
     return canvas;
   }
 
+  // What the camera sees (cropped, mirrored as set, not straightened or
+  // turned), as base64 JPEG, for the Debug capture's before/after pairs.
+  cameraFrame(maxSide = this.maxSide) {
+    const v = this.video;
+    if (!v || !v.videoWidth) return null;
+    return dataUrlToBase64(this.cropFrame(v, maxSide).toDataURL("image/jpeg", 0.8));
+  }
+
   cropFrame(v, maxSide = this.maxSide) {
     const { sx, sy, sw, sh } = cropRect(v.videoWidth, v.videoHeight, this.crop);
     const { width, height } = fitWithin(sw, sh, maxSide);

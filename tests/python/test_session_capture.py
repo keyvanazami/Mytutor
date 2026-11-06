@@ -169,6 +169,23 @@ class SessionCaptureTest(unittest.TestCase):
         end = self.records()[-1]
         self.assertEqual(end["photos"], 1)
 
+    def test_camera_view_saved_beside_the_photo(self):
+        cap = self.cap
+        cap.client_message(
+            {
+                "type": "paper_update",
+                "data": base64.b64encode(JPEG).decode(),
+                "camera": base64.b64encode(b"raw camera").decode(),
+                "mimeType": "image/jpeg",
+            }
+        )
+        cap.client_message({"type": "paper_update", "data": base64.b64encode(JPEG).decode()})  # no camera view
+        cap.close()
+        photos = [p for r in self.records() if r["type"] == "turn" for p in r["user"]["photos"]]
+        self.assertEqual(photos[0]["camera_file"], f"{cap.session_id}/camera-001.jpg")
+        self.assertEqual((Path(self.tmp.name) / photos[0]["camera_file"]).read_bytes(), b"raw camera")
+        self.assertNotIn("camera_file", photos[1])
+
     def test_interrupted_turn(self):
         self.cap.server_payload({"serverContent": {"outputTranscription": {"text": "So the"}}})
         self.cap.server_payload({"serverContent": {"interrupted": True}})

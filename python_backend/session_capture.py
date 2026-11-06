@@ -229,13 +229,24 @@ class SessionCapture:
         name = f"photo-{self.photos:03d}.jpg"
         self.photo_dir.mkdir(parents=True, exist_ok=True)
         (self.photo_dir / name).write_bytes(data)
-        return {
+        photo = {
             "file": f"{self.session_id}/{name}",
             "bytes": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),
             "mime_type": msg.get("mimeType") or "image/jpeg",
             "t_ms": self._ms(),
         }
+        # The plain camera view the page was found in (Debug capture
+        # only, frontend/board.js withCameraView): saved beside it.
+        try:
+            camera = base64.b64decode(msg.get("camera") or "")
+        except Exception:  # noqa: BLE001
+            camera = b""
+        if camera:
+            cam_name = f"camera-{self.photos:03d}.jpg"
+            (self.photo_dir / cam_name).write_bytes(camera)
+            photo["camera_file"] = f"{self.session_id}/{cam_name}"
+        return photo
 
     def _tool_response(self, msg: dict) -> None:
         call_id, name = msg.get("id"), msg.get("name")
