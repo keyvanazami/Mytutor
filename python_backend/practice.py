@@ -13,10 +13,9 @@ the student wants a topic the bank doesn't have, the tool tells the live
 tutor to write one in the same style and pass it back as ownProblem, so
 it still goes on the board the same way. No extra model call.
 
-The live model calls showPracticeMenu / givePracticeProblem (declared
-in tutor_mode.py). The browser passes those calls here (practice_request)
-and a tap on the board's picker comes as practice_pick; both are
-handled by tutor_session.py, which sends the board (practice_board) and
+The live model's showPracticeMenu / givePracticeProblem calls (declared
+in tutor_mode.py, answered in run_server_tools) and taps on the board's
+picker (practice_pick) are both handled by tutor_session.py, which sends the board (practice_board) and
 the tool result or note. Board shapes must match frontend/board-render.js
 (practiceBoard).
 

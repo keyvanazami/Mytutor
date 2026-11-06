@@ -19,12 +19,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from python_backend.tutor_mode import SERVER_TOOL_NAMES
+
 OUT_RATE_BYTES = 24000 * 2  # Gemini Live audio out: 24 kHz 16-bit mono
 CHUNK_MS = 100
 READ_WAIT_LIMIT = 30.0  # a page reading the student is still waiting on
 
+# Tools that change the board (the "board used" checks).
 BOARD_TOOLS = {"showOnBoard", "drawDiagram", "showManipulative", "explainWithAnimation", "clearBoard"}
-SERVER_TOOLS = {"showPracticeMenu", "givePracticeProblem", "setCourseUnit"}
+# Answered by the server itself; this fake board only notes them.
+SERVER_TOOLS = SERVER_TOOL_NAMES
 
 
 @dataclass
@@ -269,10 +273,8 @@ class BoardClient:
                        "note": "Photo of the student's paper sent as the next image input.",
                        "reason": args.get("reason")}
             await self.send({"type": "tool_response", "id": call_id, "name": name, "response": res})
-        elif name == "explainWithAnimation":
-            await self.send({"type": "animation_request", "id": call_id, "name": name, "args": args})
         elif name in SERVER_TOOLS:
-            await self.send({"type": "practice_request", "id": call_id, "name": name, "args": args})
+            pass  # the server answers these itself (tutor_mode.TOOLS)
         elif name in BOARD_TOOLS:
             res: dict = {"ok": True}
             if name == "drawDiagram":

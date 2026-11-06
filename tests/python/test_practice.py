@@ -235,15 +235,18 @@ class SessionHandlingTest(unittest.TestCase):
 
         async def go():
             for m in messages:
-                await relay.on_client_message(m)
+                if "functionCalls" in m:  # a tool call from the live model
+                    await relay.run_server_tools({"toolCall": m})
+                else:
+                    await relay.on_client_message(m)
 
         asyncio.run(go())
         return relay, sent
 
     def test_tool_call_shows_the_board_and_answers(self):
         relay, sent = self.run_messages(
-            {"type": "practice_request", "id": "c1", "name": MENU_TOOL_NAME, "args": {}},
-            {"type": "practice_request", "id": "c2", "name": PROBLEM_TOOL_NAME, "args": {"unit": "stats-4"}},
+            {"functionCalls": [{"id": "c1", "name": MENU_TOOL_NAME, "args": {}}]},
+            {"functionCalls": [{"id": "c2", "name": PROBLEM_TOOL_NAME, "args": {"unit": "stats-4"}}]},
         )
         self.assertEqual([m["board"]["kind"] for m in sent], ["practice_menu", "practice_problem"])
         ids = [r["id"] for r in relay.session.tool_responses]

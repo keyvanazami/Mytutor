@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import json
+import queue
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
@@ -263,6 +264,7 @@ class PrebuildSocketTest(unittest.TestCase):
         server.progress_store = ProgressStore(self.tmp.name)
         self.session = session = SimpleNamespace(texts=[], tool_responses=[])
         self.renders = []
+        self.model_calls = model_calls = queue.Queue()
 
         async def generate_content(*, model, contents, config):
             if isinstance(contents[0], str):  # problem identifier
@@ -280,8 +282,12 @@ class PrebuildSocketTest(unittest.TestCase):
                 session.tool_responses.extend(function_responses)
 
             async def receive(self):
-                await asyncio.sleep(3600)
-                yield {}
+                # The live model's tool calls, as the tests queue them.
+                while True:
+                    try:
+                        yield model_calls.get_nowait()
+                    except queue.Empty:
+                        await asyncio.sleep(0.005)
 
         class FakeAgent:
             client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
@@ -321,9 +327,13 @@ class PrebuildSocketTest(unittest.TestCase):
             time.sleep(0.02)
         self.fail("timed out")
 
+    def call_tool(self, call_id, args):
+        # The live model calls explainWithAnimation; the server answers it.
+        self.model_calls.put({"toolCall": {"functionCalls": [{"id": call_id, "name": ANIMATION_TOOL_NAME, "args": args}]}})
+
     def ask(self, ws, call_id):
         args = {"concept": "two-step equations", "plan": "prepared", "whyStuck": "two hints", "usePrepared": True}
-        ws.send_text(json.dumps({"type": "animation_request", "id": call_id, "name": ANIMATION_TOOL_NAME, "args": args}))
+        self.call_tool(call_id, args)
 
     def test_reading_prepares_then_plays_at_once(self):
         with self.client.websocket_connect("/ws?mode=tutor") as ws:
@@ -395,7 +405,7 @@ class PrebuildSocketTest(unittest.TestCase):
             self.next_of(ws, "animation_prebuild", state="ready")
             args = {"concept": "The power rule in differentiation", "plan": "exponent moves to the front",
                     "whyStuck": "recap", "usePrepared": True}
-            ws.send_text(json.dumps({"type": "animation_request", "id": "p1", "name": ANIMATION_TOOL_NAME, "args": args}))
+            self.call_tool("p1", args)
             ready = self.next_of(ws, "animation_ready")
             self.assertEqual(ready["concept"], "The power rule in differentiation")
             self.assertIn("not used", ready["why"])

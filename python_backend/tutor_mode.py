@@ -468,10 +468,26 @@ def focus_back_text(away_sec: int) -> str:
     )
 
 
-# Board tools: the ones that put something new on the board.
-BOARD_TOOL_NAMES = frozenset(
-    {"showOnBoard", "drawDiagram", "showManipulative", ANIMATION_TOOL_NAME, MENU_TOOL_NAME, PROBLEM_TOOL_NAME}
-)
+# Every tutor tool: who runs it and whether it counts as using the board
+# (two turns without one bring the board reminder). The browser runs the
+# board tools and lookAtPaper and answers them with tool_response; the
+# server runs the rest as soon as the model calls them (tutor_session
+# run_server_tools), and the browser only notes them in its transcript.
+# frontend/board.js dispatchTool must agree with the "browser" rows.
+TOOLS: dict[str, tuple[str, bool]] = {
+    # name: (runs on, board use)
+    "lookAtPaper": ("browser", False),
+    "showOnBoard": ("browser", True),
+    "drawDiagram": ("browser", True),
+    "showManipulative": ("browser", True),
+    "clearBoard": ("browser", False),
+    ANIMATION_TOOL_NAME: ("server", True),
+    MENU_TOOL_NAME: ("server", True),
+    PROBLEM_TOOL_NAME: ("server", True),
+    COURSE_UNIT_TOOL_NAME: ("server", False),
+}
+BOARD_TOOL_NAMES = frozenset(name for name, (_where, board) in TOOLS.items() if board)
+SERVER_TOOL_NAMES = frozenset(name for name, (where, _board) in TOOLS.items() if where == "server")
 # Tutor turns without a board tool before the next page note carries a
 # reminder. Live models drift away from the system prompt over a long
 # session; riding on the note costs no extra turn.

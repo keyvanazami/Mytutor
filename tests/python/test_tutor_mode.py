@@ -127,6 +127,28 @@ class TutorModeTest(unittest.TestCase):
         self.assertIn("instructions=instructions, tools=tools", src)
 
 
+class ToolTableTest(unittest.TestCase):
+    """tutor_mode.TOOLS covers every declared tool, and the board page
+    agrees on which ones the server runs."""
+
+    def test_table_matches_declarations(self):
+        from python_backend.tutor_mode import TOOLS, build_tutor_tool_declarations
+
+        declared = {fd.name for t in build_tutor_tool_declarations(animations=True) for fd in t.function_declarations}
+        self.assertEqual(set(TOOLS), declared)
+
+    def test_board_page_leaves_server_tools_to_the_server(self):
+        import re
+        from pathlib import Path
+
+        from python_backend.tutor_mode import SERVER_TOOL_NAMES
+
+        src = (Path(__file__).resolve().parents[2] / "frontend" / "board.js").read_text(encoding="utf-8")
+        m = re.search(r"const SERVER_TOOLS = new Set\(\[([^\]]*)\]\)", src)
+        self.assertIsNotNone(m)
+        self.assertEqual(set(re.findall(r'"([A-Za-z]+)"', m.group(1))), set(SERVER_TOOL_NAMES))
+
+
 if __name__ == "__main__":
     unittest.main()
 

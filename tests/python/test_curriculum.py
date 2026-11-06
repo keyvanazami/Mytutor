@@ -263,14 +263,17 @@ class TutorWiringTest(unittest.TestCase):
 
         async def go():
             for m in messages:
-                await relay.on_client_message(m)
+                if "functionCalls" in m:  # a tool call from the live model
+                    await relay.run_server_tools({"toolCall": m})
+                else:
+                    await relay.on_client_message(m)
 
         asyncio.run(go())
         return relay, sent
 
     def test_session_answers_set_course_unit(self):
         relay, sent = self._run(
-            {"type": "practice_request", "id": "g1", "name": TOOL_NAME, "args": {"course": "AP Precalculus", "unit": "2"}},
+            {"functionCalls": [{"id": "g1", "name": TOOL_NAME, "args": {"course": "AP Precalculus", "unit": "2"}}]},
         )
         self.assertEqual(sent, [])  # no board
         [resp] = relay.session.tool_responses

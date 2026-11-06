@@ -1,6 +1,7 @@
 """Manim animations for a stuck student (animations.py + tutor_mode)."""
 import asyncio
 import inspect
+import queue
 import tempfile
 import unittest
 from pathlib import Path
@@ -205,6 +206,7 @@ class AnimationSocketTest(unittest.TestCase):
         server.progress_store = ProgressStore(self.tmp.name)
         self.session = session = SimpleNamespace(texts=[], tool_responses=[])
         self.gate = None
+        self.model_calls = model_calls = queue.Queue()
 
         class FakeSession:
             async def send_client_content(self, *, turns, turn_complete=True):
@@ -217,8 +219,12 @@ class AnimationSocketTest(unittest.TestCase):
                 session.tool_responses.extend(function_responses)
 
             async def receive(self):
-                await asyncio.sleep(3600)
-                yield {}
+                # The live model's tool calls, as the tests queue them.
+                while True:
+                    try:
+                        yield model_calls.get_nowait()
+                    except queue.Empty:
+                        await asyncio.sleep(0.005)
 
         self.flags = {}
 
@@ -269,7 +275,8 @@ class AnimationSocketTest(unittest.TestCase):
 
     def request(self, ws, call_id, concept):
         args = {"concept": concept, "plan": "cut a bar", "avoid": "8/2=4", "whyStuck": "two hints"}
-        self.send(ws, {"type": "animation_request", "id": call_id, "name": ANIMATION_TOOL_NAME, "args": args})
+        # The live model calls the tool; the server answers it itself.
+        self.model_calls.put({"toolCall": {"functionCalls": [{"id": call_id, "name": ANIMATION_TOOL_NAME, "args": args}]}})
 
     def test_answers_at_once_then_plays_and_tells_the_tutor(self):
         with self.client.websocket_connect("/ws?mode=tutor") as ws:

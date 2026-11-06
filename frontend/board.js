@@ -793,6 +793,9 @@ function withCameraView(msg) {
   return msg;
 }
 
+// Tools the server runs (python_backend/tutor_mode.py TOOLS, "server").
+const SERVER_TOOLS = new Set(["explainWithAnimation", "showPracticeMenu", "givePracticeProblem", "setCourseUnit"]);
+
 function dispatchTool(call) {
   if (call.name === PAPER_TOOL_NAME) {
     latency.photo();
@@ -843,24 +846,17 @@ function dispatchTool(call) {
     pushTranscript("tool", `showManipulative(${m.kind}: ${call.args?.value ?? ""})`);
     return { id: call.id, name: call.name, response: { ok: true } };
   }
-  if (call.name === "explainWithAnimation") {
-    // The server answers this call itself (right away) and draws the
-    // animation in the background; see animation_* messages below.
-    wsSend({ type: "animation_request", id: call.id, name: call.name, args: call.args ?? {} });
-    pushTranscript("tool", `explainWithAnimation(${call.args?.concept ?? ""})`);
-    return null;
-  }
-  if (call.name === "showPracticeMenu" || call.name === "givePracticeProblem" || call.name === "setCourseUnit") {
-    // Practice mode: the server picks the menu or problem, sends the
-    // board (practice_board) and answers the call itself. setCourseUnit
-    // (AP course and unit, python_backend/curriculum.py) goes the same way.
-    wsSend({ type: "practice_request", id: call.id, name: call.name, args: call.args ?? {} });
+  if (SERVER_TOOLS.has(call.name)) {
+    // The server answers these itself as soon as the model calls them
+    // (python_backend/tutor_mode.py TOOLS) and sends the board or the
+    // animation_* messages; here they only go in the transcript.
     const a = call.args ?? {};
-    if (call.name === "setCourseUnit") {
-      pushTranscript("tool", `setCourseUnit(${a.course ?? ""}, ${a.unit ?? ""})`);
-      return null;
-    }
-    pushTranscript("tool", `${call.name}(${a.unit ?? a.course ?? ""}${a.topic ? `, ${a.topic}` : ""}${a.difficulty ? `, ${a.difficulty}` : ""})`);
+    const detail = call.name === "explainWithAnimation"
+      ? a.concept ?? ""
+      : call.name === "setCourseUnit"
+        ? `${a.course ?? ""}, ${a.unit ?? ""}`
+        : `${a.unit ?? a.course ?? ""}${a.topic ? `, ${a.topic}` : ""}${a.difficulty ? `, ${a.difficulty}` : ""}`;
+    pushTranscript("tool", `${call.name}(${detail})`);
     return null;
   }
   if (call.name === "clearBoard") {

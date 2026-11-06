@@ -32,7 +32,7 @@ from types import SimpleNamespace
 
 from python_backend.paper_reader import pending_note
 from python_backend.progress_store import ProgressStore
-from python_backend.tutor_mode import BOARD_REMINDER, VISUAL_HELP_REMINDER
+from python_backend.tutor_mode import SERVER_TOOL_NAMES, BOARD_REMINDER, VISUAL_HELP_REMINDER
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CAPTURE = FIXTURES / "capture-20261103T020941Z.jsonl"
@@ -242,8 +242,8 @@ class CaptureReplayTest(unittest.TestCase):
                 send({"type": "paper_frame", "data": data, "mimeType": "image/jpeg", "reuse": reuse})
                 send({"type": "tool_response", "id": call["id"], "name": "lookAtPaper",
                       "response": {"ok": True}})
-            elif call["name"] == "explainWithAnimation":
-                send({"type": "animation_request", "id": call["id"], "args": call["args"]})
+            elif call["name"] in SERVER_TOOL_NAMES:
+                pass  # answered by the server itself from the toolCall
             else:
                 send({"type": "tool_response", "id": call["id"], "name": call["name"],
                       "response": {"ok": True}})

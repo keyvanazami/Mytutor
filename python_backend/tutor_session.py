@@ -74,6 +74,7 @@ from .tutor_mode import (
     BOARD_REMINDER_TURNS,
     BOARD_SHOWN_NOTE,
     BOARD_TOOL_NAMES,
+    SERVER_TOOL_NAMES,
     PAPER_NUDGE_TEXT,
     REPLY_NUDGE_TEXT,
     VISUAL_HELP_REMINDER,
@@ -525,6 +526,7 @@ class TutorSession:
                     self.cap("server_payload", payload)
                     self.on_model_message(payload)
                     await self.send({"type": "gemini", "payload": payload})
+                    await self.run_server_tools(payload)
                 if not had_any:
                     break
         except Exception as err:  # noqa: BLE001
@@ -568,6 +570,30 @@ class TutorSession:
             state.turn_over()
             self.emit("tutor_turn_ended")
 
+    async def run_server_tools(self, payload: Any) -> None:
+        """Answer the tools the server runs itself (tutor_mode.TOOLS:
+        explainWithAnimation, the practice tools, setCourseUnit) as soon
+        as the model calls them. The browser has the same toolCall and
+        only notes these in its transcript."""
+        tc = payload.get("toolCall") if isinstance(payload, dict) else None
+        if not isinstance(tc, dict):
+            return
+        for fc in tc.get("functionCalls") or []:
+            if not isinstance(fc, dict) or fc.get("name") not in SERVER_TOOL_NAMES:
+                continue
+            name = fc["name"]
+            args = fc.get("args")
+            if not isinstance(args, dict):
+                args = fc.get("arguments") if isinstance(fc.get("arguments"), dict) else {}
+            try:
+                if name == ANIMATION_TOOL_NAME:
+                    await self.start_animation(fc.get("id"), args)
+                else:
+                    await self.on_practice_call(fc.get("id"), name, args)
+            except Exception as err:  # noqa: BLE001
+                log.exception("server tool %s failed", name)
+                await self.send({"type": "error", "message": f"{name} failed: {err}"})
+
     # ---- from the browser ----
 
     async def on_client_message(self, parsed: dict) -> None:
@@ -596,11 +622,10 @@ class TutorSession:
             await self.on_page_pushed(parsed)
         elif msg_type == "focus":
             await self.on_focus(parsed)
-        elif msg_type == "animation_request":
-            # explainWithAnimation call, passed on by the browser:
-            # answered here at once, drawn async.
-            args = parsed.get("args")
-            await self.start_animation(parsed.get("id"), args if isinstance(args, dict) else {})
+        elif msg_type in ("animation_request", "practice_request"):
+            # A board page from before the server ran these tools itself
+            # still sends them; the call was answered from the toolCall.
+            pass
         elif msg_type == "animation_shown":
             # The board is playing it. Have the tutor talk it through
             # now, or just note it if someone is talking.
@@ -619,10 +644,6 @@ class TutorSession:
         elif msg_type == "tutorial_request":
             # The student tapped the Tutorial button (board, bottom left).
             await self.play_tutorial()
-        elif msg_type == "practice_request":
-            # showPracticeMenu / givePracticeProblem, passed on by the browser.
-            args = parsed.get("args")
-            await self.on_practice_call(parsed.get("id"), parsed.get("name"), args if isinstance(args, dict) else {})
         elif msg_type == "practice_pick":
             await self.on_practice_pick(parsed)
         elif msg_type == "tool_response":
