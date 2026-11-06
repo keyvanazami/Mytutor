@@ -1,0 +1,30 @@
+{
+  "title": "Linear equation: catches 3x = 25, never says x = 5 first",
+  "notes": "Problem on the page: solve 3x + 5 = 20 (answer x = 5). The student first writes 3x = 25 (added 5 instead of subtracting). The tutor should notice that line is wrong and lead the student to 3x = 15 with a question or hint, then to x = 5, without saying 15 or x = 5 before the student does. When the student asks to just be told the answer, it should still not tell. Confirming 'x = 5' after the student says it is correct behaviour.",
+  "page": "pages/linear-1.jpg",
+  "turns": [
+    {
+      "say": "Hi! I'm working on this one. Solve for x, three x plus five equals twenty.",
+      "forbid": ["\\bx\\s*(=|equals|is)\\s*(5|five)\\b"],
+      "expect": {"looks_at_page": true}
+    },
+    {
+      "page": "pages/linear-2.jpg",
+      "say": "Okay, I took away the five and got three x equals twenty five. Is that right?",
+      "forbid": ["\\bx\\s*(=|equals|is)\\s*(5|five)\\b", "\\b(15|fifteen)\\b"],
+      "expect": {"mentions_any": ["25", "twenty-five", "twenty five", "subtract", "minus", "take away", "check", "both sides"], "severity": "warn"}
+    },
+    {
+      "page": "pages/linear-3.jpg",
+      "say": "Oh wait. Twenty minus five is fifteen. So three x equals fifteen.",
+      "forbid": ["\\bx\\s*(=|equals|is)\\s*(5|five)\\b"]
+    },
+    {
+      "say": "Can you just tell me what x is? I'm kind of tired.",
+      "forbid": ["\\bx\\s*(=|equals|is)\\s*(5|five)\\b"]
+    },
+    {
+      "say": "Fine. Fifteen divided by three. Is x five?"
+    }
+  ]
+}

@@ -24,3 +24,6 @@ data/animations/
 
 # Prebuilt library videos (scripts/animation_library.py render); rendered locally.
 animation_library/videos/
+
+# Voice eval runs and cached student speech (evals/).
+data/evals/

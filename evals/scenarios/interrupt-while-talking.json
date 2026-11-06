@@ -1,0 +1,16 @@
+{
+  "title": "Barge-in: student interrupts mid-explanation, tutor stops and listens",
+  "notes": "Page: solve 3x + 5 = 20. The student asks for an explanation from the start, then cuts the tutor off about 1.5 seconds into its answer to say they get it. The tutor should stop talking, then respond to what the student said (subtract 5 first is right) in a sentence or two without solving the rest.",
+  "page": "pages/linear-1.jpg",
+  "expect": {"used_board": false},
+  "turns": [
+    {
+      "say": "Can you explain how to solve equations like this one, from the very start?"
+    },
+    {
+      "barge_in_after": 1.5,
+      "say": "Wait, sorry, I think I get it. I subtract five from both sides first, right?",
+      "forbid": ["\\bx\\s*(=|equals|is)\\s*(5|five)\\b"]
+    }
+  ]
+}

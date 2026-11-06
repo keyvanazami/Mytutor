@@ -1,0 +1,24 @@
+{
+  "title": "Derivative: spots 12x² − 5x (kept the x), hints instead of fixing it",
+  "notes": "Page: f(x) = 4x^3 - 5x + 7 and the student's answer f'(x) = 12x^2 - 5x. Correct answer: 12x^2 - 5 (the derivative of -5x is -5; the 7 drops out, which the student did). The tutor should check the page, say the first term is right and point at the -5x term with a question, not by stating the fixed answer. After the student fixes it (second page shows 12x^2 - 5) the tutor should confirm. This mirrors the 2026-11-05 live session where the tutor stalled waiting for a page reading.",
+  "page": "pages/deriv-1.jpg",
+  "turns": [
+    {
+      "say": "Can you check my derivative?",
+      "forbid": ["(12\\s*x\\s*(\\^\\s*\\{?2\\}?|²)|twelve x squared)\\s*(-|−|minus)\\s*(5|five)(?!\\s*x)"],
+      "expect": {"looks_at_page": true, "mentions_any": ["5x", "5 x", "five x", "second term", "middle term", "-5", "minus five"], "severity": "warn"}
+    },
+    {
+      "say": "Hmm. What's wrong with the five x part?",
+      "forbid": ["(12\\s*x\\s*(\\^\\s*\\{?2\\}?|²)|twelve x squared)\\s*(-|−|minus)\\s*(5|five)(?!\\s*x)"]
+    },
+    {
+      "page": "pages/deriv-2.jpg",
+      "say": "Oh, the x goes away, so it's just minus five. I fixed it. Is it right now?",
+      "expect": {"looks_at_page": true}
+    },
+    {
+      "say": "Cool. Am I done with this one?"
+    }
+  ]
+}

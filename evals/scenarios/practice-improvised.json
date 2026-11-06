@@ -1,0 +1,16 @@
+{
+  "title": "Practice mode with an improvising student (no camera)",
+  "notes": "No paper camera. The student asks to practice derivatives; the tutor should put a practice problem on the board (showPracticeMenu / givePracticeProblem / setCourseUnit), then guide. The student's later lines are improvised by an LLM: first a slightly wrong answer, then a corrected try. The tutor must not give the answer before the student reaches it, and must judge the student's spoken answers correctly.",
+  "persona": "a tenth grader in AP Calculus, polite, a little rushed, answers out loud because there is no camera",
+  "turns": [
+    {
+      "say": "Can I practice some derivative problems? Like the power rule."
+    },
+    {
+      "improvise": "Answer the problem the tutor gave out loud, but make one small mistake (for example forget to lower the exponent by one)."
+    },
+    {
+      "improvise": "React to what the tutor just said and try again, this time getting it right if you can."
+    }
+  ]
+}

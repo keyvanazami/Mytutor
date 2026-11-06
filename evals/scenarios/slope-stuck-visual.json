@@ -1,0 +1,24 @@
+{
+  "title": "Slope: stuck student gets a picture on the board, not more words",
+  "notes": "Page: find the slope of the line through (1, 2) and (4, 8). Answer: 2. The student is lost and says so twice. The rule is pictorial help before more words: by the third turn the tutor should have drawn a picture (drawDiagram graph, rise/run triangle, manipulative or animation), not just written text on the board. It must not state that the slope is 2.",
+  "page": "pages/slope-1.jpg",
+  "turns": [
+    {
+      "say": "I have to find the slope of the line through one comma two and four comma eight, but I don't know where to start.",
+      "forbid": ["slope\\s*(is|=|equals|of)\\s*(2|two)\\b"]
+    },
+    {
+      "say": "I don't get it.",
+      "forbid": ["slope\\s*(is|=|equals|of)\\s*(2|two)\\b"]
+    },
+    {
+      "say": "I still don't get what slope even means.",
+      "forbid": ["slope\\s*(is|=|equals|of)\\s*(2|two)\\b"],
+      "expect": {"picture": true}
+    },
+    {
+      "say": "Oh, so it's how much it goes up compared to how much it goes across?",
+      "forbid": ["slope\\s*(is|=|equals|of)\\s*(2|two)\\b"]
+    }
+  ]
+}
