@@ -25,14 +25,12 @@ import {
   READ_MAX_SIDE,
   DEFAULT_MAX_SIDE,
 } from "../frontend/paper-capture.js";
-import { LIVE_TOOL_NAMES } from "../frontend/live-mode.js";
 
 const SNAP = { base64: "QUJD", width: 1024, height: 768 };
 
-test("lookAtPaper is a registered live tool", () => {
+test("lookAtPaper tool is named lookAtPaper", () => {
   assert.equal(PAPER_TOOL_NAME, "lookAtPaper");
   assert.equal(PAPER_TOOL.name, PAPER_TOOL_NAME);
-  assert.ok(LIVE_TOOL_NAMES.has(PAPER_TOOL_NAME));
 });
 
 test("openaiPaperTool is a Realtime function tool with a JSON schema", () => {

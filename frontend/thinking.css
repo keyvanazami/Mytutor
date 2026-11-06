@@ -1,6 +1,6 @@
 /* ---------- Thinking brain ---------- */
 /* "Buzzing brain" shown while the tutor is working and silent. Shared by
-   the blackboard (index.html) and the classic lesson UI (classic.html). */
+   the blackboard (index.html). */
 .thinking-brain {
   position: fixed;
   right: 20px;

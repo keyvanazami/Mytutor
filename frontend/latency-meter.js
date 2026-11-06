@@ -6,7 +6,7 @@
 //   writing: a nudge to comment on fresh writing -> first tutor audio
 //            after it (the board no longer sends these)
 // Samples are kept (capped) so a few sessions' worth can be summarised or
-// downloaded. Turned off from the debug panel; see app.js.
+// downloaded. Turned off from the debug panel; see board.js.
 //
 // Pure and DOM-free so it can be unit tested.
 

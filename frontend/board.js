@@ -11,7 +11,7 @@
 // The top bar has the tutor's voice and the Avatar menu (pick the tutor's
 // character or hide it; the avatar sits bottom-left).
 // Everything else (transcript, event log, camera, voice model) lives in
-// the debug panel. The old lesson UI is still at /classic.html.
+// the debug panel.
 
 import { createEchoGuard, createSilenceGate } from "/silence-gate.js";
 import { createThinkingTracker } from "/thinking.js";
@@ -23,7 +23,7 @@ import {
   geminiPaperToolResponse,
   listPaperCameras,
 } from "/paper-capture.js";
-import { extractToolCalls } from "/live-mode.js";
+import { extractToolCalls } from "/tool-calls.js";
 import {
   animationBoard,
   boardToReturnTo,

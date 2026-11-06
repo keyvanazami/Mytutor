@@ -1,6 +1,6 @@
 // Browser glue for the latency stopwatch (frontend/latency-meter.js):
 // the on/off checkbox, the median/p90 line, Download and Clear, and
-// localStorage. Used by the board (index.html) and the classic UI.
+// localStorage. Used by the board (index.html).
 //
 // Times end of student speech -> first tutor audio, and lookAtPaper call
 // -> first audio after the photo (and a "done writing" nudge -> first

@@ -2,8 +2,8 @@
 //
 // Tracks whether the tutor is "thinking": the student finished talking
 // (or a photo / tool round trip is in flight, or a lesson is building)
-// and no tutor audio is playing yet. app.js feeds it events; the tracker
-// reports changes through `onChange(thinking, reason)`, which app.js turns
+// and no tutor audio is playing yet. board.js feeds it events; the tracker
+// reports changes through `onChange(thinking, reason)`, which board.js turns
 // into the buzzing-brain indicator and a `tutor:thinking` DOM event that
 // other features (e.g. a latency stopwatch) can listen to.
 //
