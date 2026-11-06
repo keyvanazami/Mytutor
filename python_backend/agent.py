@@ -23,6 +23,7 @@ from google import genai
 from google.genai import types
 
 from .live_resume import open_resumable
+from .retry import retry_async
 from .live_tools import (
     build_debate_system_instruction,
     build_debate_tool_declarations,
@@ -120,6 +121,14 @@ class LessonAgent:
         self.api_key = api_key
         self.client = genai.Client(api_key=api_key)
         self.live_model = live_model
+
+    async def generate(self, model: str, prompt: str) -> str:
+        """Plain-text Gemini call (the parent progress report). Transient
+        failures (429 / 5xx / timeouts) are retried with backoff."""
+        response = await retry_async(
+            lambda: self.client.aio.models.generate_content(model=model, contents=prompt)
+        )
+        return response.text or ""
 
     # ---------- Live session ----------
 

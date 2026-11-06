@@ -246,5 +246,26 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(full["analysis"]["subject"], "Math")
 
 
+class AgentGenerateTest(unittest.TestCase):
+    """The report's model call (server._save_progress_report) goes through
+    the live-model client's plain generate()."""
+
+    def test_generate_returns_the_reply_text(self):
+        from types import SimpleNamespace
+
+        from python_backend import agent as agent_mod
+
+        seen = []
+
+        async def generate_content(*, model, contents):
+            seen.append((model, contents))
+            return SimpleNamespace(text="report json")
+
+        a = agent_mod.LessonAgent("test-key")
+        a.client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        self.assertEqual(asyncio.run(a.generate("m", "p")), "report json")
+        self.assertEqual(seen, [("m", "p")])
+
+
 if __name__ == "__main__":
     unittest.main()
