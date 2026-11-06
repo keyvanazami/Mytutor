@@ -1027,3 +1027,11 @@ a:focus-visible {
   font-size: 0.85em;
   color: var(--chalk);
 }
+
+/* LaTeX in the voice caption and Debug transcript (renderSpokenText):
+   same colour and size as the words around it. */
+.caption-text .board-inline-math .katex,
+.transcript .board-inline-math .katex {
+  color: inherit;
+  font-size: 1em;
+}
