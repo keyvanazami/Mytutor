@@ -3,9 +3,6 @@ node_modules/
 .env*
 *.log
 .DS_Store
-# Durable storage for the LessonStore (default DiskLessonStore writes here).
-# Override location via LESSON_STORE_DIR.
-saved-lessons/
 # Python cache from python_backend/.
 __pycache__/
 *.pyc

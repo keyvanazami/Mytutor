@@ -3,11 +3,6 @@
 Routes:
   GET  /healthz                                 — health probe
   GET  /api/practice/catalog                    — practice course/unit pickers
-  GET  /paragraphs.json                         — static paragraph fixture
-  GET  /api/research?q=&sources=                — Wikipedia/arXiv/OpenAlex
-  GET  /api/sources                             — registry for the UI
-  POST /api/lesson                              — full pipeline
-  GET  /lessons/:lessonId/visuals/paragraph-:idx.js
   WS   /ws                                      — Live API relay
                                                   (?provider=openai → GPT Realtime,
                                                    &capture=1 → session_capture)
@@ -27,7 +22,6 @@ import asyncio
 import json
 import logging
 import os
-import secrets
 import zipfile
 from collections import OrderedDict
 from contextlib import asynccontextmanager
@@ -35,8 +29,8 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi import FastAPI, HTTPException, Request, WebSocket
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .agent import DEFAULT_LIVE_MODEL, LessonAgent
@@ -47,8 +41,6 @@ from .animations import (
     build_studio,
     is_valid_key,
 )
-from .lesson import DEFAULT_LESSON_MODEL, normalize_level
-from .lesson_store import create_lesson_store
 from .live_tools import (
     build_debate_system_instruction,
     build_debate_tool_declarations,
@@ -75,8 +67,6 @@ from .tutor_mode import (
 from .tutor_session import TutorSession
 from .session_capture import SessionCapture, capture_dir, is_valid_session_id, list_captures
 from .feedback_store import feedback_file, list_feedback, save_feedback
-from .research import SOURCE_IDS, SOURCE_LABELS, normalize_source_ids
-from .visual_generator import DEFAULT_VISUAL_MODEL
 
 log = logging.getLogger("python_backend.server")
 
@@ -89,52 +79,23 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 API_KEY = os.environ.get("GEMINI_API_KEY")
 if not API_KEY:
     log.warning(
-        "[server] GEMINI_API_KEY is not set. Gemini sessions and /api/lesson will fail."
+        "[server] GEMINI_API_KEY is not set. Gemini sessions will fail."
     )
 
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
-MAX_LESSONS = 8
-TOPIC_CAP = 200
 # In-memory lesson cache. OrderedDict gives us insertion-order + O(1) move/popitem.
 lessons: "OrderedDict[str, dict]" = OrderedDict()
 # Set of currently-connected WebSockets — used for broadcasting lesson_progress.
 live_clients: set[WebSocket] = set()
 # Single shared agent instance per process.
 agent: LessonAgent | None = None
-# Pluggable persistence layer (swappable via LESSON_STORE env). See
-# python_backend/lesson_store.py — defaults to a disk-backed store under
-# ./saved-lessons. Cache (above) is volatile; this is durable.
-lesson_store = create_lesson_store()
 # Parent progress reports (opt-in from /parent.html). See progress_store.py.
 progress_store = ProgressStore()
 # Report builds run after the tutor WS closes; hold refs so they aren't GC'd.
 _report_tasks: set[asyncio.Task] = set()
 # Manim animations for the tutor (None when manim isn't installed).
 studio: AnimationStudio | None = None
-
-
-def _evict_if_needed() -> None:
-    while len(lessons) > MAX_LESSONS:
-        lessons.popitem(last=False)
-
-
-def _new_lesson_id() -> str:
-    return secrets.token_hex(6)  # 12 hex chars, matches JS
-
-
-async def _broadcast_progress(phase: str, message: str, extra: dict[str, Any] | None = None) -> None:
-    payload = json.dumps(
-        {"type": "lesson_progress", "phase": phase, "message": message, **(extra or {})}
-    )
-    dead: list[WebSocket] = []
-    for ws in live_clients:
-        try:
-            await ws.send_text(payload)
-        except Exception:  # noqa: BLE001
-            dead.append(ws)
-    for ws in dead:
-        live_clients.discard(ws)
 
 
 @asynccontextmanager
@@ -151,13 +112,7 @@ async def _lifespan(_app: FastAPI):
         DEFAULT_OPENAI_REALTIME_MODEL,
         "" if OPENAI_API_KEY else " (OPENAI_API_KEY not set)",
     )
-    log.info("[server] lesson model: %s", DEFAULT_LESSON_MODEL)
-    log.info("[server] visual model: %s", DEFAULT_VISUAL_MODEL)
-    try:
-        yield
-    finally:
-        if agent is not None:
-            await agent.aclose()
+    yield
 
 
 app = FastAPI(lifespan=_lifespan)
@@ -223,212 +178,6 @@ async def healthz() -> dict:
 async def practice_catalog() -> dict:
     """Course and unit picker boards for the top bar's Courses menu."""
     return catalog_boards()
-
-
-@app.get("/paragraphs.json")
-async def paragraphs_json() -> FileResponse:
-    return FileResponse(PROJECT_ROOT / "paragraphs.json", media_type="application/json")
-
-
-# ---------- /api/sources ----------
-
-@app.get("/api/sources")
-async def api_sources() -> dict:
-    return {
-        "sources": [{"id": sid, "label": SOURCE_LABELS[sid]} for sid in SOURCE_IDS],
-        "default": list(SOURCE_IDS),
-    }
-
-
-# ---------- /api/research ----------
-
-@app.get("/api/research")
-async def api_research(
-    q: str = Query(default=""),
-    sources: str | None = Query(default=None),
-) -> JSONResponse:
-    query = (q or "")[:TOPIC_CAP].strip()
-    if not query:
-        return JSONResponse({"error": "missing query parameter `q`"}, status_code=400)
-    requested = sources.split(",") if isinstance(sources, str) else None
-    source_ids = normalize_source_ids(requested)
-    if agent is None:
-        # Research endpoints don't need the API key, but we want the pooled
-        # HTTP client. Fall back to a one-shot agent-less call.
-        from .research import gather_sources as _gather
-
-        try:
-            payload = await _gather(query, sources=source_ids)
-        except Exception as err:  # noqa: BLE001
-            return JSONResponse({"error": str(err)}, status_code=500)
-    else:
-        try:
-            payload = await agent.gather_sources(query, source_ids=source_ids)
-        except Exception as err:  # noqa: BLE001
-            return JSONResponse({"error": str(err)}, status_code=500)
-    return JSONResponse({"query": query, "sources": source_ids, **payload})
-
-
-# ---------- /api/lesson ----------
-
-@app.post("/api/lesson")
-async def api_lesson(request: Request) -> JSONResponse:
-    if agent is None:
-        return JSONResponse(
-            {"error": "Server has no GEMINI_API_KEY configured."}, status_code=503
-        )
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        body = {}
-    topic = str((body or {}).get("topic") or "")[:TOPIC_CAP].strip()
-    if not topic:
-        return JSONResponse({"error": "missing or empty `topic`"}, status_code=400)
-    level = normalize_level((body or {}).get("level"))
-    source_ids = normalize_source_ids((body or {}).get("sources"))
-
-    lesson_id = _new_lesson_id()
-
-    async def progress(phase: str, message: str, extra: dict[str, Any]) -> None:
-        merged = {"lessonId": lesson_id, **extra}
-        await _broadcast_progress(phase, message, merged)
-
-    try:
-        result = await agent.build_lesson(
-            topic, level=level, source_ids=source_ids, on_progress=progress
-        )
-    except Exception as err:  # noqa: BLE001
-        msg = str(err)
-        log.error("[server] /api/lesson failed: %s", msg)
-        await _broadcast_progress("error", f"Build failed: {msg}", {"lessonId": lesson_id})
-        return JSONResponse({"error": msg}, status_code=500)
-
-    lessons[lesson_id] = {
-        "topic": result["topic"],
-        "paragraphs": result["paragraphs"],
-        "sources": result["sources"],
-        "sourceIds": result["source_ids"],
-        "level": result["level"],
-        "visuals": result["visuals"],
-        "visual_kinds": result["visual_kinds"],
-        "quiz": result.get("quiz") or None,
-    }
-    _evict_if_needed()
-
-    await _broadcast_progress("done", "Lesson ready.", {"lessonId": lesson_id})
-
-    return JSONResponse(
-        {
-            "lessonId": lesson_id,
-            "topic": result["topic"],
-            "paragraphs": result["paragraphs"],
-            "sources": result["sources"],
-            "sourceIds": result["source_ids"],
-            "model": result["model"],
-            "level": result["level"],
-            "quiz": result.get("quiz") or None,
-            "critique": result.get("critique"),
-            "runId": (result.get("run_log") or {}).get("run_id"),
-        }
-    )
-
-
-# ---------- /api/saved-lessons ----------
-#
-# Persistence endpoints (durable). Wire-compatible with the JS backend.
-# The runtime in-memory `lessons` cache stays the source of truth for
-# the visual route; Save copies cache → store, Load copies store → cache.
-
-
-@app.get("/api/saved-lessons")
-async def list_saved_lessons() -> JSONResponse:
-    try:
-        items = await lesson_store.list()
-    except Exception as err:  # noqa: BLE001
-        return JSONResponse({"error": str(err)}, status_code=500)
-    return JSONResponse({"items": items})
-
-
-@app.post("/api/saved-lessons/{lesson_id}")
-async def save_lesson(lesson_id: str) -> JSONResponse:
-    lesson = lessons.get(lesson_id)
-    if not lesson:
-        return JSONResponse(
-            {"error": "lesson not in memory; rebuild before saving"},
-            status_code=404,
-        )
-    try:
-        manifest = await lesson_store.save(lesson_id, lesson)
-    except Exception as err:  # noqa: BLE001
-        return JSONResponse({"error": str(err)}, status_code=500)
-    return JSONResponse(manifest)
-
-
-@app.get("/api/saved-lessons/{lesson_id}")
-async def load_saved_lesson(lesson_id: str) -> JSONResponse:
-    try:
-        lesson = await lesson_store.load(lesson_id)
-    except Exception as err:  # noqa: BLE001
-        return JSONResponse({"error": str(err)}, status_code=500)
-    if not lesson:
-        return JSONResponse({"error": "saved lesson not found"}, status_code=404)
-    # Restore to cache so /lessons/:id/visuals/... keeps serving from memory.
-    lessons[lesson_id] = {
-        "topic": lesson["topic"],
-        "paragraphs": lesson["paragraphs"],
-        "sources": lesson["sources"],
-        "sourceIds": lesson["sourceIds"],
-        "level": lesson["level"],
-        "visuals": lesson["visuals"],
-        "visual_kinds": lesson["visual_kinds"],
-        "quiz": lesson.get("quiz") or None,
-    }
-    _evict_if_needed()
-    return JSONResponse(
-        {
-            "lessonId": lesson_id,
-            "topic": lesson["topic"],
-            "paragraphs": lesson["paragraphs"],
-            "sources": lesson["sources"],
-            "sourceIds": lesson["sourceIds"],
-            "level": lesson["level"],
-            "quiz": lesson.get("quiz") or None,
-            "savedAt": lesson.get("savedAt"),
-            "createdAt": lesson.get("createdAt"),
-        }
-    )
-
-
-@app.delete("/api/saved-lessons/{lesson_id}")
-async def delete_saved_lesson(lesson_id: str) -> JSONResponse:
-    try:
-        ok = await lesson_store.delete(lesson_id)
-    except Exception as err:  # noqa: BLE001
-        return JSONResponse({"error": str(err)}, status_code=500)
-    return JSONResponse({"ok": ok})
-
-
-# ---------- /lessons/:id/visuals/paragraph-:idx.js ----------
-
-@app.get("/lessons/{lesson_id}/visuals/paragraph-{idx}.js")
-async def serve_visual(lesson_id: str, idx: str) -> Response:
-    lesson = lessons.get(lesson_id)
-    if not lesson:
-        return PlainTextResponse("// lesson not found", status_code=404)
-    try:
-        i = int(idx)
-    except ValueError:
-        return PlainTextResponse("// bad index", status_code=404)
-    if i < 0:
-        return PlainTextResponse("// bad index", status_code=404)
-    code = lesson["visuals"].get(i)
-    if not code:
-        return PlainTextResponse("// visual not found", status_code=404)
-    return Response(
-        content=code,
-        media_type="application/javascript; charset=utf-8",
-        headers={"Cache-Control": "no-store"},
-    )
 
 
 # ---------- Parent progress reports ----------
