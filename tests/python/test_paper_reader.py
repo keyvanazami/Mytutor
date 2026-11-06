@@ -698,7 +698,7 @@ class LiveMediaResolutionTest(unittest.TestCase):
         def fake_connect(*, model, config):
             return config.media_resolution
 
-        a = agent_mod.LessonAgent("test-key")
+        a = agent_mod.GeminiLive("test-key")
         a.client = SimpleNamespace(aio=SimpleNamespace(live=SimpleNamespace(connect=fake_connect)))
 
         async def run():

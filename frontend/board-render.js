@@ -19,7 +19,6 @@
 // so SMIL / CSS animation plays but nothing in it can run code or reach
 // the page.
 
-export const BOARD_TOOL_NAMES = Object.freeze(new Set(["showOnBoard", "clearBoard"]));
 export const BOARD_KINDS = Object.freeze(["text", "math", "svg"]);
 const MAX_CONTENT = 60000;
 

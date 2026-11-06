@@ -1,9 +1,9 @@
-"""FastAPI app — wire-compatible mirror of ``backend/server.js``.
+"""FastAPI app for the MyTutor homework tutor.
 
 Routes:
   GET  /healthz                                 — health probe
   GET  /api/practice/catalog                    — practice course/unit pickers
-  WS   /ws                                      — Live API relay
+  WS   /ws                                      — the live tutor session
                                                   (?provider=openai → GPT Realtime,
                                                    &capture=1 → session_capture)
   GET  /api/captures                            — captured debug sessions
@@ -13,8 +13,8 @@ Routes:
                                                   (parent.html)
   GET  /                                        — static frontend
 
-Anything that touches Gemini goes through ``LessonAgent`` so the
-JS-vs-Python comparison isolates model-interaction code in one place.
+The live session itself is handled in tutor_session.py; Gemini calls go
+through ``agent.GeminiLive``.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .agent import DEFAULT_LIVE_MODEL, LessonAgent
+from .agent import DEFAULT_LIVE_MODEL, GeminiLive
 from .animation_prebuild import PREBUILD_ENABLED
 from .animations import (
     AnimationStudio,
@@ -78,7 +78,7 @@ if not API_KEY:
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 # Single shared agent instance per process.
-agent: LessonAgent | None = None
+agent: GeminiLive | None = None
 # Parent progress reports (opt-in from /parent.html). See progress_store.py.
 progress_store = ProgressStore()
 # Report builds run after the tutor WS closes; hold refs so they aren't GC'd.
@@ -91,7 +91,7 @@ studio: AnimationStudio | None = None
 async def _lifespan(_app: FastAPI):
     global agent, studio
     if API_KEY:
-        agent = LessonAgent(API_KEY)
+        agent = GeminiLive(API_KEY)
     studio = build_studio(getattr(agent, "client", None))
     log.info("[server] http://localhost:%s", os.environ.get("PORT", "3000"))
     log.info("[server] tutor tools: %s", tools_summary(tutor_tool_status()))

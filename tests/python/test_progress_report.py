@@ -261,7 +261,7 @@ class AgentGenerateTest(unittest.TestCase):
             seen.append((model, contents))
             return SimpleNamespace(text="report json")
 
-        a = agent_mod.LessonAgent("test-key")
+        a = agent_mod.GeminiLive("test-key")
         a.client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
         self.assertEqual(asyncio.run(a.generate("m", "p")), "report json")
         self.assertEqual(seen, [("m", "p")])

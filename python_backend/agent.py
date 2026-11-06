@@ -1,16 +1,9 @@
-"""LessonAgent — the single home for all Gemini model interactions.
+"""GeminiLive: the server's one Gemini client.
 
-Everything that talks to the Gemini API lives in this class:
-  * plain-text generation (used for lesson synthesis + JS-visual prompts)
-  * tool-calling (used by the visual router to decide image vs diagram)
-  * Wikimedia image search wrapper (the tool's implementation)
-  * the full lesson pipeline (research → synthesize → route_visual ×N)
-  * Live session opener for the WS audio relay
-
-The HTTP / WebSocket layer in ``server.py`` is intentionally thin — it
-just routes requests to agent methods and forwards messages. This makes
-the JS-vs-Python comparison apples-to-apples: the agent here corresponds
-exactly to the inline calls in ``backend/server.js``.
+Opens the tutor's Gemini Live session (``tutor_session``: voice, VAD,
+session resumption, the tutor's prompt and tools) and makes plain
+one-off calls (``generate``, used by the parent progress report). The
+page reader and the animation code share its ``client``.
 """
 from __future__ import annotations
 
@@ -104,12 +97,9 @@ def live_context_compression() -> types.ContextWindowCompressionConfig:
     )
 
 
-class LessonAgent:
-    """Centralized Gemini orchestration.
-
-    One agent per process. The ``client`` is reusable across requests; only
-    the Live session is per-WebSocket.
-    """
+class GeminiLive:
+    """One per process. ``client`` is shared; each /ws gets its own live
+    session."""
 
     def __init__(self, api_key: str, *, live_model: str = DEFAULT_LIVE_MODEL) -> None:
         self.api_key = api_key

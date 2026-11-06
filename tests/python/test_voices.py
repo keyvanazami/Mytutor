@@ -52,7 +52,7 @@ class TutorSessionVoiceTest(unittest.TestCase):
                 raise RuntimeError("unknown voice")
             return FakeSession()
 
-        a = agent_mod.LessonAgent("test-key")
+        a = agent_mod.GeminiLive("test-key")
         a.client = SimpleNamespace(
             aio=SimpleNamespace(live=SimpleNamespace(connect=lambda *, model, config: config))
         )
