@@ -717,6 +717,17 @@ def tutorial_note(concept: str) -> str:
     )
 
 
+def back_note(concept: str) -> str:
+    """The clip ended and the student tapped "Back to the problem"."""
+    about = f" explaining '{concept}'" if concept else ""
+    return (
+        f"(Note, do not reply: the animation{about} has finished and the "
+        "student tapped Back, so the board shows their problem again, as it "
+        "was before the animation. Carry on from there; connect the "
+        "animation to their next step when they speak.)"
+    )
+
+
 def failed_note(concept: str) -> str:
     return (
         f"(Note, do not reply: the animation explaining '{concept}' could not "

@@ -49,6 +49,16 @@ export function animationBoard(msg) {
   return { kind: "video", src, caption: String(msg?.concept ?? "").trim().slice(0, 300) };
 }
 
+// Which board the "Back to the problem" button returns to after an
+// animation: the board showing just before the first clip (a second
+// clip in a row keeps the same one), or null when the next board isn't
+// a clip (anything else on the board replaces the way back).
+export function boardToReturnTo(saved, current, next) {
+  if (next?.kind !== "video") return null;
+  if (current && current.kind !== "video") return current;
+  return saved ?? null;
+}
+
 // Practice mode boards from the server ("practice_board", built by
 // python_backend/practice.py): a picker of courses or units the student
 // can tap, or a practice problem with its unit as a heading. Returns a

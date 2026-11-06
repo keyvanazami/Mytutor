@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   animationBoard,
+  boardToReturnTo,
   hasInlineMath,
   latexToPlain,
   mathHtml,
@@ -174,4 +175,18 @@ test("openMathPlain shows unfinished math without delimiters or backslashes", ()
   assert.ok(!openMathPlain("$\\frac{x}{2").includes("\\"));
   assert.ok(!openMathPlain("\\(\\sqrt{x").includes("\\"));
   assert.equal(openMathPlain("$x^2"), "x²");
+});
+
+test("Back to the problem returns to the board before the clip", () => {
+  const problem = { kind: "math", content: "2x + 3 = 7" };
+  const clip = { kind: "video", src: "/api/animations/0123456789abcdef.mp4" };
+  const clip2 = { kind: "video", src: "/api/animations/fedcba9876543210.mp4" };
+  // First clip: remember the problem.
+  assert.equal(boardToReturnTo(null, problem, clip), problem);
+  // A second clip right after keeps the way back to the problem.
+  assert.equal(boardToReturnTo(problem, clip, clip2), problem);
+  // Anything else on the board drops it.
+  assert.equal(boardToReturnTo(problem, clip, { kind: "text", content: "Next step" }), null);
+  // Nothing before the clip: no way back.
+  assert.equal(boardToReturnTo(null, null, clip), null);
 });

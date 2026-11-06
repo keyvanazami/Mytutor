@@ -376,6 +376,12 @@ class PrebuildSocketTest(unittest.TestCase):
             # The student may replay it.
             ws.send_text(json.dumps({"type": "tutorial_request"}))
             self.assertTrue(self.next_of(ws, "animation_ready")["tutorial"])
+            # Clip over, student taps "Back to the problem": a quiet note.
+            ws.send_text(json.dumps({"type": "animation_back", "concept": ready["concept"]}))
+            self.wait_for(lambda: any("tapped Back" in t for t, _ in self.session.texts))
+            back = next((t, r) for t, r in self.session.texts if "tapped Back" in t)
+            self.assertFalse(back[1])
+            self.assertIn("solving two-step equations", back[0])
         self.assertEqual(len(self.renders), 1)
 
     def test_prepared_clip_on_another_idea_is_not_played(self):

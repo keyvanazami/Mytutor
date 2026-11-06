@@ -136,3 +136,15 @@ refused afterwards. The browser answers `animation_shown` with
 `by: "student"`, and the tutor gets `tutorial_text`/`tutorial_note`
 (animations.py): the student opened it, do not offer it again. The student
 can tap again to replay.
+
+## Back to the problem
+
+When any clip on the board finishes (`explainWithAnimation`, a library or
+saved clip, or the Tutorial button), a "← Back to the problem" pill appears
+in the same bottom-left spot (the Tutorial button hides while it shows).
+Tapping it puts back the board from just before the clip, problem, steps
+and highlights included, since a board is one whole picture
+(`boardToReturnTo` in board-render.js keeps it, also across two clips in a
+row). Anything else the tutor puts on the board drops the way back. The
+browser sends `animation_back` and the tutor gets `back_note` (no reply):
+the student is back on their problem, carry on from there.

@@ -49,6 +49,7 @@ from .animation_prebuild import (
 from .animations import (
     ANIMATIONS_PER_SESSION,
     AnimationStudio,
+    back_note,
     failed_note,
     shown_note,
     shown_text,
@@ -641,6 +642,11 @@ class TutorSession:
             else:
                 text = shown_text(concept) if reply else shown_note(concept)
             await self.note(text, "animation_shown", reply=reply)
+        elif msg_type == "animation_back" and mode == "tutor":
+            # The clip ended and the student tapped "Back to the problem":
+            # the board shows their problem again.
+            concept = str(parsed.get("concept") or "").strip()[:300]
+            await self.note(back_note(concept), "animation_back")
         elif msg_type == "tutorial_request" and mode == "tutor":
             # The student tapped the Tutorial button (board, bottom left).
             await self.play_tutorial()

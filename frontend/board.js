@@ -26,6 +26,7 @@ import {
 import { extractToolCalls } from "/live-mode.js";
 import {
   animationBoard,
+  boardToReturnTo,
   courseOfUnit,
   normalizeBoardArgs,
   practiceBoard,
@@ -70,8 +71,26 @@ const tutorialBtn = $("tutorial-btn");
 // "ready"); the Tutorial button plays it. Hidden while one is drawing.
 let tutorialReady = false;
 function updateTutorialBtn() {
-  if (tutorialBtn) tutorialBtn.hidden = !(tutorialReady && live && animBadge.hidden);
+  if (tutorialBtn) tutorialBtn.hidden = !(tutorialReady && live && animBadge.hidden && backBtn.hidden);
 }
+// After a clip finishes, a quiet "Back to the problem" pill (same spot)
+// puts the board the student had before it back: problem, steps and
+// highlights, since a board is one whole picture (showBoard).
+const backBtn = $("anim-back-btn");
+let returnBoard = null;
+function setBackBtn(show) {
+  backBtn.hidden = !show;
+  updateTutorialBtn();
+}
+backBtn.addEventListener("click", () => {
+  const board = returnBoard;
+  const concept = lastBoard?.kind === "video" ? lastBoard.caption : "";
+  if (!board) return setBackBtn(false);
+  showBoard(board);
+  logEvent("student went back to the problem");
+  pushTranscript("tool", "back to the problem");
+  if (live) wsSend({ type: "animation_back", concept });
+});
 tutorialBtn?.addEventListener("click", () => {
   logEvent("student tapped Tutorial");
   wsSend({ type: "tutorial_request" });
@@ -290,13 +309,23 @@ const thinking = createThinkingTracker({
 
 let lastBoard = null; // for feedback (feedback.js)
 function showBoard(board) {
+  returnBoard = boardToReturnTo(returnBoard, lastBoard, board);
   lastBoard = board ?? null;
   boardContent = renderBoard(boardContent, board, { katex: window.katex });
+  if (board?.idle) boardContent.firstElementChild?.classList.add("board-idle");
+  setBackBtn(false);
+  const video = board?.kind === "video" && returnBoard ? boardContent.querySelector("video") : null;
+  if (video) {
+    const offer = () => {
+      if (lastBoard === board) setBackBtn(true);
+    };
+    video.addEventListener("ended", offer);
+    video.addEventListener("error", offer);
+  }
 }
 
 function idleBoard(text) {
-  showBoard({ kind: "text", content: text });
-  boardContent.firstElementChild?.classList.add("board-idle");
+  showBoard({ kind: "text", content: text, idle: true });
 }
 
 // ---------- Audio out (24 kHz PCM16 from both providers) ----------
