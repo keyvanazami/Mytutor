@@ -206,6 +206,12 @@ export function warpPage(src, corners, width, height) {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const p = applyHomography(h, x + 0.5, y + 0.5);
+      const o = (y * width + x) * 4;
+      // Off the photo (a page that runs out of view): blank paper.
+      if (p.x < -1 || p.y < -1 || p.x > sw + 1 || p.y > sh + 1) {
+        out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 255;
+        continue;
+      }
       const fx = Math.min(sw - 1, Math.max(0, p.x - 0.5));
       const fy = Math.min(sh - 1, Math.max(0, p.y - 0.5));
       const x0 = Math.floor(fx);
@@ -214,7 +220,6 @@ export function warpPage(src, corners, width, height) {
       const y1 = Math.min(sh - 1, y0 + 1);
       const ax = fx - x0;
       const ay = fy - y0;
-      const o = (y * width + x) * 4;
       for (let c = 0; c < 4; c++) {
         const top = data[(y0 * sw + x0) * 4 + c] * (1 - ax) + data[(y0 * sw + x1) * 4 + c] * ax;
         const bot = data[(y1 * sw + x0) * 4 + c] * (1 - ax) + data[(y1 * sw + x1) * 4 + c] * ax;
@@ -380,7 +385,7 @@ export function findAndFlattenPage(frame, side, { tracker = null } = {}) {
   const k = frame.width / small.width;
   let corners = hit.corners && !hit.fills ? hit.corners.map((p) => ({ x: p.x * k, y: p.y * k })) : null;
   let reason = corners
-    ? `page ${Math.round(hit.area * 100)}% of photo`
+    ? `page ${Math.round(hit.area * 100)}% of photo${hit.clipped ? ", part in view" : ""}`
     : hit.corners
       ? "page fills the photo"
       : `no page outline (${hit.reason})`;
@@ -649,6 +654,14 @@ export class PaperCamera {
     const { canvas, turn, reading } = turnUpright(base, this.orienter, { peek, corners, read });
     this.lastPage = { found, reason, turn, locked: this.orienter.locked, reading: reading ?? this.lastPage?.reading ?? null };
     return canvas;
+  }
+
+  // What the camera sees (cropped, mirrored as set, not straightened or
+  // turned), as base64 JPEG, for the Debug capture's before/after pairs.
+  cameraFrame(maxSide = this.maxSide) {
+    const v = this.video;
+    if (!v || !v.videoWidth) return null;
+    return dataUrlToBase64(this.cropFrame(v, maxSide).toDataURL("image/jpeg", 0.8));
   }
 
   cropFrame(v, maxSide = this.maxSide) {

@@ -16,6 +16,7 @@ import {
   reduceToQuad,
   rotateGrey,
   textOrientation,
+  ORIENT_DEFAULTS,
 } from "../frontend/page-detect.js";
 import { warpPage } from "../frontend/paper-capture.js";
 
@@ -321,25 +322,85 @@ test("PageTracker keeps the outline through missed frames, then lets go", () => 
   assert.deepEqual(t.update(quad(200, 200), DIAG).corners, quad(200, 200));
 });
 
-test("detectPage won't use an outline cut off along the frame's edge (pale desk joined the page)", () => {
-  const w = 200;
-  const h = 150;
-  // Bright blob from the left edge to x=150: the left side is the frame's.
-  const cut = deskWithPage(w, h, [
+// Pale veined desk (marble-like): bright, but blotchy where paper is plain.
+function marbleDesk(w, h) {
+  const g = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const vein = Math.sin(x * 0.9 + Math.sin(y * 0.7) * 3) * Math.sin(y * 1.3 + x * 0.2);
+      g[y * w + x] = 200 + Math.round(vein * 40);
+    }
+  }
+  return g;
+}
+
+test("on a pale veined desk the smooth paper is found, not desk plus page", () => {
+  const w = 360;
+  const h = 240;
+  const g = marbleDesk(w, h);
+  // dark floor round the desk, so brightness alone sees desk + page as one blob
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < 30 || x > 330 || y < 20 || y > 220) g[y * w + x] = 40;
+  const page = [
+    { x: 100, y: 40 },
+    { x: 270, y: 55 },
+    { x: 260, y: 205 },
+    { x: 90, y: 190 },
+  ];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inside(page, x + 0.5, y + 0.5)) g[y * w + x] = 235;
+  const r = detectPage(g, w, h);
+  assert.ok(r.corners, r.reason);
+  r.corners.forEach((p, i) => {
+    assert.ok(Math.hypot(p.x - page[i].x, p.y - page[i].y) < 8, `corner ${i}: ${JSON.stringify(p)}`);
+  });
+});
+
+test("a page running off the photo is still found, marked clipped", () => {
+  const w = 360;
+  const h = 240;
+  const g = marbleDesk(w, h);
+  // the right part of the page is out of view
+  const page = [
+    { x: 150, y: 40 },
+    { x: 420, y: 60 },
+    { x: 410, y: 210 },
+    { x: 140, y: 195 },
+  ];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inside(page, x + 0.5, y + 0.5)) g[y * w + x] = 235;
+  const r = detectPage(g, w, h);
+  assert.ok(r.corners, r.reason);
+  assert.equal(r.clipped, true);
+  assert.equal(r.fills, false);
+  // left corners are the page's own
+  assert.ok(Math.hypot(r.corners[0].x - 150, r.corners[0].y - 40) < 8, JSON.stringify(r.corners[0]));
+  assert.ok(Math.hypot(r.corners[3].x - 140, r.corners[3].y - 195) < 8, JSON.stringify(r.corners[3]));
+});
+
+test("warpPage leaves the part of a page that is off the photo blank", () => {
+  const sw = 20;
+  const sh = 20;
+  const data = new Uint8ClampedArray(sw * sh * 4).fill(100);
+  // page corners: the right half lies beyond the photo
+  const corners = [
+    { x: 0, y: 0 },
+    { x: 40, y: 0 },
+    { x: 40, y: 20 },
     { x: 0, y: 20 },
-    { x: 150, y: 10 },
-    { x: 160, y: 140 },
-    { x: 0, y: 130 },
-  ]);
-  const r = detectPage(cut, w, h);
-  assert.equal(r.corners, null);
-  assert.equal(r.reason, "page runs off the photo");
-  // The same page well inside the frame is still found.
-  const inside = deskWithPage(w, h, [
-    { x: 20, y: 20 },
-    { x: 150, y: 10 },
-    { x: 160, y: 140 },
-    { x: 25, y: 130 },
-  ]);
-  assert.ok(detectPage(inside, w, h).corners);
+  ];
+  const out = warpPage({ data, width: sw, height: sh }, corners, 40, 20);
+  assert.equal(out[(10 * 40 + 5) * 4], 100); // in view: the photo
+  assert.equal(out[(10 * 40 + 35) * 4], 255); // off the photo: blank
+});
+
+test("a blank ruled page is turned so its lines run across", () => {
+  const w = 300;
+  const h = 400;
+  const g = new Uint8Array(w * h).fill(225);
+  for (let y = 40; y < h - 20; y += 18) for (let x = 0; x < w; x++) g[y * w + x] = 190; // faint rules
+  assert.equal(textOrientation(g, w, h).turn % 180, 0);
+  const side = rotateGrey(g, w, h, 90);
+  const r = textOrientation(side.data, side.width, side.height);
+  assert.equal(r.turn % 180, 90);
+  assert.ok(r.sideways >= ORIENT_DEFAULTS.minSideways, String(r.sideways));
+  // No rules, no writing: no answer.
+  assert.equal(textOrientation(new Uint8Array(w * h).fill(225), w, h).turn, null);
 });
