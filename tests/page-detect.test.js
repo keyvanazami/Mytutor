@@ -16,6 +16,7 @@ import {
   reduceToQuad,
   rotateGrey,
   textOrientation,
+  ORIENT_DEFAULTS,
 } from "../frontend/page-detect.js";
 import { warpPage } from "../frontend/paper-capture.js";
 
@@ -388,4 +389,18 @@ test("warpPage leaves the part of a page that is off the photo blank", () => {
   const out = warpPage({ data, width: sw, height: sh }, corners, 40, 20);
   assert.equal(out[(10 * 40 + 5) * 4], 100); // in view: the photo
   assert.equal(out[(10 * 40 + 35) * 4], 255); // off the photo: blank
+});
+
+test("a blank ruled page is turned so its lines run across", () => {
+  const w = 300;
+  const h = 400;
+  const g = new Uint8Array(w * h).fill(225);
+  for (let y = 40; y < h - 20; y += 18) for (let x = 0; x < w; x++) g[y * w + x] = 190; // faint rules
+  assert.equal(textOrientation(g, w, h).turn % 180, 0);
+  const side = rotateGrey(g, w, h, 90);
+  const r = textOrientation(side.data, side.width, side.height);
+  assert.equal(r.turn % 180, 90);
+  assert.ok(r.sideways >= ORIENT_DEFAULTS.minSideways, String(r.sideways));
+  // No rules, no writing: no answer.
+  assert.equal(textOrientation(new Uint8Array(w * h).fill(225), w, h).turn, null);
 });

@@ -649,9 +649,31 @@ export function uprightScore(mask, w, h) {
 // { turn, sideways, updown } where turn (0/90/180/270) is how far to
 // rotate it clockwise to read it, and sideways/updown are confidences
 // (0 = a guess). turn is null when there is too little ink to tell.
+// Ruled lines on a page with little or no writing yet. Rules running
+// across make the brightness change mostly up-down, so compare vertical
+// with horizontal gradient energy (each step capped, so a page edge or a
+// punched hole counts like a faint rule). That says which way the lines
+// run, never up from down (updown 0). Plain or grid paper: no answer.
+export function ruleOrientation(grey, w, h) {
+  const bx = Math.max(1, Math.round(w * 0.06));
+  const by = Math.max(1, Math.round(h * 0.06));
+  let ex = 0;
+  let ey = 0;
+  for (let y = by; y < h - by; y++) {
+    for (let x = bx; x < w - bx; x++) {
+      const i = y * w + x;
+      ex += Math.min(30, Math.abs(grey[i + 1] - grey[i - 1]));
+      ey += Math.min(30, Math.abs(grey[i + w] - grey[i - w]));
+    }
+  }
+  const e = Math.log((ey + 1) / (ex + 1));
+  if (Math.abs(e) < 0.15) return { turn: null, sideways: 0, updown: 0 };
+  return { turn: e > 0 ? 0 : 90, sideways: Math.abs(e), updown: 0, rules: true };
+}
+
 export function textOrientation(grey, w, h) {
   const { mask, count } = inkMask(grey, w, h);
-  if (count < w * h * 0.002) return { turn: null, sideways: 0, updown: 0 };
+  if (count < w * h * 0.002) return ruleOrientation(grey, w, h);
   const { rows, cols } = profiles(mask, w, h);
   const r = Math.max(1, Math.round(Math.min(w, h) / 200));
   const sRows = stripiness(smooth(rows, r));
@@ -662,7 +684,20 @@ export function textOrientation(grey, w, h) {
   const rot = rotateGrey(mask, w, h, base);
   const up = uprightScore(rot.data, rot.width, rot.height);
   const turn = up.score >= 0 ? base : (base + 180) % 360;
-  return { turn, sideways, updown: Math.abs(up.score), lines: up.lines };
+  const reading = { turn, sideways, updown: Math.abs(up.score), lines: up.lines };
+  // Little writing yet (a line or three, or marks that are really a
+  // column of punched holes and the binding): the ruled lines say which
+  // way the lines run. Writing itself has mostly upright strokes, so with
+  // more of it on the page the rules aren't asked.
+  const few = (up.lines ?? 0) <= 3;
+  if (sideways >= ORIENT_DEFAULTS.minSideways && !few) return reading;
+  const rules = ruleOrientation(grey, w, h);
+  if (rules.turn != null && (rules.sideways > sideways || (few && rules.sideways >= ORIENT_DEFAULTS.minSideways))) {
+    // Same axis: keep the writing's up/down guess.
+    if (rules.turn % 180 === base % 180) return { ...reading, sideways: Math.max(sideways, rules.sideways), rules: true };
+    return rules;
+  }
+  return reading;
 }
 
 // Keeps the page's orientation steady between photos. The camera is on
