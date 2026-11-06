@@ -33,7 +33,6 @@ import {
   rememberCourse,
   renderBoard,
   withRecentCourses,
-  renderSpokenText,
 } from "/board-render.js";
 import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
@@ -134,16 +133,11 @@ function pushTranscript(who, text) {
   if (!text) return;
   const last = transcriptEl.lastElementChild;
   if (who !== "tool" && last && last.dataset.who === who) {
-    last.dataset.raw = (last.dataset.raw ?? last.textContent) + text;
-    renderSpokenText(last, last.dataset.raw, { katex: window.katex });
+    last.textContent += text;
   } else {
     const li = document.createElement("li");
     li.dataset.who = who;
-    if (who === "tool") li.textContent = text;
-    else {
-      li.dataset.raw = text;
-      renderSpokenText(li, text, { katex: window.katex });
-    }
+    li.textContent = text;
     transcriptEl.appendChild(li);
   }
   transcriptEl.scrollTop = transcriptEl.scrollHeight;
@@ -1243,17 +1237,13 @@ function handleServerMessage(msg) {
 // as Live transcribes them; a new tutor turn starts a fresh caption.
 const captionText = $("caption-text");
 let captionFresh = true;
-// Raw streamed text; re-rendered each chunk so LaTeX shows as math once
-// its closing delimiter arrives.
-let captionRaw = "";
 function showCaption(text, { fresh = false } = {}) {
   if (fresh || captionFresh) {
-    captionRaw = text.trimStart();
+    captionText.textContent = text.trimStart();
     captionFresh = false;
   } else {
-    captionRaw += text;
+    captionText.textContent += text;
   }
-  renderSpokenText(captionText, captionRaw, { katex: window.katex });
   // Keep the newest words in view when the caption is longer than its box.
   const box = captionText.parentElement;
   box.scrollTop = box.scrollHeight;

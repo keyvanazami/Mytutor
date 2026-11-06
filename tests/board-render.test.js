@@ -157,21 +157,3 @@ test("mathHtml uses KaTeX and falls back on errors", () => {
   assert.equal(mathHtml("u", undefined), null);
   assert.equal(mathHtml("u", { renderToString() { throw new Error("x"); } }), null);
 });
-
-// Streaming voice captions: math whose closing delimiter hasn't arrived.
-import { splitOpenMath, openMathPlain } from "../frontend/board-render.js";
-
-test("splitOpenMath keeps closed math and holds back an unclosed tail", () => {
-  assert.deepEqual(splitOpenMath("So $x^2$ plus $\\frac{1"), { done: "So $x^2$ plus ", open: "$\\frac{1" });
-  assert.deepEqual(splitOpenMath("Try \\(a+b"), { done: "Try ", open: "\\(a+b" });
-  assert.deepEqual(splitOpenMath("Then $$\\int x"), { done: "Then ", open: "$$\\int x" });
-  assert.deepEqual(splitOpenMath("So $x^2$ is it"), { done: "So $x^2$ is it", open: "" });
-  assert.deepEqual(splitOpenMath("It costs $5 now"), { done: "It costs $5 now", open: "" });
-  assert.deepEqual(splitOpenMath(""), { done: "", open: "" });
-});
-
-test("openMathPlain shows unfinished math without delimiters or backslashes", () => {
-  assert.ok(!openMathPlain("$\\frac{x}{2").includes("\\"));
-  assert.ok(!openMathPlain("\\(\\sqrt{x").includes("\\"));
-  assert.equal(openMathPlain("$x^2"), "x²");
-});
