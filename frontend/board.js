@@ -14,6 +14,7 @@
 // the debug panel.
 
 import { createEchoGuard, createSilenceGate } from "/silence-gate.js";
+import { createMic, createSpeaker } from "/audio-io.js";
 import { createThinkingTracker } from "/thinking.js";
 import { createLatencyPanel } from "/latency-panel.js";
 import {
@@ -328,138 +329,30 @@ function idleBoard(text) {
   showBoard({ kind: "text", content: text, idle: true });
 }
 
-// ---------- Audio out (24 kHz PCM16 from both providers) ----------
+// ---------- Audio out and mic in (audio-io.js) ----------
 
-let audioCtx = null;
-let playbackAnalyser = null;
-let activeSources = [];
-let nextStartTime = 0;
-
-function getAudioCtx() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-    playbackAnalyser = audioCtx.createAnalyser();
-    playbackAnalyser.fftSize = 512;
-    playbackAnalyser.connect(audioCtx.destination);
-  }
-  return audioCtx;
-}
-
-function base64ToUint8(b64) {
-  const bin = atob(b64);
-  const u = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return u;
-}
-
-function uint8ToBase64(u8) {
-  let s = "";
-  for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
-  return btoa(s);
-}
-
-function playPcm(b64) {
-  const ctx = getAudioCtx();
-  const u8 = base64ToUint8(b64);
-  const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  const f32 = new Float32Array(u8.byteLength / 2);
-  for (let i = 0; i < f32.length; i++) f32[i] = view.getInt16(i * 2, true) / 32768;
-  const buf = ctx.createBuffer(1, f32.length, 24000);
-  buf.copyToChannel(f32, 0);
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  src.connect(playbackAnalyser);
-  const startAt = Math.max(ctx.currentTime, nextStartTime);
-  src.start(startAt);
-  nextStartTime = startAt + buf.duration;
-  activeSources.push(src);
-  lookingAtPage = false;
-  thinking.audioStarted();
-  src.onended = () => {
-    activeSources = activeSources.filter((s) => s !== src);
-    if (activeSources.length === 0) thinking.audioDrained();
-  };
-}
-
-function stopPlayback() {
-  for (const s of activeSources) {
-    try {
-      s.onended = null;
-      s.stop();
-    } catch {}
-  }
-  activeSources = [];
-  nextStartTime = 0;
-  thinking.audioDrained();
-}
-
-// ---------- Mic in (16 kHz PCM16, silence-gated) ----------
-
-let micStream = null;
-let micNode = null;
-let micSource = null;
+const speaker = createSpeaker({
+  onStart: () => {
+    lookingAtPage = false;
+    thinking.audioStarted();
+  },
+  onDrained: () => thinking.audioDrained(),
+});
 const gate = createSilenceGate();
 const echo = createEchoGuard();
-
-function playbackRms() {
-  const buf = new Uint8Array(playbackAnalyser.fftSize);
-  playbackAnalyser.getByteTimeDomainData(buf);
-  let sum = 0;
-  for (let i = 0; i < buf.length; i++) {
-    const x = (buf[i] - 128) / 128;
-    sum += x * x;
-  }
-  return Math.sqrt(sum / buf.length);
-}
-
-async function openMic() {
-  micStream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  });
-  const ctx = getAudioCtx();
-  micSource = ctx.createMediaStreamSource(micStream);
-  // ScriptProcessor: no separate worklet file to ship, fine at this rate.
-  const proc = ctx.createScriptProcessor(4096, 1, 1);
-  micNode = proc;
-  gate.reset();
-  echo.reset();
-  proc.onaudioprocess = (ev) => {
-    const input = ev.inputBuffer.getChannelData(0);
-    const ratio = ctx.sampleRate / 16000;
-    const outLen = Math.floor(input.length / ratio);
-    const i16 = new Int16Array(outLen);
-    let energy = 0;
-    for (let i = 0; i < outLen; i++) {
-      const s = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)]));
-      i16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-      energy += s * s;
-    }
-    const rms = Math.sqrt(energy / outLen);
-    // Echo gate: drop frames that are mostly the tutor's own voice,
-    // including the speaker tail just after it stops (see createEchoGuard).
-    const now = performance.now();
-    if (echo.isEcho(rms, playbackRms(), now)) return;
-    const { send, streamEnd } = gate.push(new Uint8Array(i16.buffer), rms, now);
-    if (rms > gate.threshold && send.length) latency.voice(now);
-    for (const chunk of send) wsSend({ type: "audio_chunk", data: uint8ToBase64(chunk) });
-    if (streamEnd) {
-      wsSend({ type: "audio_stream_end" });
-      thinking.expectReply();
-    }
-  };
-  micSource.connect(proc);
-  proc.connect(ctx.destination); // ScriptProcessor needs a sink to fire
-  logEvent("mic open");
-}
-
-function closeMic() {
-  try {
-    micSource?.disconnect();
-    micNode?.disconnect();
-  } catch {}
-  micStream?.getTracks().forEach((t) => t.stop());
-  micStream = micNode = micSource = null;
-}
+const mic = createMic({
+  context: speaker.context,
+  speakerLevel: speaker.level,
+  gate,
+  echo,
+  onChunk: (data) => wsSend({ type: "audio_chunk", data }),
+  onVoice: (now) => latency.voice(now),
+  onStreamEnd: () => {
+    wsSend({ type: "audio_stream_end" });
+    thinking.expectReply();
+  },
+  log: logEvent,
+});
 
 // ---------- Paper camera ----------
 
@@ -900,7 +793,7 @@ const paperWatch = (() => {
     if (!watchToggle.checked || !paperCamera.isOpen) return;
     const r = watcher.update({
       studentTalking: gate.isOpen,
-      tutorTalking: activeSources.length > 0,
+      tutorTalking: speaker.playing,
       signature: () => paperCamera.signature(),
       now: performance.now(),
     });
@@ -1009,7 +902,7 @@ function tutorState() {
   return {
     live,
     connected,
-    speaking: activeSources.length > 0,
+    speaking: speaker.playing,
     listening: gate.isOpen,
     thinking: thinking.thinking,
     looking: lookingAtPage,
@@ -1031,7 +924,7 @@ function showDockState(st) {
 function avatarTick() {
   const st = tutorState();
   showDockState(st);
-  if (avatarOn) avatar.update({ ...st, level: playbackAnalyser ? playbackRms() : 0 });
+  if (avatarOn) avatar.update({ ...st, level: speaker.level() });
   avatarFrame = requestAnimationFrame(avatarTick);
 }
 
@@ -1150,7 +1043,7 @@ function handleServerMessage(msg) {
       latency.reset();
       paperWatch.start();
       focusWatch.start();
-      openMic().catch((err) => {
+      mic.open().catch((err) => {
         setStatus(`Mic error: ${err?.message ?? err}`, "error");
         idleBoard("I can't hear you. Allow the microphone and tap Start again.");
       });
@@ -1225,7 +1118,7 @@ function handleServerMessage(msg) {
       logEvent(`animation ready${msg.cached ? " (cached)" : ""}: ${msg.concept}${msg.clip ? ` = ${msg.clip}` : ""}${msg.why ? ` [${msg.why}]` : ""}`);
       pushTranscript("tool", `animation on the board${msg.tutorial ? " (Tutorial)" : ""}: ${msg.concept}`);
       // Have the tutor talk it through now unless someone is mid-sentence.
-      const nudge = !(activeSources.length > 0 || thinking.thinking || gate.isOpen);
+      const nudge = !(speaker.playing || thinking.thinking || gate.isOpen);
       if (nudge) thinking.expectReply();
       wsSend({ type: "animation_shown", concept: msg.concept, nudge, ...(msg.tutorial ? { by: "student" } : {}) });
       break;
@@ -1251,13 +1144,13 @@ function handleServerMessage(msg) {
       break;
     case "gemini": {
       const sc = msg.payload?.serverContent;
-      if (sc?.interrupted) stopPlayback();
+      if (sc?.interrupted) speaker.stop();
       if (sc?.interrupted || sc?.turnComplete) thinking.turnEnded();
       if (sc?.interrupted) latency.turnEnd();
       for (const p of sc?.modelTurn?.parts || []) {
         if (p.inlineData?.data) {
           latency.modelAudio("tutor");
-          playPcm(p.inlineData.data);
+          speaker.play(p.inlineData.data);
         }
       }
       if (sc?.turnComplete) latency.turnEnd();
@@ -1326,7 +1219,7 @@ async function startSession() {
   setStatus(`Connecting to ${PROVIDER_LABELS[provider]}…`);
   idleBoard("Connecting…");
   // Resume audio inside the click handler (autoplay policy).
-  await getAudioCtx().resume();
+  await speaker.context().resume();
   openPaperCamera();
   pageLive.start(); // waits for the camera's first frame by itself
   setPagePaused(false);
@@ -1360,12 +1253,12 @@ function stopSession(boardText = "Tap Start and say hi.") {
   startBtn.classList.remove("is-live");
   showCaption(boardText, { fresh: true });
   captionFresh = true;
-  closeMic();
+  mic.close();
   paperWatch.stop();
   pageLive.stop();
   setPagePaused(true);
   focusWatch.stop();
-  stopPlayback();
+  speaker.stop();
   lookingAtPage = false;
   thinking.reset();
   voiceSelect.disabled = false;

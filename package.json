@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node start.mjs",
     "test": "node --test tests/*.test.js",
-    "test:py": "python3 -m unittest discover -s tests/python"
+    "test:py": "python3 -m unittest discover -s tests/python",
+    "test:smoke": "node tests/smoke/board.smoke.mjs"
   },
   "engines": {
     "node": ">=24.0.0"
