@@ -6,6 +6,13 @@
 //      blob, wrap it in a convex hull and boil the hull down to the four
 //      corners of a quadrilateral. Checks reject anything that isn't
 //      page-shaped, and then the caller just shows the plain photo.
+//      A pale desk (white marble) is as bright as paper, so brightness
+//      alone can't split them: paper is also smooth where marble is
+//      veined. A second candidate keeps the largest bright AND smooth
+//      blob (local contrast below smoothMax); a bright outline much bigger
+//      than that blob has desk in it and is dropped. The smooth blob may
+//      run off the photo (only part of the page in view): the part in
+//      view is flattened and the rest comes out blank.
 //   2. The caller flattens that quad with warpPage (paper-capture.js).
 //   3. textOrientation: on the flattened page, written lines run
 //      left-right, so the row profile of the ink is stripier than the
@@ -266,6 +273,11 @@ export const DETECT_DEFAULTS = Object.freeze({
   maxAngle: 130,
   maxOutside: 0.08, // corners may sit this far outside the frame (clipped)
   edgeBand: 0.02, // an outline side this close to a frame side is the frame's edge
+  smoothR: 3, // local-contrast window radius (pixels of the small copy)
+  smoothMax: 6, // grey-level spread that still counts as plain paper
+  minPaper: 0.7, // smooth paper / bright outline area below this: the desk joined in
+  clipOutside: 0.6, // how far a corner of a part-visible page may sit outside
+  smoothFill: 0.7, // like minFill for the smooth blob (ink, rules and edges are holes in it)
   minContrast: 25, // paper vs desk, in grey levels
 });
 
@@ -300,31 +312,73 @@ export function detectPage(grey, w, h, opts = {}) {
   // join the page's blob. Try the split point and two stricter levels
   // between it and the paper's brightness; keep the most page-shaped.
   const hiMean = sumHi / nHi;
+  const loMean = nLo ? sumLo / nLo : 0;
+  const paper = paperMask(blur, w, h, loMean + 0.5 * (thr - loMean), o);
+  // The smooth paper blob: it may run off the photo, and its sides sit a
+  // few pixels inside the page's own edges.
+  const smooth = pageFromMask((i) => paper[i] === 1, w, h, o, true);
+  // Brightness outlines first: their edges are the page's own. Most
+  // page-shaped one wins, unless it is much bigger than the smooth paper
+  // in it, which means a pale, veined desk joined the page.
   let best = null;
   let firstFail = null;
   for (const k of [0, 0.35, 0.6]) {
-    const r = pageAtThreshold(blur, w, h, thr + k * (hiMean - thr), o);
+    const t = thr + k * (hiMean - thr);
+    const r = pageFromMask((i) => blur[i] > t, w, h, o, false);
     if (!r.corners) {
       firstFail ??= r;
       continue;
     }
+    if (smooth.corners && smooth.area < o.minPaper * r.area) {
+      firstFail ??= { corners: null, reason: "desk joined the page" };
+      continue;
+    }
     if (!best || r.fill > best.fill + 0.02) best = r;
   }
+  if (!best && smooth.corners) best = smooth;
   if (!best) return firstFail;
-  return { corners: best.corners, area: best.area, fills: best.area >= o.fullArea };
+  return {
+    corners: best.corners,
+    area: best.area,
+    fills: best.area >= o.fullArea && !best.clipped,
+    clipped: !!best.clipped,
+  };
 }
 
-function pageAtThreshold(blur, w, h, thr, o) {
+// 1 where the small copy is bright enough and locally plain (paper, its
+// faint rules included), 0 on veined marble, wood grain, ink and edges.
+export function paperMask(blur, w, h, minGrey, o = DETECT_DEFAULTS) {
+  const r = o.smoothR;
+  const S = integral(blur, w, h);
+  const sq = new Float64Array(w * h);
+  for (let i = 0; i < w * h; i++) sq[i] = blur[i] * blur[i];
+  const S2 = integral(sq, w, h);
+  const out = new Uint8Array(w * h);
+  const max2 = o.smoothMax * o.smoothMax;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (blur[i] <= minGrey) continue;
+      const m = boxMean(S, w, h, x, y, r);
+      if (boxMean(S2, w, h, x, y, r) - m * m <= max2) out[i] = 1;
+    }
+  }
+  return out;
+}
+
+// Largest blob of pixels where on(i) (4-connected), as page corners.
+// The page's own ink makes holes, which the convex hull ignores. With
+// clipped, the page may run off the photo (a part-visible page): sides
+// along the frame's edge and corners well outside it are allowed.
+export function pageFromMask(on, w, h, o, clipped) {
   const frameArea = w * h;
-  // Largest bright blob (4-connected). The page's own ink makes holes,
-  // which the convex hull ignores.
   const labels = new Int32Array(frameArea);
   const stack = new Int32Array(frameArea);
   let bestLabel = 0;
   let bestSize = 0;
   let next = 0;
   for (let i = 0; i < frameArea; i++) {
-    if (labels[i] || blur[i] <= thr) continue;
+    if (labels[i] || !on(i)) continue;
     next++;
     let size = 0;
     let sp = 0;
@@ -335,10 +389,10 @@ function pageAtThreshold(blur, w, h, thr, o) {
       size++;
       const x = p % w;
       const y = (p - x) / w;
-      if (x > 0 && !labels[p - 1] && blur[p - 1] > thr) (labels[p - 1] = next), (stack[sp++] = p - 1);
-      if (x < w - 1 && !labels[p + 1] && blur[p + 1] > thr) (labels[p + 1] = next), (stack[sp++] = p + 1);
-      if (y > 0 && !labels[p - w] && blur[p - w] > thr) (labels[p - w] = next), (stack[sp++] = p - w);
-      if (y < h - 1 && !labels[p + w] && blur[p + w] > thr) (labels[p + w] = next), (stack[sp++] = p + w);
+      if (x > 0 && !labels[p - 1] && on(p - 1)) (labels[p - 1] = next), (stack[sp++] = p - 1);
+      if (x < w - 1 && !labels[p + 1] && on(p + 1)) (labels[p + 1] = next), (stack[sp++] = p + 1);
+      if (y > 0 && !labels[p - w] && on(p - w)) (labels[p - w] = next), (stack[sp++] = p - w);
+      if (y < h - 1 && !labels[p + w] && on(p + w)) (labels[p + w] = next), (stack[sp++] = p + w);
     }
     if (size > bestSize) {
       bestSize = size;
@@ -366,20 +420,33 @@ function pageAtThreshold(blur, w, h, thr, o) {
   const corners = orderCorners(quad);
   const area = polygonArea(corners);
   if (area < o.minArea * frameArea) return { corners: null, reason: "too small" };
-  if (bestSize / area < o.minFill) return { corners: null, reason: "not page-shaped" };
+  if (bestSize / area < (clipped ? o.smoothFill : o.minFill)) return { corners: null, reason: "not page-shaped" };
   for (let i = 0; i < 4; i++) {
     const a = angleAt(corners[(i + 3) % 4], corners[i], corners[(i + 1) % 4]);
     if (a < o.minAngle || a > o.maxAngle) return { corners: null, reason: "not page-shaped" };
   }
-  const mx = o.maxOutside * w;
-  const my = o.maxOutside * h;
+  const outside = clipped ? o.clipOutside : o.maxOutside;
+  const mx = outside * w;
+  const my = outside * h;
   if (corners.some((p) => p.x < -mx || p.y < -my || p.x > w + mx || p.y > h + my)) {
     return { corners: null, reason: "page runs off the photo" };
+  }
+  if (clipped) {
+    const cut = corners.some((p) => p.x < 0 || p.y < 0 || p.x > w || p.y > h) || touchesEdge(corners, w, h, o);
+    return { corners, area: area / frameArea, fill: bestSize / area, clipped: cut };
   }
   // A side lying along the frame's edge means the bright blob was cut off
   // there: the page runs off the photo, or a pale desk (white marble)
   // joined the page and filled the frame. Its outline is not the page's
   // and changes from frame to frame, which made the page view jump.
+  // (A page that fills the frame is reported as such: nothing to cut.)
+  if (area < o.fullArea * frameArea && touchesEdge(corners, w, h, o)) {
+    return { corners: null, reason: "page runs off the photo" };
+  }
+  return { corners, area: area / frameArea, fill: bestSize / area };
+}
+
+function touchesEdge(corners, w, h, o) {
   const ex = o.edgeBand * w;
   const ey = o.edgeBand * h;
   const alongEdge = (p, q) =>
@@ -387,11 +454,7 @@ function pageAtThreshold(blur, w, h, thr, o) {
     (p.x >= w - ex && q.x >= w - ex) ||
     (p.y <= ey && q.y <= ey) ||
     (p.y >= h - ey && q.y >= h - ey);
-  // (A page that fills the frame is reported as such: nothing to cut.)
-  for (let i = 0; i < 4 && area < o.fullArea * frameArea; i++) {
-    if (alongEdge(corners[i], corners[(i + 1) % 4])) return { corners: null, reason: "page runs off the photo" };
-  }
-  return { corners, area: area / frameArea, fill: bestSize / area };
+  return corners.some((p, i) => alongEdge(p, corners[(i + 1) % 4]));
 }
 
 // ---------- 3. Which way is up ----------
