@@ -33,6 +33,7 @@ import {
   rememberCourse,
   renderBoard,
   withRecentCourses,
+  renderSpokenText,
 } from "/board-render.js";
 import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
@@ -63,6 +64,17 @@ const thinkingText = $("thinking-text");
 const captureStatus = $("capture-status");
 const captureDownload = $("capture-download");
 const animBadge = $("anim-badge");
+const tutorialBtn = $("tutorial-btn");
+// The current problem's exact-fit clip is ready (animation_prebuild
+// "ready"); the Tutorial button plays it. Hidden while one is drawing.
+let tutorialReady = false;
+function updateTutorialBtn() {
+  if (tutorialBtn) tutorialBtn.hidden = !(tutorialReady && live && animBadge.hidden);
+}
+tutorialBtn?.addEventListener("click", () => {
+  logEvent("student tapped Tutorial");
+  wsSend({ type: "tutorial_request" });
+});
 let boardContent = $("board-content");
 
 const params = new URLSearchParams(location.search);
@@ -122,11 +134,16 @@ function pushTranscript(who, text) {
   if (!text) return;
   const last = transcriptEl.lastElementChild;
   if (who !== "tool" && last && last.dataset.who === who) {
-    last.textContent += text;
+    last.dataset.raw = (last.dataset.raw ?? last.textContent) + text;
+    renderSpokenText(last, last.dataset.raw, { katex: window.katex });
   } else {
     const li = document.createElement("li");
     li.dataset.who = who;
-    li.textContent = text;
+    if (who === "tool") li.textContent = text;
+    else {
+      li.dataset.raw = text;
+      renderSpokenText(li, text, { katex: window.katex });
+    }
     transcriptEl.appendChild(li);
   }
   transcriptEl.scrollTop = transcriptEl.scrollHeight;
@@ -1134,6 +1151,7 @@ function handleServerMessage(msg) {
     }
     case "animation_status":
       animBadge.hidden = msg.state !== "drawing";
+      updateTutorialBtn();
       logEvent(`animation ${msg.state}: ${msg.concept}${msg.error ? ` (${msg.error})` : ""}`);
       if (msg.state === "failed") pushTranscript("tool", `animation failed: ${msg.error ?? "?"}`);
       break;
@@ -1146,6 +1164,11 @@ function handleServerMessage(msg) {
         el.textContent = text;
         el.title = [msg.problem, msg.why].filter(Boolean).join("\n");
       }
+      if (msg.current !== false) {
+        tutorialReady = msg.state === "ready";
+        if (tutorialBtn) tutorialBtn.title = msg.concept ?? "";
+        updateTutorialBtn();
+      }
       logEvent(`prepared animation ${text}${msg.problem ? ` for "${msg.problem}"` : ""}${msg.why ? ` [${msg.why}]` : ""}`);
       break;
     }
@@ -1154,14 +1177,22 @@ function handleServerMessage(msg) {
       const board = animationBoard(msg);
       if (!board) break;
       showBoard(board);
+      updateTutorialBtn();
       logEvent(`animation ready${msg.cached ? " (cached)" : ""}: ${msg.concept}${msg.clip ? ` = ${msg.clip}` : ""}${msg.why ? ` [${msg.why}]` : ""}`);
-      pushTranscript("tool", `animation on the board: ${msg.concept}`);
+      pushTranscript("tool", `animation on the board${msg.tutorial ? " (Tutorial)" : ""}: ${msg.concept}`);
       // Have the tutor talk it through now unless someone is mid-sentence.
       const nudge = !(activeSources.length > 0 || thinking.thinking || gate.isOpen);
       if (nudge) thinking.expectReply();
-      wsSend({ type: "animation_shown", concept: msg.concept, nudge });
+      wsSend({ type: "animation_shown", concept: msg.concept, nudge, ...(msg.tutorial ? { by: "student" } : {}) });
       break;
     }
+    case "tutorial":
+      // Tapped Tutorial but the clip is gone (problem changed).
+      if (msg.available === false) {
+        tutorialReady = false;
+        updateTutorialBtn();
+      }
+      break;
     case "practice_board": {
       const board = withRecentCourses(practiceBoard(msg.board), recentCourses());
       if (!board) break;
@@ -1212,13 +1243,17 @@ function handleServerMessage(msg) {
 // as Live transcribes them; a new tutor turn starts a fresh caption.
 const captionText = $("caption-text");
 let captionFresh = true;
+// Raw streamed text; re-rendered each chunk so LaTeX shows as math once
+// its closing delimiter arrives.
+let captionRaw = "";
 function showCaption(text, { fresh = false } = {}) {
   if (fresh || captionFresh) {
-    captionText.textContent = text.trimStart();
+    captionRaw = text.trimStart();
     captionFresh = false;
   } else {
-    captionText.textContent += text;
+    captionRaw += text;
   }
+  renderSpokenText(captionText, captionRaw, { katex: window.katex });
   // Keep the newest words in view when the caption is longer than its box.
   const box = captionText.parentElement;
   box.scrollTop = box.scrollHeight;
@@ -1293,6 +1328,8 @@ function stopSession(boardText = "Tap Start and say hi.") {
   paperCamera.close();
   paperStatus.textContent = "off";
   animBadge.hidden = true;
+  tutorialReady = false;
+  updateTutorialBtn();
   if (captureId) captureStatus.textContent = `saved ${captureId}`;
   captureId = null;
   if (ws) {

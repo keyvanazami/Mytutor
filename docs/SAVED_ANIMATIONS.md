@@ -120,3 +120,19 @@ Now:
   events.
 - Saved clips now record `course_id` so the course filter works for them
   too (older clips have only `course`, which also matches by name).
+
+## Tutorial button
+
+When the prebuilder has a clip ready for the current problem (drawn for
+it, or a library/saved clip the model judged an exact fit), the board
+shows a small "▶ Tutorial" button in its bottom-left corner
+(`animation_prebuild` state `ready` with `current: true`). Any other state
+hides it, as does a live animation being drawn or the session stopping.
+
+Tapping it sends `tutorial_request`; `TutorSession.play_tutorial` plays the
+clip like `explainWithAnimation` (on the dark card, `animation_ready` with
+`tutorial: true`) and marks it shown, so the tutor's `usePrepared` offer is
+refused afterwards. The browser answers `animation_shown` with
+`by: "student"`, and the tutor gets `tutorial_text`/`tutorial_note`
+(animations.py): the student opened it, do not offer it again. The student
+can tap again to replay.

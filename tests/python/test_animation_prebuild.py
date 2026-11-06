@@ -347,6 +347,37 @@ class PrebuildSocketTest(unittest.TestCase):
             self.assertIn("already shown", self.session.tool_responses[1]["response"]["error"])
         self.assertEqual(len(self.renders), 1)
 
+    def test_tutorial_button_plays_the_ready_clip_and_tells_the_tutor(self):
+        # Keyvan 2026-11-06: a subtle Tutorial button when the topic's
+        # animation is ready; the tutor must know it was shown.
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            # Nothing ready yet: the button is told to go away.
+            ws.send_text(json.dumps({"type": "tutorial_request"}))
+            self.assertFalse(self.next_of(ws, "tutorial")["available"])
+            photo = base64.b64encode(b"jpeg").decode()
+            ws.send_text(json.dumps({"type": "paper_update", "data": photo, "mimeType": "image/jpeg"}))
+            ready_status = self.next_of(ws, "animation_prebuild", state="ready")
+            self.assertTrue(ready_status["current"])
+            ws.send_text(json.dumps({"type": "tutorial_request"}))
+            ready = self.next_of(ws, "animation_ready")
+            self.assertTrue(ready["tutorial"])
+            self.assertEqual(ready["concept"], "solving two-step equations")
+            self.assertIn("student tapped Tutorial", ready["why"])
+            ws.send_text(json.dumps({"type": "animation_shown", "concept": ready["concept"], "nudge": True, "by": "student"}))
+            self.wait_for(lambda: any("tapped the Tutorial" in t for t, _ in self.session.texts))
+            note = next((t, r) for t, r in self.session.texts if "tapped the Tutorial" in t)
+            self.assertTrue(note[1])
+            self.assertIn("Do not offer it again", note[0])
+            # The tutor can't play it again as an offer; it already ran.
+            self.ask(ws, "t1")
+            self.wait_for(lambda: self.session.tool_responses)
+            self.assertIn("already shown", self.session.tool_responses[0]["response"]["error"])
+            # The student may replay it.
+            ws.send_text(json.dumps({"type": "tutorial_request"}))
+            self.assertTrue(self.next_of(ws, "animation_ready")["tutorial"])
+        self.assertEqual(len(self.renders), 1)
+
     def test_prepared_clip_on_another_idea_is_not_played(self):
         # 2026-11-05 Debug capture: the tutor asked for the power rule with
         # usePrepared, and the clip prepared from the student's working

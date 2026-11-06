@@ -52,6 +52,8 @@ from .animations import (
     failed_note,
     shown_note,
     shown_text,
+    tutorial_note,
+    tutorial_text,
     started_message,
 )
 from .paper_reader import (
@@ -634,8 +636,14 @@ class TutorSession:
             # now, or just note it if someone is talking.
             concept = str(parsed.get("concept") or "").strip()[:300]
             reply = bool(parsed.get("nudge"))
-            text = shown_text(concept) if reply else shown_note(concept)
+            if parsed.get("by") == "student":
+                text = tutorial_text(concept) if reply else tutorial_note(concept)
+            else:
+                text = shown_text(concept) if reply else shown_note(concept)
             await self.note(text, "animation_shown", reply=reply)
+        elif msg_type == "tutorial_request" and mode == "tutor":
+            # The student tapped the Tutorial button (board, bottom left).
+            await self.play_tutorial()
         elif msg_type == "practice_request" and self.practice is not None:
             # showPracticeMenu / givePracticeProblem, passed on by the browser.
             args = parsed.get("args")
@@ -865,6 +873,42 @@ class TutorSession:
     async def prepared_ready(self, problem: Any) -> None:
         # Quietly let the tutor know it can offer the animation.
         await self.note(prepared_note(problem.concept), "animation_prepared")
+
+    async def play_tutorial(self) -> None:
+        """Play the current problem's ready clip because the student tapped
+        Tutorial. The button only shows for a clip the prebuilder judged an
+        exact fit (library/saved match or drawn for this problem). Replays
+        are fine; the tutor won't offer it again (``shown``)."""
+        prebuilder = self.prebuilder
+        problem = prebuilder.prepared() if prebuilder is not None else None
+        if (
+            self.studio is None
+            or problem is None
+            or problem.state != "ready"
+            or not self.studio.has_video(problem.key)
+        ):
+            await self.send({"type": "tutorial", "available": False})
+            return
+        problem.shown = True
+        result = await prebuilder.result(problem)
+        if not result.ok:
+            await self.send({"type": "tutorial", "available": False})
+            return
+        why = f"student tapped Tutorial: {problem.concept}"
+        if problem.why:
+            why += f" ({problem.why})"
+        msg = {
+            "type": "animation_ready",
+            "url": result.url,
+            "concept": problem.concept,
+            "cached": True,
+            "tutorial": True,
+            "why": why[:400],
+        }
+        if result.library_id:
+            msg["clip"] = result.library_id
+        self.cap("event", "animation", concept=problem.concept, clip=result.library_id or result.key, why=why[:400])
+        await self.send(msg)  # the browser answers with animation_shown (by student)
 
     async def make_animation(self, concept: str, job: Any, paused: bool = False, why: str = "") -> None:
         # Runs while the conversation goes on; the board plays the video

@@ -699,6 +699,24 @@ def shown_note(concept: str) -> str:
     )
 
 
+def tutorial_text(concept: str) -> str:
+    """The student tapped the Tutorial button themselves."""
+    return (
+        f"(The student tapped the Tutorial button and the animation explaining "
+        f"'{concept}' is now playing on the board. Do not offer it again. In one "
+        "or two short sentences point out the key moment, then ask a question "
+        "that connects it to their own step. Do not give the answer.)"
+    )
+
+
+def tutorial_note(concept: str) -> str:
+    return (
+        f"(Note, do not reply: the student tapped the Tutorial button and the "
+        f"animation explaining '{concept}' is now playing on the board. Do not "
+        "offer it again. Mention it when there is a natural pause.)"
+    )
+
+
 def failed_note(concept: str) -> str:
     return (
         f"(Note, do not reply: the animation explaining '{concept}' could not "

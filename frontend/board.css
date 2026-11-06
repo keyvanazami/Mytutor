@@ -658,6 +658,34 @@ a:focus-visible {
   display: none;
 }
 
+/* A clip that fits the current problem is ready (prebuild, library or
+   saved, exact fit only): a quiet way for the student to watch it. */
+.tutorial-btn {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0.8;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+.tutorial-btn:hover,
+.tutorial-btn:focus-visible {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.tutorial-btn[hidden] {
+  display: none;
+}
+
 @keyframes anim-pulse {
   50% { opacity: 0.55; }
 }
@@ -998,4 +1026,12 @@ a:focus-visible {
 .board-inline-math .katex {
   font-size: 0.85em;
   color: var(--chalk);
+}
+
+/* LaTeX in the voice caption and Debug transcript (renderSpokenText):
+   same colour and size as the words around it. */
+.caption-text .board-inline-math .katex,
+.transcript .board-inline-math .katex {
+  color: inherit;
+  font-size: 1em;
 }

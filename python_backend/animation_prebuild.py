@@ -459,6 +459,9 @@ class AnimationPrebuilder:
             "state": problem.state,
             "problem": problem.statement[:200],
             "concept": problem.concept,
+            # False for a problem the student already left (a build that
+            # finished late): the Tutorial button ignores those.
+            "current": self.problem is problem,
         }
         if problem.error:
             msg["error"] = problem.error

@@ -550,13 +550,11 @@ export function mathHtml(latex, katex, { display = false } = {}) {
   return html.includes("katex-error") ? null : html;
 }
 
-// A paragraph of board text or caption, with any LaTeX in it rendered.
-function textParagraph(content, katex, className = "board-text") {
-  const p = document.createElement("p");
-  p.className = className;
+// Append words + rendered LaTeX for `content` to `parent`.
+function appendMathText(parent, content, katex) {
   for (const seg of textSegments(content)) {
     if (seg.type === "text") {
-      p.appendChild(document.createTextNode(seg.value));
+      parent.appendChild(document.createTextNode(seg.value));
       continue;
     }
     const html = mathHtml(seg.value, katex);
@@ -564,12 +562,54 @@ function textParagraph(content, katex, className = "board-text") {
       const span = document.createElement("span");
       span.className = "board-inline-math";
       span.innerHTML = html;
-      p.appendChild(span);
+      parent.appendChild(span);
     } else {
-      p.appendChild(document.createTextNode(latexToPlain(seg.value)));
+      parent.appendChild(document.createTextNode(latexToPlain(seg.value)));
     }
   }
+}
+
+// A paragraph of board text or caption, with any LaTeX in it rendered.
+function textParagraph(content, katex, className = "board-text") {
+  const p = document.createElement("p");
+  p.className = className;
+  appendMathText(p, content, katex);
   return p;
+}
+
+// Streaming text (voice captions, transcript) can end inside math whose
+// closing delimiter hasn't arrived yet: "so $\frac{x". Split it into the
+// part that can be rendered now and the still-open tail (from its opening
+// delimiter on). A lone "$" before a digit or space is money, not math.
+const OPEN_MATH = /\$\$|\\\[|\\\(|\$(?=[^\s\d$])/;
+export function splitOpenMath(text) {
+  const s = String(text ?? "");
+  let at = 0;
+  MATH_DELIMS.lastIndex = 0;
+  let m;
+  while ((m = MATH_DELIMS.exec(s))) at = m.index + m[0].length;
+  const i = s.slice(at).search(OPEN_MATH);
+  if (i < 0) return { done: s, open: "" };
+  return { done: s.slice(0, at + i), open: s.slice(at + i) };
+}
+
+// Readable text for an unfinished piece of math: no delimiters or backslashes.
+export function openMathPlain(open) {
+  const body = String(open ?? "").replace(/^(?:\$\$|\\\[|\\\(|\$)/, "");
+  return latexToPlain(body);
+}
+
+// Render streamed speech text into `el` (replacing what's there): words
+// as text, LaTeX through KaTeX, an unclosed math tail as plain text until
+// it closes. Used by the caption bubble and the Debug transcript.
+export function renderSpokenText(el, text, { katex } = {}) {
+  const { done, open } = splitOpenMath(text);
+  el.textContent = "";
+  appendMathText(el, done, katex);
+  if (open) {
+    const plain = openMathPlain(open);
+    if (plain) el.appendChild(document.createTextNode((/\s$/.test(done) || !done ? "" : " ") + plain));
+  }
 }
 
 // Full HTML document for the sandboxed SVG iframe: SVG scaled to fit,
