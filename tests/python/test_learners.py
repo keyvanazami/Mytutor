@@ -184,6 +184,24 @@ class MasteryTest(unittest.TestCase):
         self.assertIn("Never mention scores", note)
         self.assertLess(len(note.split()), 130)
 
+    def test_profile_summary(self):
+        self.assertEqual(kt.profile_summary([])["timeline"], [])
+        events = ([{"kind": "result", "skills": ["calc/3.1"], "outcome": "alone", "t": "2026-11-01T10:00:00Z"}] * 4
+                  + [{"kind": "served", "skills": ["calc/3.2"], "t": "2026-11-02T10:00:00Z"},
+                     {"kind": "result", "skills": ["calc/3.2"], "outcome": "skipped", "t": "2026-11-02T10:01:00Z"},
+                     {"kind": "result", "skills": ["calc/3.3"], "outcome": "hints", "t": "2026-11-03T10:00:00Z"},
+                     {"kind": "homework", "skills": ["calc/2.1"], "outcome": "alone", "t": "2026-11-03T20:00:00Z"}])
+        p = kt.profile_summary(events)
+        self.assertEqual((p["problems"], p["homework"], p["days_active"]), (6, 1, 3))
+        self.assertEqual(p["independence"], 80)  # 4 of 5, the skip left out
+        self.assertEqual((p["first"], p["last"]), ("2026-11-01", "2026-11-03"))
+        self.assertEqual(p["topics"]["tried"], 4)
+        self.assertEqual(p["courses"]["calc"]["tried"], 4)
+        self.assertEqual([d["date"] for d in p["timeline"]], ["2026-11-01", "2026-11-02", "2026-11-03"])
+        self.assertEqual([d["tried"] for d in p["timeline"]], [1, 2, 4])
+        self.assertEqual(p["timeline"][0]["got"], 1)
+        self.assertEqual(p["timeline"][0]["problems"], 4)
+
 
 class PracticeWithLearnerTest(StoreCase):
     def setUp(self):
@@ -347,6 +365,10 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(unit2["skills"][0]["state"], "working")
         hist = c.get(f"/api/learners/{ava['id']}/history", headers=auth).json()["events"]
         self.assertEqual(len(hist), 1)
+        self.assertEqual(c.get(f"/api/learners/{ava['id']}/profile").status_code, 401)
+        prof = c.get(f"/api/learners/{ava['id']}/profile", headers=auth).json()
+        self.assertEqual((prof["learner"]["name"], prof["problems"], prof["topics"]["tried"]), ("Ava B", 1, 1))
+        self.assertIn("prereqs", unit2["skills"][0])
         boards = c.get(f"/api/practice/catalog?learner={ava['id']}").json()
         self.assertEqual(next(i for i in boards["units"]["calc"]["items"] if i.get("unit") == "calc-2")["state"], "working")
         self.assertTrue(c.post(f"/api/learners/{ava['id']}/reset", headers=auth).json()["ok"])

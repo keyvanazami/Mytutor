@@ -273,6 +273,14 @@ async def learners_mastery(learner_id: str, request: Request, course: str = "") 
     return {"courses": [mastery.course_mastery(c, m) for c in practised]}
 
 
+@app.get("/api/learners/{learner_id}/profile")
+async def learners_profile(learner_id: str, request: Request) -> dict:
+    """The parent page's profile view: totals and progress over time."""
+    _require_parent(request)
+    profile = _learner_or_404(learner_id)
+    return {"learner": _public_learner(profile), **mastery.profile_summary(learner_store.history(learner_id))}
+
+
 @app.get("/api/learners/{learner_id}/history")
 async def learners_history(learner_id: str, request: Request, limit: int = 100) -> dict:
     _require_parent(request)

@@ -16,7 +16,16 @@ import {
   totalHints,
   trendSummary,
 } from "./parent-trends.js";
-import { courseSkillsHtml, historyHtml, workingOn } from "./parent-skills.js";
+import { courseSkillsHtml, historyHtml, profileStatsHtml, progressChartSvg, skillMapSvg, workingOn } from "./parent-skills.js";
+
+// Names for prerequisite links into other courses on the skill map.
+const COURSE_NAMES = {
+  precalc: "AP Precalculus",
+  calc: "AP Calculus",
+  "physics-1": "AP Physics 1",
+  "physics-c-mech": "AP Physics C: Mechanics",
+  microeconomics: "AP Microeconomics",
+};
 
 const view = document.getElementById("view");
 const settingsBtn = document.getElementById("settings-btn");
@@ -302,23 +311,40 @@ async function renderLearners() {
 }
 
 async function renderSkills(id) {
-  const [{ learners }, m, h] = await Promise.all([
+  const [{ learners }, m, h, p] = await Promise.all([
     api("/api/learners"),
     api(`/api/learners/${encodeURIComponent(id)}/mastery`),
     api(`/api/learners/${encodeURIComponent(id)}/history?limit=200`),
+    api(`/api/learners/${encodeURIComponent(id)}/profile`),
   ]);
   const l = (learners || []).find((x) => x.id === id);
   const titles = {};
   for (const c of m.courses || []) for (const u of c.units || []) for (const s of u.skills || []) titles[s.id] = s.title;
   const next = workingOn(m.courses);
+  const names = { ...COURSE_NAMES, ...Object.fromEntries((m.courses || []).map((c) => [c.course, c.name])) };
+  const since = p.first ? `practising since ${new Date(`${p.first}T12:00:00`).toLocaleDateString(undefined, { month: "long", day: "numeric" })}` : "no practice yet";
+  const chart = progressChartSvg(p.timeline);
+  const courses = (m.courses || [])
+    .map((c) => {
+      const list = courseSkillsHtml(c).replace(/^<section class="card"><h2>[^<]*<\/h2>/, "").replace(/<\/section>$/, "");
+      return `<section class="card">
+        <h2>${escapeHtml(c.name)}</h2>
+        ${skillMapSvg(c, names)}
+        <p class="muted map-legend"><i class="node-key is-new"></i>Not started <i class="node-key is-working"></i>Working on it <i class="node-key is-getting"></i>Getting there <i class="node-key is-got"></i>Got it. A column per unit, topics top to bottom in College Board order; lines show topics that build on earlier units.</p>
+        <details><summary>Topic by topic</summary>${list}</details>
+      </section>`;
+    })
+    .join("");
   view.innerHTML = `
     <a href="#learners" class="back">← Learners</a>
-    <section class="card">
-      <h1>${escapeHtml(l?.name || "Learner")}'s skills</h1>
-      <p class="muted">One dot per College Board topic: empty is not started, then working on it, getting there, and filled when they've got it. It comes from how much help each practice problem took.</p>
+    <section class="card profile-card">
+      <div class="profile-head"><span class="profile-initial" aria-hidden="true">${escapeHtml((l?.name || "?").trim().charAt(0).toUpperCase())}</span>
+        <div><h1>${escapeHtml(l?.name || "Learner")}</h1><p class="muted">${escapeHtml(since)}</p></div></div>
+      ${profileStatsHtml(p)}
+      ${chart ? `<h2>Topics over time</h2>${chart}` : ""}
       ${next.length ? `<h2>Working on</h2><ul>${next.map((s) => `<li>${escapeHtml(s.title)} <span class="muted">(${escapeHtml(s.course)})</span></li>`).join("")}</ul>` : ""}
     </section>
-    ${(m.courses || []).map(courseSkillsHtml).join("") || `<p class="muted">No practice yet. Topics show up here once they practise a course.</p>`}
+    ${courses || `<p class="muted">No practice yet. Topics show up here once they practise a course.</p>`}
     <section class="card"><h2>Recent practice</h2>${historyHtml(h.events, titles)}</section>`;
 }
 

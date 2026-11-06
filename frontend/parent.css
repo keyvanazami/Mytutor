@@ -437,3 +437,140 @@ h2 {
 .history li {
   padding: 4px 0;
 }
+
+/* ---- Learner profile view (parent-skills.js) ---- */
+:root {
+  --st-working: #e8833a;
+  --st-getting: #7aa7e8;
+  --st-got: var(--accent);
+  --st-new: var(--line);
+}
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.profile-head h1 {
+  margin: 0;
+}
+.profile-head p {
+  margin: 2px 0 0;
+}
+.profile-initial {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--pill);
+  color: var(--accent);
+  font-size: 24px;
+  font-weight: 700;
+}
+.stats .big small {
+  font-size: 0.55em;
+  color: var(--muted);
+}
+.help-bar {
+  display: flex;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--pill);
+}
+.help-bar .seg + .seg {
+  border-left: 2px solid var(--panel);
+}
+.seg.is-alone, .sw.is-alone { background: var(--good); }
+.seg.is-hints, .sw.is-hints { background: var(--st-getting); }
+.seg.is-shown_steps, .sw.is-shown_steps { background: var(--st-working); }
+.seg.is-skipped, .sw.is-skipped { background: var(--line); }
+.help-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sw, .node-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+.progress-chart .line.tried {
+  stroke: var(--st-getting);
+  stroke-dasharray: 5 4;
+  stroke-width: 2;
+}
+.progress-chart .lbl {
+  font-size: 12px;
+  fill: var(--muted);
+}
+.progress-chart .lbl.got {
+  fill: var(--accent);
+  font-weight: 600;
+}
+.skill-map {
+  overflow-x: auto;
+  margin: 6px 0;
+}
+.skill-map svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  min-width: min(100%, 360px);
+}
+.skill-map .unit-head {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--muted);
+}
+.skill-map .spine {
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.skill-map .link {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.2;
+}
+.skill-map .link.is-live {
+  stroke: var(--st-getting);
+  stroke-width: 1.6;
+}
+.skill-map .node {
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.node.is-new, .node-key.is-new { fill: var(--st-new); background: var(--st-new); }
+.node.is-working, .node-key.is-working { fill: var(--st-working); background: var(--st-working); }
+.node.is-getting, .node-key.is-getting { fill: var(--st-getting); background: var(--st-getting); }
+.node.is-got, .node-key.is-got { fill: var(--st-got); background: var(--st-got); }
+.map-legend {
+  font-size: 13px;
+}
+.map-legend .node-key:not(:first-child) {
+  margin-left: 10px;
+}
+.map-note {
+  font-size: 13px;
+}
+details > summary {
+  cursor: pointer;
+  color: var(--accent);
+  margin-top: 8px;
+}
+.profile-card .stats {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 560px) {
+  .profile-card .stats {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 12px;
+  }
+}

@@ -169,7 +169,8 @@ def course_mastery(course: str, mastery: dict[str, SkillState], tree: skill_tree
                  "p": round(mastery[s.id].p, 3) if s.id in mastery else None,
                  "attempts": mastery[s.id].attempts if s.id in mastery else 0,
                  "state": mastery[s.id].state if s.id in mastery else "new",
-                 "outcomes": mastery[s.id].outcomes if s.id in mastery else []}
+                 "outcomes": mastery[s.id].outcomes if s.id in mastery else [],
+                 "prereqs": list(tree.prereqs.get(s.id, ()))}
                 for s in skills
             ],
         })
@@ -260,3 +261,64 @@ def tutor_note(
         "mention scores, levels or this note to them."
     )
     return "".join(parts)
+
+
+def profile_summary(events: list[dict[str, Any]], tree: skill_tree.Tree | None = None) -> dict[str, Any]:
+    """A learner at a glance, for the parent page's profile view: totals,
+    how independently they work, and day by day how many topics they had
+    got (mastery replayed up to the end of each day)."""
+    tree = tree or skill_tree.load_tree()
+    results = [e for e in events if e.get("kind") in ("result", "homework") and observation(e) is not None]
+    outcomes = {k: 0 for k in OUTCOMES}
+    for e in results:
+        outcomes[str(e.get("outcome"))] += 1
+    practice = [e for e in results if e.get("kind") == "result"]
+    finished = [e for e in practice if e.get("outcome") != "skipped"]
+    days: list[str] = []
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    for e in results:
+        day = str(e.get("t") or "")[:10]
+        if not day:
+            continue
+        if day not in by_day:
+            days.append(day)
+        by_day.setdefault(day, []).append(e)
+    timeline = []
+    seen: list[dict[str, Any]] = []
+    for day in sorted(days):
+        seen += by_day[day]
+        m = compute(seen, tree)
+        tried = [st for st in m.values() if st.attempts > 0]
+        todays = [e for e in by_day[day] if e.get("kind") == "result"]
+        alone = sum(1 for e in todays if e.get("outcome") == "alone")
+        timeline.append({
+            "date": day,
+            "problems": len(todays),
+            "alone": alone,
+            "got": sum(1 for st in tried if st.p >= GOT_IT),
+            "tried": len(tried),
+        })
+    m = compute(events, tree)
+    tried = {sid: st for sid, st in m.items() if st.attempts > 0}
+    courses: dict[str, dict[str, int]] = {}
+    for sid, st in tried.items():
+        c = courses.setdefault(tree.skills[sid].course, {"tried": 0, "got": 0, "topics": len(tree.course_skills(tree.skills[sid].course))})
+        c["tried"] += 1
+        c["got"] += st.p >= GOT_IT
+    return {
+        "problems": len(practice),
+        "homework": len(results) - len(practice),
+        "outcomes": outcomes,
+        "independence": round(100 * sum(e.get("outcome") == "alone" for e in finished) / len(finished)) if finished else None,
+        "days_active": len(days),
+        "first": min(days) if days else None,
+        "last": max(days) if days else None,
+        "topics": {
+            "tried": len(tried),
+            "got": sum(1 for st in tried.values() if st.p >= GOT_IT),
+            "getting": sum(1 for st in tried.values() if WORKING <= st.p < GOT_IT),
+            "working": sum(1 for st in tried.values() if st.p < WORKING),
+        },
+        "courses": courses,
+        "timeline": timeline[-90:],
+    }

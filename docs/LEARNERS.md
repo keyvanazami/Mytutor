@@ -16,8 +16,20 @@ full for "got it", no dot for not started. No numbers are shown to the
 student.
 
 "Manage learners…" opens the parent page (PIN): add, rename, make
-default, reset history, delete, and each learner's **Skills** page (a dot
-per topic, unit by unit, plus recent practice).
+default, reset history, delete, and each learner's **Skills** page:
+
+- a profile card: problems, % solved on their own (practice only, skips left
+  out), topics got / tried, days practised, a bar of how much help problems
+  took, and a "Topics over time" chart (topics tried and got at the end of
+  each day, mastery replayed from the history; last 90 days);
+- a skill map per course: a column per unit, a node per topic in College
+  Board order, coloured by state, with lines only for prerequisites that skip
+  ahead (the topic before and the end of the unit before are implied);
+  links into other courses are listed under it. "Topic by topic" opens the
+  dot list;
+- recent practice.
+
+Builders in `frontend/parent-skills.js`, data from `mastery.profile_summary`.
 
 ## Storage
 
@@ -103,6 +115,7 @@ it. A first "got it" nudges the topic's prerequisites up a little.
 | `POST /api/learners/{id}/reset` | yes | clear history, keep profile |
 | `GET /api/learners/{id}/mastery?course=` | yes | topic states (all practised courses without `course`) |
 | `GET /api/learners/{id}/history` | yes | recent events, newest first |
+| `GET /api/learners/{id}/profile` | yes | totals, outcomes, independence, per-course counts, day-by-day timeline |
 | `GET /api/practice/catalog?learner=` | no | picker boards with unit dots |
 | `GET /api/skills/{course}` | no | the course's skill tree |
 

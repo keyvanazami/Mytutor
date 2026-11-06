@@ -53,3 +53,48 @@ test("history lists results with topic names", () => {
   assert.equal((html.match(/<li>/g) || []).length, 2);
   assert.match(historyHtml([]), /No practice yet/);
 });
+
+import { profileStatsHtml, progressChartSvg, skillMapSvg } from "../frontend/parent-skills.js";
+
+test("profile stats and help bar", () => {
+  const html = profileStatsHtml({
+    problems: 7, independence: 40, days_active: 3,
+    topics: { tried: 5, got: 2 },
+    outcomes: { alone: 2, hints: 3, shown_steps: 0, skipped: 2 },
+  });
+  assert.match(html, /40%/);
+  assert.match(html, /2<small> \/ 5/);
+  assert.equal((html.match(/class="seg /g) || []).length, 3); // zero segments left out
+  assert.doesNotMatch(profileStatsHtml({ outcomes: {} }), /help-bar/);
+});
+
+test("progress chart needs two days and labels the ends", () => {
+  assert.equal(progressChartSvg([{ date: "2026-11-01", got: 1, tried: 2 }]), "");
+  const svg = progressChartSvg([
+    { date: "2026-11-01", got: 0, tried: 2, problems: 3 },
+    { date: "2026-11-03", got: 3, tried: 5, problems: 4 },
+  ]);
+  assert.match(svg, /5 tried/);
+  assert.match(svg, /3 got/);
+  assert.equal((svg.match(/<circle/g) || []).length, 2);
+});
+
+test("skill map: a node per topic, skip-ahead links only, other courses listed", () => {
+  const svg = skillMapSvg(
+    {
+      course: "calc",
+      name: "AP Calc",
+      units: [
+        { number: 1, skills: [{ id: "calc/1.1", code: "1.1", title: "A", state: "got", attempts: 2, prereqs: ["precalc/1.2"] }, { id: "calc/1.2", code: "1.2", title: "B", prereqs: ["calc/1.1"] }] },
+        { number: 2, skills: [{ id: "calc/2.1", code: "2.1", title: "C", state: "working", attempts: 1, prereqs: ["calc/1.2", "calc/1.1"] }, { id: "calc/2.2", code: "2.2", title: "D", prereqs: ["calc/1.2"] }] },
+      ],
+    },
+    { precalc: "AP Precalculus" },
+  );
+  assert.equal((svg.match(/class="node /g) || []).length, 4);
+  // 1.1->2.1 and 1.2->2.2; not 1.1->1.2 (topic before) or 1.2->2.1 (end of the unit before)
+  assert.equal((svg.match(/class="link/g) || []).length, 2);
+  assert.match(svg, /class="link is-live"/);
+  assert.match(svg, /Builds on: AP Precalculus 1.2/);
+  assert.match(svg, />U2</);
+});
