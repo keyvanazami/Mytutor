@@ -1,4 +1,4 @@
-// Latency stopwatch for Go live / Debate.
+// Latency stopwatch for the tutor session.
 //
 // Measures what the student feels, on the browser clock:
 //   speech: last voiced mic chunk -> first tutor audio of the reply turn

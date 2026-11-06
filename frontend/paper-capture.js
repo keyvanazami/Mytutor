@@ -5,7 +5,7 @@
 //
 // The tool is declared once here in a provider-neutral shape and
 // converted for each backend:
-//   * Gemini Live: the server declares it (python_backend/live_tools.py
+//   * Gemini Live: the server declares it (python_backend/tutor_mode.py
 //     mirrors PAPER_TOOL). On a call, the browser sends the JPEG as a
 //     `paper_frame` (server forwards it as a realtime video frame), then
 //     the usual `tool_response`.
@@ -434,7 +434,7 @@ export function turnUpright(base, orienter, { peek = false, corners = null, read
 
 // Owns the overhead camera stream and a hidden <video> to grab stills
 // from. open() asks for camera permission, so call it from a user
-// gesture (e.g. "Go live") rather than mid-conversation.
+// gesture (e.g. Start) rather than mid-conversation.
 export class PaperCamera {
   constructor({
     deviceId,

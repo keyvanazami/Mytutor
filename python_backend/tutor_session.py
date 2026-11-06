@@ -1,9 +1,8 @@
 """One live session: relays the browser's /ws messages to the live model
 and back, and decides what extra notes the model gets.
 
-server.py's ``/ws`` endpoint works out the mode (tutor, live lesson,
-debate, half-duplex reader), opens the model session and the optional
-Debug capture, then hands over to ``TutorSession.run``. Everything that
+server.py's ``/ws`` endpoint picks the provider and voice, opens the
+model session and the optional Debug capture, then hands over to ``TutorSession.run``. Everything that
 happens while the session is open lives here.
 
 Who is doing what is kept in one record, ``SessionState``: whether the
@@ -125,27 +124,12 @@ PREPARED_READY_MESSAGE = (
     "like 'Watch this' and wait for the note that it is playing."
 )
 
-KICKOFF_TEXT = {
-    # Kick the model so it starts talking immediately on Go Live /
-    # Debate instead of waiting for user audio. Auto-VAD won't fire a
-    # response on its own, so we commit a turn ourselves.
-    "live": (
-        "(The learner just opened the lesson on the title slide. "
-        "Greet them in one short sentence, then immediately call the "
-        "nextSlide tool to advance to the first content slide and begin "
-        "teaching it. Do not wait for them to speak. Do not narrate "
-        "the title slide itself.)"
-    ),
-    "tutor": (
-        "(The student just sat down. Greet them in one short sentence "
-        "and ask what they are working on.)"
-    ),
-    "debate": (
-        "(The learner just entered debate mode. Greet them briefly, state the "
-        "topic in one sentence, then put up the first interactive question via "
-        "presentInteractiveQuestion. Do not wait for them to speak first.)"
-    ),
-}
+# Kick the model so it starts talking at once instead of waiting for the
+# student. Auto-VAD won't fire a response on its own, so we commit a turn.
+KICKOFF_TEXT = (
+    "(The student just sat down. Greet them in one short sentence "
+    "and ask what they are working on.)"
+)
 
 # Older live-view frames a paper_update may carry besides the latest one.
 MAX_RECENT_FRAMES = 3
@@ -369,7 +353,6 @@ class TutorSession:
     def __init__(
         self,
         *,
-        mode: str,
         client_ws: WebSocket,
         send: Send,
         reader: PageReader | None = None,
@@ -377,7 +360,6 @@ class TutorSession:
         gemini_client: Any = None,
         transcript: TutorTranscript | None = None,
     ) -> None:
-        self.mode = mode
         self.client_ws = client_ws
         self.send = send
         self.studio = studio
@@ -393,7 +375,7 @@ class TutorSession:
         # page reader to know the problem); created once the session opens.
         self.prebuilder: AnimationPrebuilder | None = None
         # Practice mode (practice.py): course/unit picker and problems.
-        self.practice: PracticeSession | None = PracticeSession() if mode == "tutor" else None
+        self.practice = PracticeSession()
         self.reply_watch_task: asyncio.Task | None = None
 
     # ---- plumbing ----
@@ -433,7 +415,7 @@ class TutorSession:
 
     def arm_reply_watch(self) -> None:
         """The student's mic gate just closed: watch for a reply."""
-        if self.mode != "tutor" or REPLY_WAIT <= 0:
+        if REPLY_WAIT <= 0:
             return
         if self.reply_watch_task is not None:
             self.reply_watch_task.cancel()
@@ -479,13 +461,11 @@ class TutorSession:
             )
             self.listeners.append(PrebuildOnReading(self.prebuilder))
 
-        kickoff = KICKOFF_TEXT.get(self.mode)
-        if kickoff is not None:
-            try:
-                await self.note(kickoff, "kickoff", reply=True)
-            except Exception as err:  # noqa: BLE001
-                log.exception("live kick-off send_client_content failed")
-                await self.send({"type": "error", "message": f"live kick-off failed: {err}"})
+        try:
+            await self.note(KICKOFF_TEXT, "kickoff", reply=True)
+        except Exception as err:  # noqa: BLE001
+            log.exception("live kick-off send_client_content failed")
+            await self.send({"type": "error", "message": f"live kick-off failed: {err}"})
 
         relay_task = asyncio.create_task(self.relay_from_model())
         try:
@@ -598,14 +578,10 @@ class TutorSession:
     # ---- from the browser ----
 
     async def on_client_message(self, parsed: dict) -> None:
-        session, mode = self.session, self.mode
+        session = self.session
         msg_type = parsed.get("type")
         if msg_type == "tts_request":
             await session.send_realtime_input(text=parsed.get("text", ""))
-        elif msg_type == "activity_start":
-            await session.send_realtime_input(activity_start={})
-        elif msg_type == "activity_end":
-            await session.send_realtime_input(activity_end={})
         elif msg_type == "audio_chunk":
             if not self.state.student_talking:
                 self.state.student_talking = True
@@ -625,14 +601,14 @@ class TutorSession:
             await self.on_look_photo(parsed)
         elif msg_type == "paper_update":
             await self.on_page_pushed(parsed)
-        elif msg_type == "focus" and mode == "tutor":
+        elif msg_type == "focus":
             await self.on_focus(parsed)
-        elif msg_type == "animation_request" and mode == "tutor":
+        elif msg_type == "animation_request":
             # explainWithAnimation call, passed on by the browser:
             # answered here at once, drawn async.
             args = parsed.get("args")
             await self.start_animation(parsed.get("id"), args if isinstance(args, dict) else {})
-        elif msg_type == "animation_shown" and mode == "tutor":
+        elif msg_type == "animation_shown":
             # The board is playing it. Have the tutor talk it through
             # now, or just note it if someone is talking.
             concept = str(parsed.get("concept") or "").strip()[:300]
@@ -642,34 +618,22 @@ class TutorSession:
             else:
                 text = shown_text(concept) if reply else shown_note(concept)
             await self.note(text, "animation_shown", reply=reply)
-        elif msg_type == "animation_back" and mode == "tutor":
+        elif msg_type == "animation_back":
             # The clip ended and the student tapped "Back to the problem":
             # the board shows their problem again.
             concept = str(parsed.get("concept") or "").strip()[:300]
             await self.note(back_note(concept), "animation_back")
-        elif msg_type == "tutorial_request" and mode == "tutor":
+        elif msg_type == "tutorial_request":
             # The student tapped the Tutorial button (board, bottom left).
             await self.play_tutorial()
-        elif msg_type == "practice_request" and self.practice is not None:
+        elif msg_type == "practice_request":
             # showPracticeMenu / givePracticeProblem, passed on by the browser.
             args = parsed.get("args")
             await self.on_practice_call(parsed.get("id"), parsed.get("name"), args if isinstance(args, dict) else {})
-        elif msg_type == "practice_pick" and self.practice is not None:
+        elif msg_type == "practice_pick":
             await self.on_practice_pick(parsed)
         elif msg_type == "tool_response":
             await self.on_tool_response(parsed)
-        elif msg_type == "debate_response":
-            # Debate mode: learner submitted a widget answer. Forward as a
-            # user turn so the model can react.
-            answer_payload = parsed.get("payload")
-            question_text = parsed.get("question_text") or ""
-            answer_text = (
-                "(I answered the interactive question "
-                f'"{question_text}" by submitting: '
-                f"{json.dumps(answer_payload)}. React to "
-                "my answer and continue the debate.)"
-            )
-            await self.note(answer_text, "debate_response", reply=True)
         else:
             await self.send({"type": "error", "message": f"Unknown message type: {msg_type}"})
 
@@ -691,7 +655,7 @@ class TutorSession:
         so the browser pushed the page while they talk. With nudge (no
         longer sent by the board), also ask the tutor to glance at it."""
         data_b64 = parsed.get("data", "")
-        nudge = bool(parsed.get("nudge")) and self.mode == "tutor"
+        nudge = bool(parsed.get("nudge"))
         if data_b64:
             image = base64.b64decode(data_b64)
             mime = parsed.get("mimeType") or "image/jpeg"

@@ -113,7 +113,7 @@ class SessionStateTest(unittest.TestCase):
 
 class EventsTest(unittest.TestCase):
     def session(self) -> TutorSession:
-        return TutorSession(mode="tutor", client_ws=None, send=None)
+        return TutorSession(client_ws=None, send=None)
 
     def test_model_messages_drive_the_state_and_events(self):
         events = []

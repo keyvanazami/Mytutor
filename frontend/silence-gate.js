@@ -1,4 +1,4 @@
-// Client-side silence gate for Go live / Debate.
+// Client-side silence gate for the tutor session.
 //
 // Both realtime providers bill streamed input audio by duration, silence
 // included, and Gemini keeps every streamed second in the session context

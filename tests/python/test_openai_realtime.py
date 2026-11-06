@@ -14,10 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from python_backend.live_tools import (  # noqa: E402
-    build_debate_tool_declarations,
-    build_live_tool_declarations,
-)
+from python_backend.tutor_mode import build_tutor_tool_declarations  # noqa: E402
 from python_backend.openai_realtime import (  # noqa: E402
     OpenAIRealtimeSession,
     gemini_tools_to_openai,
@@ -61,21 +58,25 @@ class ResampleTests(unittest.TestCase):
 
 
 class ToolConversionTests(unittest.TestCase):
-    def test_live_tools(self):
-        tools = gemini_tools_to_openai(build_live_tool_declarations())
+    def test_tutor_tools(self):
+        tools = gemini_tools_to_openai(build_tutor_tool_declarations(animations=True))
         names = [t["name"] for t in tools]
-        self.assertIn("nextSlide", names)
-        goto = next(t for t in tools if t["name"] == "gotoSlide")
-        self.assertEqual(goto["type"], "function")
-        self.assertEqual(goto["parameters"]["type"], "object")
-        self.assertEqual(goto["parameters"]["properties"]["index"]["type"], "integer")
-        self.assertEqual(goto["parameters"]["required"], ["index"])
+        for name in ("lookAtPaper", "showOnBoard", "drawDiagram", "explainWithAnimation", "givePracticeProblem"):
+            self.assertIn(name, names)
 
-    def test_debate_tools(self):
-        tools = gemini_tools_to_openai(build_debate_tool_declarations())
-        q = next(t for t in tools if t["name"] == "presentInteractiveQuestion")
-        self.assertEqual(q["parameters"]["properties"]["params"]["type"], "object")
-        self.assertTrue(q["parameters"]["properties"]["widget_kind"]["enum"])
+        def types_ok(schema):
+            # OpenAI wants lowercase JSON-schema types all the way down.
+            if "type" in schema:
+                self.assertEqual(schema["type"], schema["type"].lower())
+            for sub in (schema.get("properties") or {}).values():
+                types_ok(sub)
+            if isinstance(schema.get("items"), dict):
+                types_ok(schema["items"])
+
+        for t in tools:
+            self.assertEqual(t["type"], "function")
+            self.assertEqual(t["parameters"]["type"], "object")
+            types_ok(t["parameters"])
 
 
 class TranslateTests(unittest.TestCase):
@@ -192,8 +193,8 @@ class SessionTests(unittest.TestCase):
         run(s.send_tool_response(function_responses=[{"id": "x", "response": {}}]))
         self.assertNotIn("input_image", json.dumps(ws.sent[1:]))
 
-    def test_live_tools_include_look_at_paper(self):
-        names = [t["name"] for t in gemini_tools_to_openai(build_live_tool_declarations())]
+    def test_tutor_tools_include_look_at_paper(self):
+        names = [t["name"] for t in gemini_tools_to_openai(build_tutor_tool_declarations())]
         self.assertIn("lookAtPaper", names)
 
     def test_error_event_raises_except_active_response_race(self):

@@ -17,7 +17,6 @@ from google.genai import types
 
 from .curriculum import GROUNDING_RULES
 from .curriculum import TOOL_NAME as COURSE_UNIT_TOOL_NAME
-from .live_tools import build_live_tool_declarations
 from .practice import DIFFICULTIES, MENU_TOOL_NAME, PROBLEM_TOOL_NAME, practice_rules
 
 BOARD_KINDS = ("text", "math", "svg")
@@ -37,12 +36,29 @@ MANIPULATIVE_VARIANTS = ("plain", "zero_pairs", "frame_only", "show_products")
 
 
 def _paper_tool() -> types.FunctionDeclaration:
-    # Reuse the exact lookAtPaper declaration live mode ships.
-    for tool in build_live_tool_declarations():
-        for fd in tool.function_declarations or []:
-            if fd.name == "lookAtPaper":
-                return fd
-    raise RuntimeError("lookAtPaper declaration missing from live_tools")
+    return types.FunctionDeclaration(
+        name="lookAtPaper",
+        description=(
+            "Take a photo of the student's paper with the overhead "
+            "camera and look at it. Use whenever you need to see "
+            "their handwritten work: when they say 'look at this', "
+            "'is this right?', 'I'm stuck here', or when they "
+            "finish a step. The photo arrives right after this "
+            "call returns; read it carefully before responding."
+        ),
+        parameters=types.Schema(
+            type="OBJECT",
+            properties={
+                "reason": types.Schema(
+                    type="STRING",
+                    description=(
+                        "Short note on what you are checking, e.g. "
+                        "'step 2 of problem 4'."
+                    ),
+                ),
+            },
+        ),
+    )
 
 
 ANIMATION_TOOL_NAME = "explainWithAnimation"

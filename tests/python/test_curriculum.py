@@ -258,7 +258,7 @@ class TutorWiringTest(unittest.TestCase):
         async def send(obj):
             sent.append(obj)
 
-        relay = TutorSession(mode="tutor", client_ws=None, send=send)
+        relay = TutorSession(client_ws=None, send=send)
         relay.session = FakeLive()
 
         async def go():

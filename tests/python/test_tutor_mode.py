@@ -117,13 +117,14 @@ class TutorModeTest(unittest.TestCase):
         self.assertIn("Never show the final answer", board.description)
 
     def test_openai_gets_same_instruction(self):
-        # server.py's session_prompt() feeds the OpenAI path the same
-        # instruction agent.tutor_session() gives Gemini.
+        # server.ws_endpoint feeds the OpenAI path the same instruction
+        # agent.tutor_session() gives Gemini.
         import inspect
         from python_backend import server
         src = inspect.getsource(server)
-        self.assertIn("build_tutor_system_instruction(animations=animations_on),\n", src)
-        self.assertIn("build_tutor_tool_declarations(animations=animations_on),\n", src)
+        self.assertIn("instructions = build_tutor_system_instruction(animations=animations_on)\n", src)
+        self.assertIn("tools = build_tutor_tool_declarations(animations=animations_on)\n", src)
+        self.assertIn("instructions=instructions, tools=tools", src)
 
 
 if __name__ == "__main__":

@@ -24,12 +24,6 @@ from google.genai import types
 
 from .live_resume import open_resumable
 from .retry import retry_async
-from .live_tools import (
-    build_debate_system_instruction,
-    build_debate_tool_declarations,
-    build_live_system_instruction,
-    build_live_tool_declarations,
-)
 from .tutor_mode import build_tutor_system_instruction, build_tutor_tool_declarations
 
 log = logging.getLogger(__name__)
@@ -40,11 +34,11 @@ log = logging.getLogger(__name__)
 # works until that preview shuts down (2026-11-17).
 DEFAULT_LIVE_MODEL = os.environ.get("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 
-# Sliding-window compression for Go live / Debate. Without it a Gemini Live
+# Sliding-window compression for the tutor's live session. Without it a Gemini Live
 # session stops at ~15 min of audio (2 min once a lookAtPaper frame goes
 # in), and every model turn is billed against the whole accumulated
 # context. When the context passes the trigger, the oldest turns are
-# dropped down to the target; the system instruction (lesson text) is kept.
+# dropped down to the target; the system instruction is kept.
 LIVE_COMPRESSION_TRIGGER_TOKENS = 25_600
 LIVE_COMPRESSION_TARGET_TOKENS = 12_800
 
@@ -65,7 +59,7 @@ def live_media_resolution() -> types.MediaResolution | None:
     return _MEDIA_RESOLUTIONS.get(raw)
 
 
-# Gemini's voice activity detection for the auto-VAD modes. The default
+# Gemini's voice activity detection. The default
 # start sensitivity treats a lot of room noise (TV, siblings, a chair
 # scrape) as the student talking, which also cuts the tutor off mid
 # sentence. Low start sensitivity plus a short run of speech before a turn
@@ -133,78 +127,10 @@ class LessonAgent:
     # ---------- Live session ----------
 
     @asynccontextmanager
-    async def live_session(self) -> AsyncIterator[Any]:
-        """Open a Gemini Live session with the same config as the JS path.
-
-        Manual VAD (the state machine controls activity start/end), audio
-        response modality, and output audio transcription side-stream so the
-        frontend can compute resume slices.
-        """
-        config = types.LiveConnectConfig(
-            response_modalities=["AUDIO"],
-            realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(
-                    disabled=True
-                ),
-            ),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-        )
-        async with self.client.aio.live.connect(
-            model=self.live_model, config=config
-        ) as session:
-            yield session
-
-    @asynccontextmanager
-    async def live_session_full(
-        self,
-        *,
-        topic: str | None,
-        paragraphs: list,
-        source_ids: list[str] | None,
-        level: str | None,
-        start_index: int = 0,
-        quiz: list[dict] | None = None,
-    ) -> AsyncIterator[Any]:
-        """Open a Live session for *full conversational* mode.
-
-        Differences vs ``live_session``:
-          * Automatic VAD enabled (model decides the turn structure).
-          * Function tools declared (nextParagraph, prevParagraph,
-            gotoParagraph, searchSources).
-          * System instruction injects the lesson paragraphs + the
-            learner's currently-viewed index.
-          * Input transcription on (UI shows what the user said too).
-        """
-        instruction = build_live_system_instruction(
-            topic=topic,
-            paragraphs=paragraphs,
-            source_ids=source_ids,
-            level=level,
-            start_index=start_index,
-            quiz=quiz,
-        )
-        config = types.LiveConnectConfig(
-            response_modalities=["AUDIO"],
-            realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=live_activity_detection(),
-            ),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-            input_audio_transcription=types.AudioTranscriptionConfig(),
-            context_window_compression=live_context_compression(),
-            tools=build_live_tool_declarations(),
-            system_instruction=types.Content(parts=[types.Part(text=instruction)]),
-        )
-        async with self.client.aio.live.connect(
-            model=self.live_model, config=config
-        ) as session:
-            yield session
-
-    @asynccontextmanager
     async def tutor_session(self, *, animations: bool = False, voice: str | None = None) -> AsyncIterator[Any]:
         """Gemini Live session for the blackboard homework tutor.
 
-        Same live config as ``live_session_full`` but with no lesson: the
-        tutor's tools are lookAtPaper + the blackboard (see tutor_mode).
+        The tutor's tools are lookAtPaper + the blackboard (see tutor_mode).
         Session resumption is on, and the yielded session reconnects by
         itself when Gemini drops the connection (about every 10 minutes),
         so a sitting isn't cut short. See live_resume.
@@ -254,40 +180,3 @@ class LessonAgent:
             yield session
         finally:
             await session.aclose()
-
-    @asynccontextmanager
-    async def debate_session(
-        self,
-        *,
-        topic: str | None,
-        paragraphs: list,
-        source_ids: list[str] | None,
-        level: str | None,
-    ) -> AsyncIterator[Any]:
-        """Open a Gemini Live session configured for interactive debate.
-
-        Auto-VAD on, audio modality, both transcriptions on. Tools: the
-        codegen-backed presentInteractiveQuestion + searchSources. Slide
-        navigation tools are intentionally omitted (slides are hidden).
-        """
-        instruction = build_debate_system_instruction(
-            topic=topic,
-            paragraphs=paragraphs,
-            source_ids=source_ids,
-            level=level,
-        )
-        config = types.LiveConnectConfig(
-            response_modalities=["AUDIO"],
-            realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=live_activity_detection(),
-            ),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-            input_audio_transcription=types.AudioTranscriptionConfig(),
-            context_window_compression=live_context_compression(),
-            tools=build_debate_tool_declarations(),
-            system_instruction=types.Content(parts=[types.Part(text=instruction)]),
-        )
-        async with self.client.aio.live.connect(
-            model=self.live_model, config=config
-        ) as session:
-            yield session

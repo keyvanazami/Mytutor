@@ -1,4 +1,4 @@
-"""OpenAI Realtime adapter — lets Go live and Debate run on GPT Realtime.
+"""OpenAI Realtime adapter — lets the tutor talk through GPT Realtime.
 
 The browser speaks one wire protocol (Gemini Live's), so instead of
 teaching the frontend a second one this module exposes the subset of the
@@ -14,8 +14,7 @@ Audio: the browser sends 16 kHz PCM16 (what Gemini wants); OpenAI's
 Realtime API takes 24 kHz, so input is upsampled here. Output is 24 kHz
 PCM16 on both providers, so it passes straight through.
 
-Only the auto-VAD modes (live + debate) are supported. The half-duplex
-reader relies on Gemini's manual activity signals and stays Gemini-only.
+Turns are found by OpenAI's own voice activity detection (server VAD).
 """
 from __future__ import annotations
 
@@ -365,7 +364,7 @@ async def openai_realtime_session(
     voice: str = DEFAULT_OPENAI_REALTIME_VOICE,
     url: str = OPENAI_REALTIME_URL,
 ) -> AsyncIterator[OpenAIRealtimeSession]:
-    """Open an auto-VAD OpenAI Realtime session configured like live/debate."""
+    """Open an auto-VAD OpenAI Realtime session for the tutor."""
     async with connect(
         f"{url}?model={model}",
         additional_headers={"Authorization": f"Bearer {api_key}"},

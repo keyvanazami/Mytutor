@@ -23,7 +23,6 @@ import json
 import logging
 import os
 import zipfile
-from collections import OrderedDict
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -40,12 +39,6 @@ from .animations import (
     animations_off_reason,
     build_studio,
     is_valid_key,
-)
-from .live_tools import (
-    build_debate_system_instruction,
-    build_debate_tool_declarations,
-    build_live_system_instruction,
-    build_live_tool_declarations,
 )
 from .paper_reader import (
     DEFAULT_PAPER_MODEL,
@@ -84,10 +77,6 @@ if not API_KEY:
 
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
-# In-memory lesson cache. OrderedDict gives us insertion-order + O(1) move/popitem.
-lessons: "OrderedDict[str, dict]" = OrderedDict()
-# Set of currently-connected WebSockets — used for broadcasting lesson_progress.
-live_clients: set[WebSocket] = set()
 # Single shared agent instance per process.
 agent: LessonAgent | None = None
 # Parent progress reports (opt-in from /parent.html). See progress_store.py.
@@ -388,215 +377,86 @@ async def api_animation(key: str) -> FileResponse:
 
 @app.websocket("/ws")
 async def ws_endpoint(client_ws: WebSocket) -> None:
+    """The live homework tutor: picks the provider and voice, opens the
+    model session (and the Debug capture), then hands everything that
+    happens while it is open to tutor_session.TutorSession."""
     await client_ws.accept()
-    live_clients.add(client_ws)
+    params = client_ws.query_params
 
-    # ``?mode=live`` opts in to full-live conversational mode (automatic
-    # VAD, function tools, system instruction with lesson context).
-    # Anything else (or no param) is the half-duplex paragraph reader.
-    mode = "halfduplex"
-    qp = client_ws.query_params.get("mode") if hasattr(client_ws, "query_params") else None
-    if qp == "live":
-        mode = "live"
-    elif qp == "debate":
-        mode = "debate"
-    elif qp == "tutor":
-        # Blackboard homework tutor: no lesson, live_init optional.
-        mode = "tutor"
+    # ``?provider=openai`` talks through OpenAI Realtime instead of Gemini
+    # Live; ``?voice=`` comes from the board's Voice menu (unknown names
+    # fall back to the provider default, voices.py).
+    provider = "openai" if params.get("provider") == "openai" else "gemini"
+    voice = pick_voice(provider, params.get("voice"))
 
-    # ``?provider=openai`` runs live/debate on OpenAI Realtime instead of
-    # Gemini Live. The half-duplex reader needs Gemini's manual VAD, so it
-    # always stays on Gemini.
-    provider = "gemini"
-    if mode in ("live", "debate", "tutor") and client_ws.query_params.get("provider") == "openai":
-        provider = "openai"
+    async def fail(message: str) -> None:
+        try:
+            await client_ws.send_text(json.dumps({"type": "error", "message": message}))
+            await client_ws.close(code=1011)
+        except Exception:  # noqa: BLE001
+            pass
 
-    # ``?voice=`` from the board's Voice menu; unknown names fall back to
-    # the provider default (voices.py).
-    voice = pick_voice(provider, client_ws.query_params.get("voice")) if mode == "tutor" else None
-
-    missing_key = None
     if provider == "openai" and not OPENAI_API_KEY:
-        missing_key = "OPENAI_API_KEY"
-    elif provider == "gemini" and agent is None:
-        missing_key = "GEMINI_API_KEY"
-    if missing_key:
-        await client_ws.send_text(
-            json.dumps({"type": "error", "message": f"Server has no {missing_key} configured."})
-        )
-        await client_ws.close(code=1011)
-        live_clients.discard(client_ws)
+        await fail("Server has no OPENAI_API_KEY configured.")
+        return
+    if provider == "gemini" and agent is None:
+        await fail("Server has no GEMINI_API_KEY configured.")
         return
 
     # explainWithAnimation is offered only when this server can render.
-    anim_studio = studio if mode == "tutor" else None
-    animations_on = anim_studio is not None
-
-    # Tutor sessions keep a transcript for the parent progress report.
-    transcript = TutorTranscript(provider=provider) if mode == "tutor" else None
+    animations_on = studio is not None
+    instructions = build_tutor_system_instruction(animations=animations_on)
+    tools = build_tutor_tool_declarations(animations=animations_on)
+    # Every session keeps a transcript for the parent progress report.
+    transcript = TutorTranscript(provider=provider)
 
     async def safe_send(obj: dict) -> None:
-        if transcript is not None and obj.get("type") == "gemini":
+        if obj.get("type") == "gemini":
             transcript.observe_server(obj.get("payload"))
         try:
             await client_ws.send_text(json.dumps(obj))
         except Exception:  # noqa: BLE001
             pass
 
-    # In live mode we wait for a `live_init` message before opening the
-    # Gemini session so we can build the system instruction from the
-    # lesson the user is currently viewing.
-    init_payload: dict | None = None
-    if mode in ("live", "debate"):
-        try:
-            raw = await client_ws.receive_text()
-            parsed_init = json.loads(raw)
-        except Exception as err:  # noqa: BLE001
-            await safe_send({"type": "error", "message": f"live_init wait failed: {err}"})
-            try:
-                await client_ws.close(code=1011)
-            except Exception:  # noqa: BLE001
-                pass
-            live_clients.discard(client_ws)
-            return
-        if parsed_init.get("type") != "live_init":
-            await safe_send(
-                {
-                    "type": "error",
-                    "message": "live mode requires `live_init` as the first message; got "
-                    + json.dumps(parsed_init.get("type")),
-                }
-            )
-            try:
-                await client_ws.close(code=1011)
-            except Exception:  # noqa: BLE001
-                pass
-            live_clients.discard(client_ws)
-            return
-        lesson_id = str(parsed_init.get("lessonId") or "")
-        lesson = lessons.get(lesson_id)
-        if not lesson:
-            await safe_send(
-                {
-                    "type": "error",
-                    "message": f"Lesson {json.dumps(lesson_id)} is not in memory. Build or load a lesson before going live.",
-                }
-            )
-            try:
-                await client_ws.close(code=1011)
-            except Exception:  # noqa: BLE001
-                pass
-            live_clients.discard(client_ws)
-            return
-        init_payload = {
-            "lesson": lesson,
-            "start_index": int(parsed_init.get("startIndex") or 0),
-        }
-
-    def session_prompt() -> tuple[str | None, list]:
-        """System instruction + tools for this mode (None for half-duplex)."""
-        if mode == "tutor":
-            return (
-                build_tutor_system_instruction(animations=animations_on),
-                build_tutor_tool_declarations(animations=animations_on),
-            )
-        if init_payload is None:
-            return None, []
-        lesson = init_payload["lesson"]
-        if mode == "live":
-            return (
-                build_live_system_instruction(
-                    topic=lesson.get("topic"),
-                    paragraphs=lesson.get("paragraphs") or [],
-                    source_ids=lesson.get("sourceIds") or [],
-                    level=lesson.get("level"),
-                    start_index=init_payload["start_index"],
-                    quiz=lesson.get("quiz") or None,
-                ),
-                build_live_tool_declarations(),
-            )
-        return (
-            build_debate_system_instruction(
-                topic=lesson.get("topic"),
-                paragraphs=lesson.get("paragraphs") or [],
-                source_ids=lesson.get("sourceIds") or [],
-                level=lesson.get("level"),
-            ),
-            build_debate_tool_declarations(),
-        )
-
     def open_session_ctx():
-        if mode == "tutor":
-            if provider == "openai":
-                instructions, tools = session_prompt()
-                return openai_realtime_session(
-                    api_key=OPENAI_API_KEY, instructions=instructions, tools=tools,
-                    voice=voice,
-                )
-            return agent.tutor_session(animations=animations_on, voice=voice)
-        if provider == "openai" and init_payload is not None:
-            instructions, tools = session_prompt()
+        if provider == "openai":
             return openai_realtime_session(
-                api_key=OPENAI_API_KEY, instructions=instructions, tools=tools
+                api_key=OPENAI_API_KEY, instructions=instructions, tools=tools, voice=voice
             )
-        if mode == "live" and init_payload is not None:
-            lesson = init_payload["lesson"]
-            return agent.live_session_full(
-                topic=lesson.get("topic"),
-                paragraphs=lesson.get("paragraphs") or [],
-                source_ids=lesson.get("sourceIds") or [],
-                level=lesson.get("level"),
-                start_index=init_payload["start_index"],
-                quiz=lesson.get("quiz") or None,
-            )
-        if mode == "debate" and init_payload is not None:
-            lesson = init_payload["lesson"]
-            return agent.debate_session(
-                topic=lesson.get("topic"),
-                paragraphs=lesson.get("paragraphs") or [],
-                source_ids=lesson.get("sourceIds") or [],
-                level=lesson.get("level"),
-            )
-        return agent.live_session()
+        return agent.tutor_session(animations=animations_on, voice=voice)
 
-    # Tutor mode: read each paper photo with a full vision model and hand
-    # the live model a transcription (see paper_reader). Needs Gemini even
-    # when OpenAI does the talking.
+    # Read each paper photo with a full vision model and hand the live
+    # model a transcription (see paper_reader). Needs Gemini even when
+    # OpenAI does the talking.
     reader: PageReader | None = None
     gemini_client = getattr(agent, "client", None)
-    if mode == "tutor" and PAPER_READ_ENABLED and gemini_client is not None:
+    if PAPER_READ_ENABLED and gemini_client is not None:
         reader = PageReader(gemini_reader(gemini_client, DEFAULT_PAPER_MODEL))
-    # Everything while the session is open (who is talking, page readings,
-    # animations, relaying both ways) lives in tutor_session.
     relay = TutorSession(
-        mode=mode,
         client_ws=client_ws,
         send=safe_send,
         reader=reader,
-        studio=anim_studio,
+        studio=studio,
         gemini_client=gemini_client,
         transcript=transcript,
     )
-    want_capture = mode != "halfduplex" and client_ws.query_params.get("capture") == "1"
 
     try:
         async with open_session_ctx() as session:
-            opened: dict[str, Any] = {"type": "live_open", "mode": mode, "provider": provider}
+            opened: dict[str, Any] = {"type": "live_open", "mode": "tutor", "provider": provider}
             if voice:
                 opened["voice"] = voice
-            if mode == "tutor":
-                # What this session's model was actually given (Debug panel).
-                opened["tools"] = [fd.name for t in session_prompt()[1] for fd in t.function_declarations or []]
+            # What this session's model was actually given (Debug panel).
+            opened["tools"] = [fd.name for t in tools for fd in t.function_declarations or []]
             await safe_send(opened)
 
             # Debug-mode prompt capture (see session_capture). Never allowed
             # to break the session: any capture error just turns capture off.
             capture: SessionCapture | None = None
-            if want_capture:
+            if params.get("capture") == "1":
                 try:
-                    instructions, tools = session_prompt()
                     capture = SessionCapture(
-                        mode=mode,
+                        mode="tutor",
                         provider=provider,
                         model=DEFAULT_OPENAI_REALTIME_MODEL if provider == "openai" else agent.live_model,
                         system_instruction=instructions,
@@ -615,18 +475,9 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
 
             await relay.run(session, capture)
     except Exception as err:  # noqa: BLE001
-        await safe_send(
-            {
-                "type": "error",
-                "message": f"Failed to open {'OpenAI Realtime' if provider == 'openai' else 'Gemini Live'} session: {err}",
-            }
-        )
-        try:
-            await client_ws.close(code=1011)
-        except Exception:  # noqa: BLE001
-            pass
+        name = "OpenAI Realtime" if provider == "openai" else "Gemini Live"
+        await fail(f"Failed to open {name} session: {err}")
     finally:
-        live_clients.discard(client_ws)
         _schedule_progress_report(transcript)
 
 
