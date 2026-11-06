@@ -56,30 +56,20 @@ from typing import Any, Awaitable, Callable
 
 from google.genai import types
 
+from .settings import env_flag, env_num
 from .animation_library import ChooseFn, LibraryMatcher, MatchContext, gemini_library_chooser, load_matcher, rendered_count
 from .animation_store import REUSE_ENABLED, AnimationStore
 
 log = logging.getLogger(__name__)
 
 
-def _env_flag(name: str, default: str = "1") -> bool:
-    return os.environ.get(name, default).strip().lower() not in ("0", "off", "false", "no")
-
-
-def _env_num(name: str, default: float) -> float:
-    try:
-        return float(os.environ.get(name, default))
-    except ValueError:
-        return default
-
-
-ANIMATIONS_ENABLED = _env_flag("ANIMATIONS")
+ANIMATIONS_ENABLED = env_flag("ANIMATIONS")
 DEFAULT_ANIMATION_MODEL = os.environ.get("GEMINI_ANIMATION_MODEL", "gemini-flash-latest")
 ANIMATION_QUALITY = os.environ.get("ANIMATION_QUALITY", "m").strip().lower()
 if ANIMATION_QUALITY not in ("l", "m", "h"):
     ANIMATION_QUALITY = "m"
-RENDER_TIMEOUT = _env_num("ANIMATION_RENDER_TIMEOUT", 120)
-ANIMATIONS_PER_SESSION = int(_env_num("ANIMATIONS_PER_SESSION", 4))
+RENDER_TIMEOUT = env_num("ANIMATION_RENDER_TIMEOUT", 120)
+ANIMATIONS_PER_SESSION = int(env_num("ANIMATIONS_PER_SESSION", 4))
 ANIMATION_DIR = Path(
     os.environ.get("ANIMATION_DIR")
     or Path(__file__).resolve().parent.parent / "data" / "animations"

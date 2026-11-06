@@ -53,27 +53,17 @@ from typing import Any, Awaitable, Callable
 
 from google.genai import types
 
+from .settings import env_flag, env_num
 from .animation_library import MatchContext
 from .animations import AnimationResult, AnimationStudio
 
 log = logging.getLogger(__name__)
 
 
-def _env_flag(name: str, default: str = "1") -> bool:
-    return os.environ.get(name, default).strip().lower() not in ("0", "off", "false", "no")
-
-
-def _env_num(name: str, default: float) -> float:
-    try:
-        return float(os.environ.get(name, default))
-    except ValueError:
-        return default
-
-
-PREBUILD_ENABLED = _env_flag("ANIMATION_PREBUILD")
-PREBUILDS_PER_SESSION = int(_env_num("ANIMATION_PREBUILDS_PER_SESSION", 3))
-PROBLEM_CHECKS_PER_SESSION = int(_env_num("PROBLEM_CHECKS_PER_SESSION", 30))
-PROBLEM_CHECK_GAP = _env_num("PROBLEM_CHECK_GAP", 20)
+PREBUILD_ENABLED = env_flag("ANIMATION_PREBUILD")
+PREBUILDS_PER_SESSION = int(env_num("ANIMATION_PREBUILDS_PER_SESSION", 3))
+PROBLEM_CHECKS_PER_SESSION = int(env_num("PROBLEM_CHECKS_PER_SESSION", 30))
+PROBLEM_CHECK_GAP = env_num("PROBLEM_CHECK_GAP", 20)
 DEFAULT_PROBLEM_MODEL = os.environ.get("GEMINI_PROBLEM_MODEL", "gemini-flash-latest")
 IDENTIFY_TIMEOUT = 30.0
 HEAD_LINES = 4  # the printed problem comes first in a reading

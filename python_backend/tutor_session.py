@@ -30,7 +30,6 @@ import asyncio
 import base64
 import json
 import logging
-import os
 import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
@@ -38,6 +37,7 @@ from typing import Any, Awaitable, Callable
 from fastapi import WebSocket, WebSocketDisconnect
 from google.genai import types
 
+from .settings import env_num
 from .animation_library import MatchContext, same_idea
 from .animation_prebuild import (
     PREBUILD_ENABLED,
@@ -95,20 +95,13 @@ READ_ANSWER_WAIT = 6.0
 ALREADY_ANSWERED_WORDS = 8
 
 
-def _env_seconds(name: str, default: float) -> float:
-    try:
-        return float(os.environ.get(name, default))
-    except ValueError:
-        return default
-
-
 # Reply watch (TutorSession.reply_watch): the student's words were heard,
 # their mic gate closed, and the live model sent nothing back for
 # REPLY_WAIT seconds, so it is asked once to answer. Transcriptions can
 # trail the audio, so words are looked for until REPLY_WATCH_LIMIT after
 # the gate closed. REPLY_WAIT=0 turns the watch off.
-REPLY_WAIT = _env_seconds("REPLY_WAIT", 5.0)
-REPLY_WATCH_LIMIT = _env_seconds("REPLY_WATCH_LIMIT", 20.0)
+REPLY_WAIT = env_num("REPLY_WAIT", 5.0)
+REPLY_WATCH_LIMIT = env_num("REPLY_WATCH_LIMIT", 20.0)
 REPLY_WATCH_POLL = 0.25
 
 
