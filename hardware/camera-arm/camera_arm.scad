@@ -135,6 +135,11 @@ fit = 0.2;             // clearance per side in joints; raise if too tight
 // the stand doesn't wobble. Lower it if they won't go in, raise it if
 // they still rock.
 grip = 0.25;
+// The spigots, where one column piece slides into the next, get a closer
+// fit and taller ribs than the base and arm ends: at fit/grip the join
+// between the two posts rocked in the first print.
+spigot_fit = 0.1;      // clearance per side round the spigot core
+spigot_grip = 0.4;     // spigot ribs stand this far past the pocket wall
 rib_d = 2;
 joint_len = 15;        // spigot length where column pieces meet
 max_seg = 200;         // tallest piece your printer can take
@@ -241,8 +246,8 @@ module soft_slab(w, d, h, r, c = 1.6) {
 // Crush ribs, one centred on each face of a column profile grown by g,
 // running from z = 0 up by h. The rib tapers to nothing at the end that
 // enters the socket first (lead = 1 bottom, -1 top) so it starts easily.
-module ribs(g, h, lead) {
-  out = fit + grip - rib_d / 2;   // rib centre outside the face
+module ribs(g, h, lead, clr = fit, gr = grip) {
+  out = clr + gr - rib_d / 2;     // rib centre outside the face
   for (p = [[col_w / 2 + g + out, 0], [-(col_w / 2 + g + out), 0],
             [0, col_d / 2 + g + out], [0, -(col_d / 2 + g + out)]])
     translate([p[0], p[1], 0]) hull() {
@@ -260,8 +265,8 @@ module column_piece(len, spigot_below, pocket_above, ribs_below = false, ribs_ab
       linear_extrude(len) col_profile();
       if (spigot_below)
         translate([0, 0, -joint_len]) {
-          linear_extrude(joint_len + eps) col_profile(-2.4 - fit);
-          ribs(-2.4 - fit, joint_len - 1, 1);
+          linear_extrude(joint_len + eps) col_profile(-2.4 - spigot_fit);
+          ribs(-2.4 - spigot_fit, joint_len - 1, 1, spigot_fit, spigot_grip);
         }
       if (ribs_below) ribs(0, sock_depth - 1, 1);
       if (ribs_above) translate([0, 0, len - sock_depth + 1]) ribs(0, sock_depth - 1, -1);

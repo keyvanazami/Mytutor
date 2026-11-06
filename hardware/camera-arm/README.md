@@ -80,6 +80,12 @@ your printer runs. If a joint won't go in, lower `grip`; if it still rocks,
 raise it (0.4 is about the most that presses in by hand) and reprint the
 posts. `fit` is the clearance of the joint itself, default 0.2 mm per side.
 
+The spigot where the two posts meet has its own, closer settings:
+`spigot_fit` 0.1 mm per side and `spigot_grip` 0.4 mm, because that join
+rocked at the general values. They only change the spigot, so reprint just
+`post-2.stl` (and `riser.stl` if you use one). If post 2 won't press in,
+lower `spigot_grip` to 0.3; if it still rocks, lower `spigot_fit` to 0.
+
 ![The hinge, its parts, a section with the cable through it, the knobs from above, and the pod tilted both ways](pivot.png)
 
 The arm ends in a hollow tip with a round nose. Two cheeks on the back of
