@@ -1124,6 +1124,14 @@ function handleServerMessage(msg) {
       logEvent(label);
       break;
     }
+    case "reply_nudge": {
+      // The tutor sent nothing back after the student spoke, so the
+      // server asked it to answer (tutor_session.py reply_watch).
+      const label = `no reply after ${msg.seconds ?? "?"} s, asked the tutor to answer`;
+      pushTranscript("tool", label);
+      logEvent(label);
+      break;
+    }
     case "animation_status":
       animBadge.hidden = msg.state !== "drawing";
       logEvent(`animation ${msg.state}: ${msg.concept}${msg.error ? ` (${msg.error})` : ""}`);

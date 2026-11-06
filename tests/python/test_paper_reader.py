@@ -459,6 +459,77 @@ class TutorSocketTest(unittest.TestCase):
         self.assertIn("answer them now", answer)
         self.assertEqual(len(self.session.tool_responses), 1)
 
+    def test_still_looking_answer_moves_to_a_newer_photo(self):
+        # 2026-11-05 capture: lookAtPaper was slow, the tutor said "Still
+        # looking, one moment.", then a newer photo replaced that reading.
+        # Its reading went in as a quiet note and the tutor never came
+        # back until the student asked "What happened?" 44 s later.
+        self.slow_reader()
+        small = base64.b64encode(b"small").decode()
+        img = base64.b64encode(b"page").decode()
+        self.read_gate.clear()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "paper_frame", "data": small, "mimeType": "image/jpeg"}))
+            ws.send_text(json.dumps({"type": "tool_response", "id": "c1", "name": "lookAtPaper",
+                                     "response": {"ok": True}}))
+            self.wait_for(lambda: self.session.tool_responses)
+            self.assertEqual(self.next_of(ws, "paper_read_status")["state"], "slow")
+            self.incoming.put({"serverContent": {"outputTranscription": {"text": "Still looking, one moment."}}})
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            ws.send_text(json.dumps({"type": "paper_update", "data": img, "nudge": False}))
+            self.assertEqual(self.next_of(ws, "paper_read_status")["state"], "replaced")
+            self.read_gate.set()
+            self.next_of(ws, "paper_read")
+            self.wait_for(lambda: any(c for _, c in self.session.texts[1:]))
+        answers = [t for t, c in self.session.texts[1:] if c]
+        self.assertEqual(len(answers), 1)
+        self.assertIn("<page>", answers[0])
+        self.assertIn("answer them now", answers[0])
+
+    def reply_watch(self, wait=0.2):
+        from python_backend import tutor_session
+        orig = tutor_session.REPLY_WAIT
+        tutor_session.REPLY_WAIT = wait
+        self.addCleanup(setattr, tutor_session, "REPLY_WAIT", orig)
+
+    def test_tutor_is_nudged_when_words_get_no_reply(self):
+        # 2026-11-05 capture: the student asked "What happened?" and Gemini
+        # Live sent nothing back for 18 s, until they spoke again.
+        self.reply_watch()
+        audio = base64.b64encode(b"\0\0" * 160).decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            ws.send_text(json.dumps({"type": "audio_chunk", "data": audio}))
+            self.incoming.put({"serverContent": {"inputTranscription": {"text": "What happened?"}}})
+            self.next_of(ws, "gemini")
+            ws.send_text(json.dumps({"type": "audio_stream_end"}))
+            self.assertIn("seconds", self.next_of(ws, "reply_nudge"))
+            self.wait_for(lambda: len(self.session.texts) >= 2)
+            time.sleep(0.4)
+        nudges = [(t, c) for t, c in self.session.texts if "has not heard anything back" in t]
+        self.assertEqual(len(nudges), 1)  # once, not every poll
+        self.assertTrue(nudges[0][1])
+
+    def test_no_nudge_when_the_tutor_answers_or_nothing_was_said(self):
+        self.reply_watch()
+        audio = base64.b64encode(b"\0\0" * 160).decode()
+        with self.client.websocket_connect("/ws?mode=tutor") as ws:
+            self.next_of(ws, "live_open")
+            # Noise opened the gate, no words heard: nothing to answer.
+            ws.send_text(json.dumps({"type": "audio_chunk", "data": audio}))
+            ws.send_text(json.dumps({"type": "audio_stream_end"}))
+            time.sleep(0.5)
+            # Words, and the tutor answers.
+            ws.send_text(json.dumps({"type": "audio_chunk", "data": audio}))
+            self.incoming.put({"serverContent": {"inputTranscription": {"text": "is it 5?"}}})
+            self.next_of(ws, "gemini")
+            ws.send_text(json.dumps({"type": "audio_stream_end"}))
+            self.incoming.put({"serverContent": {"outputTranscription": {"text": "Let's check."}}})
+            self.incoming.put({"serverContent": {"turnComplete": True}})
+            time.sleep(0.6)
+        self.assertFalse([t for t, _ in self.session.texts if "has not heard anything back" in t])
+
     def test_slow_page_update_reading_still_goes_in(self):
         self.slow_reader()
         img = base64.b64encode(b"page").decode()

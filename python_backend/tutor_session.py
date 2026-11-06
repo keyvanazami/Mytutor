@@ -31,6 +31,8 @@ import asyncio
 import base64
 import json
 import logging
+import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
@@ -71,6 +73,7 @@ from .tutor_mode import (
     BOARD_SHOWN_NOTE,
     BOARD_TOOL_NAMES,
     PAPER_NUDGE_TEXT,
+    REPLY_NUDGE_TEXT,
     VISUAL_HELP_REMINDER,
     focus_away_text,
     focus_back_text,
@@ -88,6 +91,31 @@ READ_ANSWER_WAIT = 6.0
 # More tutor words than this since the student spoke means it already
 # answered, not just "let me take a close look"; no second answer.
 ALREADY_ANSWERED_WORDS = 8
+
+
+def _env_seconds(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+# Reply watch (TutorSession.reply_watch): the student's words were heard,
+# their mic gate closed, and the live model sent nothing back for
+# REPLY_WAIT seconds, so it is asked once to answer. Transcriptions can
+# trail the audio, so words are looked for until REPLY_WATCH_LIMIT after
+# the gate closed. REPLY_WAIT=0 turns the watch off.
+REPLY_WAIT = _env_seconds("REPLY_WAIT", 5.0)
+REPLY_WATCH_LIMIT = _env_seconds("REPLY_WATCH_LIMIT", 20.0)
+REPLY_WATCH_POLL = 0.25
+
+
+def _now() -> float:
+    """Loop time (same clock as asyncio's), also outside a running loop."""
+    try:
+        return asyncio.get_running_loop().time()
+    except RuntimeError:
+        return time.monotonic()
 
 PREPARED_READY_MESSAGE = (
     "The prepared animation is going on the board now. Say one short line "
@@ -211,6 +239,11 @@ class SessionState:
     look_reused_page: int | None = None
     anim_drawing: bool = False  # one animation in flight per session
     anim_count: int = 0
+    # Loop time of the live model's latest sign of life (words, audio, a
+    # tool call, a turn end), and of the student's words the reply watch
+    # last nudged for (once per thing they said).
+    last_tutor_activity: float = -1e9
+    reply_nudged_for: float = -1e9
 
     def __post_init__(self) -> None:
         self.tutor_idle.set()
@@ -234,6 +267,27 @@ class SessionState:
 
     def tutor_said(self, text: str) -> None:
         self.tutor_words_since_heard += len(text.split())
+
+    def tutor_active(self, now: float) -> None:
+        self.last_tutor_activity = now
+
+    def reply_overdue(self, now: float, gate_closed_at: float, wait: float) -> bool | None:
+        """Reply watch: True when the student's words got nothing back for
+        ``wait`` seconds and should be nudged now, None while that may
+        still happen (no words heard yet, or not long enough), False
+        when there is nothing to do (the tutor reacted, or a new turn)."""
+        if self.student_talking:
+            return False  # talking again; that turn's gate close re-arms
+        if self.last_heard_at <= self.last_tutor_activity:
+            # Nothing heard since the tutor last reacted: the transcription
+            # may still be on its way, unless the tutor reacted after the
+            # gate closed (then it is answering).
+            return False if self.last_tutor_activity >= gate_closed_at else None
+        if self.reply_nudged_for >= self.last_heard_at or not self.tutor_idle.is_set():
+            return False
+        if now - max(gate_closed_at, self.last_heard_at) < wait:
+            return None
+        return True
 
     def board_used(self) -> None:
         self.turns_since_board = 0
@@ -337,6 +391,7 @@ class TutorSession:
         self.prebuilder: AnimationPrebuilder | None = None
         # Practice mode (practice.py): course/unit picker and problems.
         self.practice: PracticeSession | None = PracticeSession() if mode == "tutor" else None
+        self.reply_watch_task: asyncio.Task | None = None
 
     # ---- plumbing ----
 
@@ -372,6 +427,37 @@ class TutorSession:
     async def send_nudge(self, note: str | None = None) -> None:
         text = PAPER_NUDGE_TEXT if note is None else note + "\n\n" + PAPER_NUDGE_TEXT
         await self.note(text, "paper_nudge", reply=True)
+
+    def arm_reply_watch(self) -> None:
+        """The student's mic gate just closed: watch for a reply."""
+        if self.mode != "tutor" or REPLY_WAIT <= 0:
+            return
+        if self.reply_watch_task is not None:
+            self.reply_watch_task.cancel()
+        self.reply_watch_task = asyncio.create_task(self.reply_watch(_now()))
+        self.tasks.add(self.reply_watch_task)
+        self.reply_watch_task.add_done_callback(self.tasks.discard)
+
+    async def reply_watch(self, gate_closed_at: float) -> None:
+        """Gemini Live sometimes hears the student out and then sends
+        nothing at all, no words, no tool call, no turn end, until they
+        speak again (2026-11-05 capture: 18 s after "What happened?").
+        If their words got nothing back for REPLY_WAIT seconds, ask the
+        tutor once to answer."""
+        state = self.state
+        while _now() - gate_closed_at < REPLY_WATCH_LIMIT:
+            overdue = state.reply_overdue(_now(), gate_closed_at, REPLY_WAIT)
+            if overdue is False:
+                return
+            if overdue:
+                state.reply_nudged_for = state.last_heard_at
+                waited = round(_now() - max(gate_closed_at, state.last_heard_at), 1)
+                log.info("no reply %.1f s after the student spoke; nudging the tutor", waited)
+                self.cap("event", "reply_nudge", seconds=waited)
+                await self.send({"type": "reply_nudge", "seconds": waited})
+                await self.note(REPLY_NUDGE_TEXT, "reply_nudge", reply=True)
+                return
+            await asyncio.sleep(REPLY_WATCH_POLL)
 
     # ---- the session ----
 
@@ -476,6 +562,8 @@ class TutorSession:
         starting and ending, and board tool calls."""
         state = self.state
         tc = payload.get("toolCall") if isinstance(payload, dict) else None
+        if tc:
+            state.tutor_active(_now())
         if isinstance(tc, dict) and any(
             isinstance(fc, dict) and fc.get("name") in BOARD_TOOL_NAMES
             for fc in tc.get("functionCalls") or []
@@ -487,12 +575,14 @@ class TutorSession:
         heard = sc.get("inputTranscription")
         if isinstance(heard, dict) and str(heard.get("text") or "").strip():
             state.heard_student(
-                asyncio.get_running_loop().time(),
+                _now(),
                 self.paper is not None and self.paper.reader.busy,
                 str(heard.get("text") or ""),
             )
         if sc.get("modelTurn") or sc.get("outputTranscription"):
             state.tutor_speaking()
+        if sc.get("modelTurn") or sc.get("outputTranscription") or sc.get("turnComplete"):
+            state.tutor_active(_now())
         said = sc.get("outputTranscription")
         if isinstance(said, dict):
             state.tutor_said(str(said.get("text") or ""))
@@ -527,6 +617,7 @@ class TutorSession:
             # Browser silence gate closed: flush the model's buffered audio
             # so the turn ends without streaming more silence.
             await session.send_realtime_input(audio_stream_end=True)
+            self.arm_reply_watch()
         elif msg_type == "paper_frame":
             await self.on_look_photo(parsed)
         elif msg_type == "paper_update":
@@ -1006,7 +1097,12 @@ class PageReading:
                 self.state.owes_answer = False
                 text, _late = await self.read_page(seq)
                 if not reader.is_latest(seq):
-                    return  # a newer photo's reading takes over
+                    # A newer photo's reading takes over, and so does the
+                    # answer promised by "still looking": without this the
+                    # newer reading went in as a quiet note and the tutor
+                    # never came back (2026-11-05 capture, 44 s of silence).
+                    self.state.owes_answer = True
+                    return
                 self.landed_seq = max(self.landed_seq, seq)
                 await self.landed(text)
                 await self.answer_when_idle(text)

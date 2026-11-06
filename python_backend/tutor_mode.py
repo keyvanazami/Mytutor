@@ -498,6 +498,19 @@ def sounds_stuck(words: str) -> bool:
 # Added to every board tool result (server.py). Gemini Live treats a tool
 # result as a cue to carry on, and without this it chains board calls and
 # talks on by itself instead of waiting for the student.
+# The student finished speaking, words were heard, and the live model
+# sent nothing back (no words, no tool call, no turn end) for a few
+# seconds: Gemini Live sometimes sits on a turn like this until the
+# student speaks again (2026-11-05 capture, 18 s after "What happened?").
+# tutor_session.TutorSession.reply_watch sends this once to get it going.
+REPLY_NUDGE_TEXT = (
+    "(The student finished speaking a few seconds ago and has not heard "
+    "anything back yet. Reply to what they said now, in one or two short "
+    "sentences. If the careful <page> transcription of their newest photo "
+    "has not arrived and your answer depends on it, just say briefly that "
+    "you are still looking at their page.)"
+)
+
 BOARD_SHOWN_NOTE = (
     "It is on the board now. Do not show it again. If you have not said your "
     "sentence about it yet, say it; then stop and wait for the student."
