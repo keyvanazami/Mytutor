@@ -48,6 +48,7 @@ with the defaults: letter page and the Arducam B0205.
 | `knob.stl` | 2 | Thumb knob with a 14 mm printed thread. Prints head down, shank up, with 100% infill (or at least 4 walls); a hollow shank can twist off. 0.12–0.16 mm layers give the smoothest thread |
 | `thread-test.stl` | 1 | Optional, about 10 minutes: a slice of the arm's threaded wall, printed the same way up. Check that a knob runs in by hand before you print the arm |
 | `lid.stl` | 1 | Pod cover that snaps in. Prints top face down, its four tabs pointing up, no supports. Use 4 walls (or 100% infill) so the tabs are solid. Print in a contrasting colour for the two-tone look |
+| `hood.stl` | 1 | Optional lens hood that hides the lens and the IR LEDs under the pod. Presses into the pod's floor opening from below, so it fits a pod you already printed and wired. Prints as exported, bottom face down, tabs up, no supports. Matches the lid in a contrasting colour |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `cable-clip-4mm.stl` | 3 | Holds the USB cable in the channel under the base. Measure your cable and pick the 3.5, 4, 4.5 or 5 mm version. Prints flat, about 5 minutes each |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
@@ -141,6 +142,9 @@ put it together, so every part can be thick.
    knob in from each side until the pod holds its angle. If the cable is in
    the way of the holes, push it to the middle.
 8. Press the lid on, tabs toward the LED wings, until both sides click.
+   If you printed the hood, push its four tabs up into the floor opening
+   under the pod, LED slots toward the wings, until it sits flat. The light
+   sensor goes through the notch at the front or back of the hood.
    To open it, put a fingernail in the notch in the front of the rim and lift.
 9. Put the page with its top edge against the front of the base, or a few
    centimetres in front of it. Go live, say "look at my paper", and aim the
@@ -287,6 +291,11 @@ the page fills the frame.
   `thread_clr` and `bolt_pitch` tune the hinge; `view_tilt` is only the
   angle drawn in the preview. With `pivot = false` you get the older
   one-piece arm instead, leaning `cam_tilt` degrees (10° by default).
+- **Lens hood:** `hood_h` (default 14 mm) is the hood's depth below the pod;
+  the IR LED tips end about 2 mm inside it. If your LEDs still poke out,
+  raise it; the lens window widens with it, so the picture stays clear. If
+  the tabs won't press into the pod floor, lower `grip` and reprint the hood;
+  if it falls off, raise `grip` to 0.35.
 - **Pocket lids:** `latch_bump` (default 0.8 mm) is how far the latch bump
   stands proud. If a lid is hard to click in, lower it to 0.6; if it falls
   out or doesn't click, raise it to 1.0 (the groove takes up to 1.1). If the
@@ -308,6 +317,7 @@ openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
 openscad -D 'part="lid"' -o stl/lid.stl camera_arm.scad
 openscad -D 'part="base"' -o stl/base.stl camera_arm.scad
 openscad -D 'part="pocket_lid"' -o stl/pocket-lid.stl camera_arm.scad
+openscad -D 'part="hood"' -o stl/hood.stl camera_arm.scad
 openscad -D 'part="cable_clip"' -D cable_d=4 -o stl/cable-clip-4mm.stl camera_arm.scad
 openscad -D 'part="thread_test"' -o stl/thread-test.stl camera_arm.scad
 openscad -D 'part="post"' -D seg=1 -o stl/post-2.stl camera_arm.scad
@@ -315,7 +325,7 @@ openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_ar
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser`, `cable_clip`, `pocket_lid` and `cut_guide` (fixed-tilt arm
+`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser`, `cable_clip`, `pocket_lid`, `hood` and `cut_guide` (fixed-tilt arm
 only). OpenSCAD prints the lens height and
 column pieces when it renders.
 

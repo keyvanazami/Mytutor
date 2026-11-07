@@ -14,7 +14,7 @@
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" (with seg = 0, 1, ...) | "riser"
 //      | "arm" | "pod" | "knob" | "lid" | "diffuser" | "cut_guide"
-//      | "cable_clip" | "pocket_lid"
+//      | "cable_clip" | "pocket_lid" | "hood"
 // camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
 //        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
@@ -80,6 +80,18 @@ ir_win_y = 11;         // and this far either side of it
 // room, whichever way round the board goes.
 ldr_w = 7;
 ldr_y = 20;
+
+/* [Lens hood] */
+// The lens front sits lens_drop below the pod and the IR LEDs further
+// still. The hood presses onto the pod's underside and hides them: a
+// window for the lens that widens at 45 degrees, steeper than the edge of
+// the camera's view so it never shows in the picture, and a slot per LED
+// column so the IR light still gets out. It holds by four short tabs with
+// crush ribs that push into the floor opening, so it fits a pod you have
+// already printed and wired.
+hood_h = 14;           // hood depth below the pod; LED tips end 2 mm inside
+hood_win = 10;         // window half-width at the lens front, widening 45 deg below it
+hood_tab_h = 3.5;      // tab length into the 4 mm pod floor
 
 /* [Hinge] */
 // The arm ends in a rounded, hollow tip. Two cheeks on the back of the pod
@@ -661,6 +673,52 @@ module board_slot(d, h) {
   }
 }
 
+// ---------- lens hood ----------
+
+// Pod coordinates: pod underside on z = 0, lens axis at the origin, the
+// hood below. Prints the other way up, tabs on top.
+module hood() {
+  t = 1.6;               // tab thickness
+  ty = lens_hole / 2 - fit;   // tab outer face
+  difference() {
+    union() {
+      // Body with a soft bottom edge.
+      translate([0, 0, -hood_h]) hull() {
+        translate([0, 0, 1.5]) linear_extrude(hood_h - 1.5) rrect(pod - 4, pod, pod_r);
+        linear_extrude(hood_h) rrect(pod - 7, pod - 3, pod_r - 1.5);
+      }
+      // Tabs into the front and back edges of the floor opening, clear of
+      // the light sensor notch, each with a crush rib.
+      for (sy = [-1, 1], sx = [-1, 1]) mirror([0, sy < 0 ? 1 : 0, 0]) {
+        translate([sx > 0 ? ldr_w / 2 + 1 : -lens_hole / 2 + 1.5, ty - t, -eps])
+          cube([lens_hole / 2 - ldr_w / 2 - 2.5, t, hood_tab_h]);
+        translate([sx * (ldr_w / 2 + 1 + (lens_hole / 2 - ldr_w / 2 - 2.5) / 2), ty + fit + grip - rib_d / 2, 0])
+          hull() {
+            cylinder(d = rib_d, h = hood_tab_h - 1.5, $fn = 12);
+            translate([0, 0, hood_tab_h - eps]) cylinder(d = 0.2, h = eps, $fn = 6);
+          }
+      }
+    }
+    // Keep the ribs on the outside of the tabs only.
+    for (sy = [-1, 1]) mirror([0, sy < 0 ? 1 : 0, 0])
+      translate([-lens_hole / 2, ty - t - 3, 0]) cube([lens_hole, 3, hood_tab_h + 1]);
+    // Lens window: straight round the barrel, then widening at 45 degrees.
+    translate([0, 0, -lens_drop - eps]) linear_extrude(lens_drop + 1) rrect(2 * hood_win, 2 * hood_win, 3);
+    w2 = hood_win + hood_h - lens_drop;
+    hull() {
+      translate([0, 0, -lens_drop]) linear_extrude(eps) rrect(2 * hood_win, 2 * hood_win, 3);
+      translate([0, 0, -hood_h - eps]) linear_extrude(eps) rrect(2 * w2, 2 * w2, 3 + hood_h - lens_drop);
+    }
+    // A slot for each column of IR LEDs, and the light sensor notches.
+    for (sx = [-1, 1]) translate([sx * ir_led_x, 0, -hood_h - 1])
+      linear_extrude(hood_h + 2) hull() for (j = [-1, 1]) translate([0, j * ir_led_y]) circle(d = 6);
+    for (sy = [-1, 1]) translate([-ldr_w / 2, sy > 0 ? lens_hole / 2 - 1 : -ldr_y, -hood_h - 1])
+      cube([ldr_w, ldr_y - lens_hole / 2 + 1, hood_h + 2]);
+    // Room for the board's nuts and screw ends under the pod floor.
+    for (a = [45 : 90 : 315]) rotate(a) translate([0, 0, -3]) board_slot(7.5, 3 + eps);
+  }
+}
+
 // ---------- stand-in hardware for the preview ----------
 
 // Pod coordinates, on the tilted seat.
@@ -702,6 +760,7 @@ module page_dummy() {
 module pod_group() {
   color([0.93, 0.93, 0.91]) if (pivot) pod_part(); else children();
   color([0.25, 0.25, 0.27]) translate([0, reach, pod_h - lid_t]) lid();
+  if (pivot) color([0.25, 0.25, 0.27]) translate([0, reach, 0]) hood();
   translate([0, reach, 0]) if (ir_leds || pivot) ir_board_dummy(); else camera_dummy();
   color([1, 0.95, 0.75]) for (s = [-1, 1])
     translate([s * (pod / 2 + 2 + led_len / 2) - led_len / 2, reach - led_w / 2, -0.4])
@@ -746,6 +805,8 @@ else if (part == "thread_test") thread_test();
 else if (part == "lid") translate([0, 0, lid_t]) rotate([180, 0, 0]) lid();
 else if (part == "diffuser") diffuser();
 else if (part == "cable_clip") cable_clip();
+// The hood prints bottom face down, tabs pointing up.
+else if (part == "hood") translate([0, 0, hood_h]) hood();
 // Pocket lids print pocket side down; print two.
 else if (part == "pocket_lid") translate([0, 0, plid_t]) rotate([180, 0, 0]) pocket_lid();
 // The guide prints upside down, key pointing up.
