@@ -117,6 +117,10 @@ try {
     }),
   );
   await page.waitForFunction(() => document.querySelector("#board-content")?.innerText.includes("Solve"), null, { timeout: 5000 });
+  // It is chalk-written: glyphs start hidden behind a moving chalk stick,
+  // then all show within the cap (chalk-write.js).
+  assert.ok(await page.$("#board-content .chalk-stick"), "no chalk stick while writing");
+  await page.waitForFunction(() => !document.querySelector("#board-content .chalk-pending"), null, { timeout: 3000 });
   // A server-run tool: only noted, never sent back (step 6).
   await page.evaluate(() =>
     window.__server({

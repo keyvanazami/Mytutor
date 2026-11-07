@@ -1147,3 +1147,57 @@ a:focus-visible {
     padding-right: 4px;
   }
 }
+
+/* Chalk writing (chalk-write.js): glyphs wait hidden, then show one by
+   one as the chalk stick moves along them. The stick's tip is the ink
+   colour of what it is writing (navy words, amber caption). */
+.chalk-pending {
+  opacity: 0;
+}
+.chalk-ch,
+.board-content .katex-html * {
+  transition: opacity 140ms ease-out;
+}
+.chalk-stick {
+  --chalk-tip: var(--chalk);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 2;
+  transition: transform 70ms linear, opacity 260ms ease-out;
+}
+.chalk-stick.is-first {
+  transition: opacity 260ms ease-out;
+}
+.chalk-stick.is-done {
+  opacity: 0;
+}
+/* The stick itself, tip at the anchor point, leaning up and right like
+   a hand holding it. */
+.chalk-stick::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  bottom: -2px;
+  width: 52px;
+  height: 13px;
+  border-radius: 2px 4px 4px 2px;
+  background:
+    linear-gradient(90deg, var(--chalk-tip) 0 7px, transparent 7px),
+    linear-gradient(180deg, #fffefa 0%, #f1ecdf 55%, #d9d2c0 100%);
+  box-shadow: 0 3px 6px rgb(31 45 74 / 0.28), inset 0 -1px 0 rgb(31 45 74 / 0.12);
+  transform: rotate(-38deg);
+  transform-origin: 0 100%;
+  animation: chalk-wobble 180ms ease-in-out infinite alternate;
+}
+@keyframes chalk-wobble {
+  from { transform: rotate(-38deg) translateY(0); }
+  to { transform: rotate(-35deg) translateY(-1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chalk-stick { display: none; }
+  .chalk-pending { opacity: 1; }
+}

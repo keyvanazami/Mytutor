@@ -37,6 +37,7 @@ import {
   withRecentCourses,
   renderSpokenText,
 } from "/board-render.js";
+import { chalkSettings, chalkWrite } from "/chalk-write.js";
 import { buildManipulative } from "/manipulatives.js";
 import { buildDiagram } from "/diagram.js";
 import { WATCH_DEFAULTS, createRecentFrames, createResponseWatcher } from "/paper-watch.js";
@@ -310,11 +311,20 @@ const thinking = createThinkingTracker({
 // ---------- Blackboard ----------
 
 let lastBoard = null; // for feedback (feedback.js)
+// Chalk writing (chalk-write.js): on unless ?chalk=0, localStorage
+// "mytutor.chalk" = "0", or reduced motion; ?chalkMs= caps its length.
+const chalk = chalkSettings(location.search, localStorage, {
+  reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+});
+let chalkRun = null;
 function showBoard(board) {
+  chalkRun?.finish();
+  chalkRun = null;
   returnBoard = boardToReturnTo(returnBoard, lastBoard, board);
   lastBoard = board ?? null;
   boardContent = renderBoard(boardContent, board, { katex: window.katex });
   if (board?.idle) boardContent.firstElementChild?.classList.add("board-idle");
+  else if (board) chalkRun = chalkWrite(boardContent, chalk);
   setBackBtn(false);
   const video = board?.kind === "video" && returnBoard ? boardContent.querySelector("video") : null;
   if (video) {
