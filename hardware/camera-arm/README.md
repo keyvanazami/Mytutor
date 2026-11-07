@@ -29,8 +29,8 @@ of the page, so the student writes facing it and the image comes out upright.
 | Mini rocker switch (optional light) | KCD11 size, 2-pin SPST on/off, snap-in, 10 × 15 mm cut-out. Usually sold in packs of 10. | ~$6 |
 | Hook-up wire + heat-shrink | A few cm of thin wire for the switch, about 15 cm of two-core for the jumper to the second strip, and heat-shrink. The LEDs run off the camera's USB cable, so there's still one cable to the computer. | — |
 | 4 × M2 × 8 mm screws + nuts | Camera board to the pod floor. | — |
-| Ballast, ~250 g | Steel washers, nuts or coins in the two pockets under the base. | — |
-| Adhesive felt or cork sheet | Covers the underside of the base, holds the ballast in, and stops the stand sliding. | ~$5 |
+| Ballast, ~250–400 g | Steel washers, nuts or coins in the two pockets under the base. Printed lids click over them, no tape or glue. | — |
+| Felt or cork pads (optional) | Stop the stand sliding on a smooth desk. Keep them off the pocket lids so the lids still open. | ~$5 |
 
 ## Printed parts
 
@@ -39,7 +39,8 @@ with the defaults: letter page and the Arducam B0205.
 
 | File | Qty | Notes |
 |---|---|---|
-| `base.stl` | 1 | 150 × 150 mm, prints top side up |
+| `base.stl` | 1 | 150 × 150 mm, prints top side up. The two ballast pockets underneath have a slot at the front and a groove and fingernail notch at the back for the pocket lids |
+| `pocket-lid.stl` | 2 | Closes a ballast pocket, flush with the underside. Prints as exported, pocket side down, no supports. Holds about 15% less ballast than the old taped pockets |
 | `post-1.stl` | 1 | Lower column piece, ~123 mm |
 | `post-2.stl` | 1 | Upper column piece, prints upside down so its spigot points up |
 | `arm.stl` | 1 | Prints flat on its underside, 30 × 144 mm. Ends in a hollow, round-nosed tip with a printed thread in each side, and has the switch cut-out |
@@ -67,6 +68,10 @@ camera fixed at 10° (`arm.stl`, `arm-ir-leds.stl`, `arm-32mm.stl` and the
 The base, column and diffusers don't change. The snap-in lid needs
 the grooves in the current pod; on an older pod it is a tight push fit
 instead of a click.
+
+To close the ballast pockets without tape or glue, reprint `base.stl` and
+print two `pocket-lid.stl`. An older base has no slot or groove for the lids.
+The column, arm and cable clips fit the new base unchanged.
 
 Matte white or light grey PLA looks best, 0.2 mm layers (0.12 mm for the
 column if you want the smoothest finish), 3 walls, 20 % infill. Nothing needs
@@ -101,8 +106,13 @@ put it together, so every part can be thick.
 
 ## Assembly
 
-1. Fill the two pockets under the base with ballast and cover the whole
-   underside with felt or cork. Leave the cable channel's exit at the back open.
+1. Turn the base over and fill the two pockets with ballast, level with the
+   pocket rim or a little below. Close each one with a pocket lid: hook the
+   lid's front tongue (the end with the wide lip) into the slot in the
+   pocket's front wall, toward the column, then swing the back end down until
+   the latch clicks. To open a pocket, put a fingernail in the notch in the
+   back wall, push the latch strip toward the middle of the lid, and the back
+   end drops out. Leave the cable channel's exit at the back open.
    Once the cable is in (step 3), snap it into the round seat of each cable
    clip, open side up, and press the clips up into the channel until they are
    flush with the underside: one near the back exit, one in the middle, one
@@ -277,6 +287,11 @@ the page fills the frame.
   `thread_clr` and `bolt_pitch` tune the hinge; `view_tilt` is only the
   angle drawn in the preview. With `pivot = false` you get the older
   one-piece arm instead, leaning `cam_tilt` degrees (10° by default).
+- **Pocket lids:** `latch_bump` (default 0.8 mm) is how far the latch bump
+  stands proud. If a lid is hard to click in, lower it to 0.6; if it falls
+  out or doesn't click, raise it to 1.0 (the groove takes up to 1.1). If the
+  lid is tight in the pocket all round, raise `plid_clr` from 0.2 to 0.3.
+  Only `pocket-lid.stl` needs reprinting for either.
 - **Lid snap:** `lid_snap` (default 0.35 mm) is how far each tab's bump
   stands proud. If the lid is hard to press in, lower it to 0.25; if it
   doesn't click, raise it to 0.45. Only the lid needs reprinting.
@@ -291,6 +306,8 @@ openscad -D 'part="arm"' -o stl/arm.stl camera_arm.scad
 openscad -D 'part="pod"' -o stl/pod.stl camera_arm.scad
 openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
 openscad -D 'part="lid"' -o stl/lid.stl camera_arm.scad
+openscad -D 'part="base"' -o stl/base.stl camera_arm.scad
+openscad -D 'part="pocket_lid"' -o stl/pocket-lid.stl camera_arm.scad
 openscad -D 'part="cable_clip"' -D cable_d=4 -o stl/cable-clip-4mm.stl camera_arm.scad
 openscad -D 'part="thread_test"' -o stl/thread-test.stl camera_arm.scad
 openscad -D 'part="post"' -D seg=1 -o stl/post-2.stl camera_arm.scad
@@ -298,7 +315,7 @@ openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_ar
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser`, `cable_clip` and `cut_guide` (fixed-tilt arm
+`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser`, `cable_clip`, `pocket_lid` and `cut_guide` (fixed-tilt arm
 only). OpenSCAD prints the lens height and
 column pieces when it renders.
 

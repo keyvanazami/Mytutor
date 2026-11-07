@@ -14,6 +14,7 @@
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" (with seg = 0, 1, ...) | "riser"
 //      | "arm" | "pod" | "knob" | "lid" | "diffuser" | "cut_guide"
+//      | "cable_clip" | "pocket_lid"
 // camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
 //        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
@@ -160,6 +161,22 @@ base_r = 22;
 base_front = 20;       // base front edge, ahead of the column centre
 sock_depth = 10;       // how far the column sits into the base and arm
 
+/* [Ballast pocket lids] */
+// Each ballast pocket under the base closes with a printed lid that sits
+// flush with the underside, so no tape or glue. A tongue on the lid's front
+// edge hooks into a slot in the pocket's front wall; at the back, a springy
+// strip cut into the lid carries a bump that clicks into a groove in the
+// back wall. To open, push the strip toward the middle of the lid through
+// the fingernail notch in the back wall, and the lid drops out.
+plid_t = 2.4;          // lid thickness
+plid_clr = 0.2;        // gap between the lid and the pocket wall, each side
+latch_bump = 0.8;      // how far the latch bump stands proud; the groove takes up to 1.1
+latch_t = 1.6;         // springy strip thickness
+tongue_w = 24;         // front tongue width
+pocket_w = (base_w - 3 * 10 - 16) / 2;   // 52
+pocket_l = base_d - 50;                  // 100
+pocket_h = base_t - 2;                   // depth, leaves a 2 mm roof
+
 /* [Arm and head] */
 arm_w0 = col_w + 6;    // arm section at the column
 arm_h0 = 22;
@@ -287,19 +304,67 @@ module riser() {
 // ---------- base ----------
 
 module base() {
-  y0 = base_front - base_d;
-  pocket = (base_w - 3 * 10 - 16) / 2;
   difference() {
-    translate([0, y0 + base_d / 2, 0]) soft_slab(base_w, base_d, base_t, base_r, 2);
+    translate([0, base_front - base_d / 2, 0]) soft_slab(base_w, base_d, base_t, base_r, 2);
     // Column socket.
     translate([0, 0, base_t - sock_depth]) linear_extrude(sock_depth + 1) col_profile(fit);
     // Cable channel on the underside, from under the column out the back.
-    translate([-8, y0 - 1, -eps]) cube([16, -y0 + 1 + bore_d / 2, base_t - sock_depth + 6]);
+    translate([-8, base_front - base_d - 1, -eps])
+      cube([16, base_d - base_front + 1 + bore_d / 2, base_t - sock_depth + 6]);
     // Ballast pockets on the underside, either side of the channel. Fill
-    // with steel washers or coins and cover the bottom with felt.
-    for (s = [-1, 1])
-      translate([s * (8 + 10 + pocket / 2), y0 + 12 + (base_d - 50) / 2, -eps])
-        linear_extrude(base_t - 3) rrect(pocket, base_d - 50, 6);
+    // with steel nuts or coins and snap a pocket_lid over each.
+    for (s = [-1, 1]) translate([s * pocket_x, pocket_y, 0]) pocket_cuts();
+  }
+}
+
+pocket_x = 8 + 10 + pocket_w / 2;
+pocket_y = base_front - base_d + 12 + pocket_l / 2;
+
+// One pocket with its lid slot, latch groove and fingernail notch, centred
+// on the origin, +Y toward the column. Every overhang is 45 degrees or a
+// short bridge, so the base still prints top side up without supports.
+module pocket_cuts() {
+  translate([0, 0, -eps]) linear_extrude(pocket_h) rrect(pocket_w, pocket_l, 6);
+  // Front slot for the lid's tongue: flat floor that carries the tongue,
+  // 45 degree ceiling.
+  translate([0, pocket_l / 2, 0]) rotate([90, 0, 90])
+    linear_extrude(tongue_w + 1, center = true)
+      polygon([[-1, 1.0], [2.0, 1.0], [2.0, plid_t + 0.25], [-1, plid_t + 3.25]]);
+  // Back groove for the latch bump: flat floor (the catch), 45 degree ceiling.
+  translate([latch_x0 - 1.5, -pocket_l / 2, 0]) rotate([90, 0, 90])
+    linear_extrude(latch_x1 - latch_x0 + 2)
+      polygon([[1, 0.9], [-1.1, 0.9], [-1.1, plid_t + 0.2], [1, plid_t + 2.3]]);
+  // Fingernail notch beside the latch strip's free end.
+  translate([latch_tip - 3.5, -pocket_l / 2, 0]) rotate([90, 0, 90])
+    linear_extrude(10) polygon([[1, -1], [-2, -1], [-2, plid_t + 0.5], [1, plid_t + 3.5]]);
+}
+
+// Lid geometry, in pocket coordinates (lid centre at the origin, desk side
+// on z = 0, +Y toward the column). It prints the other way up, pocket side
+// on the bed, so the tongue and the bump's catch need no support.
+latch_root = -14;      // strip is fixed here and free at latch_tip
+latch_tip = 9;
+latch_x0 = -3;         // bump runs from latch_x0 to latch_x1
+latch_x1 = 4;
+module pocket_lid() {
+  w = pocket_w - 2 * plid_clr;
+  l = pocket_l - 2 * plid_clr;
+  yb = -l / 2;
+  difference() {
+    union() {
+      linear_extrude(plid_t) rrect(w, l, 6 - plid_clr);
+      // Front tongue, on the pocket side of the lid.
+      translate([-tongue_w / 2, l / 2 - 1, 1.2]) cube([tongue_w, 1 + 1.6, plid_t - 1.2]);
+      // Latch bump on the strip's outer face: flat catch underneath, 45 degree lead-in on top.
+      translate([latch_x0, yb, 0]) rotate([90, 0, 90]) linear_extrude(latch_x1 - latch_x0)
+        polygon([[0.5, 1.0], [-latch_bump, 1.0], [-latch_bump, plid_t - latch_bump],
+                 [0, plid_t], [0.5, plid_t]]);
+    }
+    // Slot that frees the springy strip along the back edge, and the cut at its tip.
+    translate([latch_root, yb + latch_t, -1]) cube([latch_tip + 1.2 - latch_root, 1.2, plid_t + 2]);
+    translate([latch_tip, yb - latch_bump - 1, -1]) cube([1.2, latch_t + latch_bump + 1 + eps, plid_t + 2]);
+    // Chamfer the front bottom edge so the lid swings up past the slot's lip.
+    translate([0, l / 2, 0]) rotate([45, 0, 0]) cube([w + 2, 0.85, 0.85], center = true);
   }
 }
 
@@ -681,5 +746,7 @@ else if (part == "thread_test") thread_test();
 else if (part == "lid") translate([0, 0, lid_t]) rotate([180, 0, 0]) lid();
 else if (part == "diffuser") diffuser();
 else if (part == "cable_clip") cable_clip();
+// Pocket lids print pocket side down; print two.
+else if (part == "pocket_lid") translate([0, 0, plid_t]) rotate([180, 0, 0]) pocket_lid();
 // The guide prints upside down, key pointing up.
 else if (part == "cut_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) cut_guide();
