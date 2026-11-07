@@ -28,7 +28,7 @@ of the page, so the student writes facing it and the image comes out upright.
 | 5V USB LED strip (optional light) | White, 10 mm wide, 4000–5000 K, high CRI if you can get it. The 120 LEDs/m kind is about twice as bright as 60/m. You need two 5 cm pieces. | ~$8 |
 | Mini rocker switch (optional light) | KCD11 size, 2-pin SPST on/off, snap-in, 10 × 15 mm cut-out. Usually sold in packs of 10. | ~$6 |
 | Hook-up wire + heat-shrink | A few cm of thin wire for the switch, about 15 cm of two-core for the jumper to the second strip, and heat-shrink. The LEDs run off the camera's USB cable, so there's still one cable to the computer. | — |
-| 4 × M2 × 8 mm screws + nuts | Camera board to the pod floor. | — |
+| 4 × M2 × 10 mm screws + nuts | Camera board to the pod floor (board, boss and floor are 8.6 mm together, so 8 mm screws are too short; 12 mm also fits, with or without the lens hood). | — |
 | Ballast, ~250–400 g | Steel washers, nuts or coins in the two pockets under the base. Printed lids click over them, no tape or glue. | — |
 | Felt or cork pads (optional) | Stop the stand sliding on a smooth desk. Keep them off the pocket lids so the lids still open. | ~$5 |
 
@@ -132,7 +132,7 @@ put it together, so every part can be thick.
    piece into its pocket and press a diffuser into the step over it. No
    wire shows under the pod.
 5. Screw the camera board onto the four slotted bosses in the pod, lens
-   down through the floor opening, with M2 screws and nuts under the floor.
+   down through the floor opening, with M2 × 10 screws and nuts under the floor.
    Tall IR LEDs and the light sensor go through the slots and notches beside
    the lens.
 6. Pull the camera cable and the LED lead out of the open end of the arm

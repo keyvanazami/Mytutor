@@ -715,7 +715,7 @@ module hood() {
     for (sy = [-1, 1]) translate([-ldr_w / 2, sy > 0 ? lens_hole / 2 - 1 : -ldr_y, -hood_h - 1])
       cube([ldr_w, ldr_y - lens_hole / 2 + 1, hood_h + 2]);
     // Room for the board's nuts and screw ends under the pod floor.
-    for (a = [45 : 90 : 315]) rotate(a) translate([0, 0, -3]) board_slot(7.5, 3 + eps);
+    for (a = [45 : 90 : 315]) rotate(a) translate([0, 0, -4]) board_slot(7.5, 4 + eps);
   }
 }
 
