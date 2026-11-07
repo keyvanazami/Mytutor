@@ -7,7 +7,7 @@
 //
 // It is purely visual and starts after the board is already in the DOM,
 // so the tool_response and the tutor's speech are never held up. The
-// whole write is capped (maxMs, default 2.8 s) so a long hint can't lag
+// whole write is capped (maxMs, default 5 s) so a long hint can't lag
 // behind the spoken one, and a tap on the board finishes it at once.
 //
 // Tunables (URL param wins over localStorage):
@@ -18,7 +18,7 @@
 // chalkSettings and chalkDuration are pure (unit tested); chalkWrite
 // touches the DOM.
 
-export const CHALK_DEFAULTS = Object.freeze({ msPerUnit: 55, minMs: 800, maxMs: 2800 });
+export const CHALK_DEFAULTS = Object.freeze({ msPerUnit: 90, minMs: 1200, maxMs: 5000 });
 
 const OFF = /^(?:0|off|false|no)$/i;
 
