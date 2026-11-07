@@ -1182,13 +1182,13 @@ a:focus-visible {
   position: absolute;
   left: -3px;
   bottom: -2px;
-  width: 52px;
-  height: 13px;
+  width: 72px;
+  height: 17px;
   border-radius: 2px 4px 4px 2px;
   background:
-    linear-gradient(90deg, var(--chalk-tip) 0 7px, transparent 7px),
+    linear-gradient(90deg, var(--chalk-tip) 0 9px, transparent 9px),
     linear-gradient(180deg, #fffefa 0%, #f1ecdf 55%, #d9d2c0 100%);
-  box-shadow: 0 3px 6px rgb(31 45 74 / 0.28), inset 0 -1px 0 rgb(31 45 74 / 0.12);
+  box-shadow: 0 4px 10px rgb(31 45 74 / 0.35), inset 0 -1px 0 rgb(31 45 74 / 0.12);
   transform: rotate(-38deg);
   transform-origin: 0 100%;
   animation: chalk-wobble 180ms ease-in-out infinite alternate;

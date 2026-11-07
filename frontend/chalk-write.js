@@ -7,7 +7,7 @@
 //
 // It is purely visual and starts after the board is already in the DOM,
 // so the tool_response and the tutor's speech are never held up. The
-// whole write is capped (maxMs, default 1.6 s) so a long hint can't lag
+// whole write is capped (maxMs, default 2.8 s) so a long hint can't lag
 // behind the spoken one, and a tap on the board finishes it at once.
 //
 // Tunables (URL param wins over localStorage):
@@ -18,7 +18,7 @@
 // chalkSettings and chalkDuration are pure (unit tested); chalkWrite
 // touches the DOM.
 
-export const CHALK_DEFAULTS = Object.freeze({ msPerUnit: 30, minMs: 250, maxMs: 1600 });
+export const CHALK_DEFAULTS = Object.freeze({ msPerUnit: 55, minMs: 800, maxMs: 2800 });
 
 const OFF = /^(?:0|off|false|no)$/i;
 
@@ -152,8 +152,9 @@ export function chalkWrite(root, settings = CHALK_DEFAULTS) {
     done = true;
     cancelAnimationFrame(raf);
     for (const u of units) u.el.classList.remove("chalk-pending");
-    chalk.classList.add("is-done");
-    setTimeout(() => chalk.remove(), 300);
+    // Leave the chalk resting at the end for a beat, then fade it.
+    setTimeout(() => chalk.classList.add("is-done"), 350);
+    setTimeout(() => chalk.remove(), 700);
     root.removeEventListener("pointerdown", finish);
   };
   const tick = (now) => {
