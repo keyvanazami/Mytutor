@@ -48,7 +48,7 @@ with the defaults: letter page and the Arducam B0205.
 | `knob.stl` | 2 | Thumb knob with a 14 mm printed thread. Prints head down, shank up, with 100% infill (or at least 4 walls); a hollow shank can twist off. 0.12–0.16 mm layers give the smoothest thread |
 | `thread-test.stl` | 1 | Optional, about 10 minutes: a slice of the arm's threaded wall, printed the same way up. Check that a knob runs in by hand before you print the arm |
 | `lid.stl` | 1 | Pod cover that snaps in. Prints top face down, its four tabs pointing up, no supports. Use 4 walls (or 100% infill) so the tabs are solid. Print in a contrasting colour for the two-tone look |
-| `hood.stl` | 1 | Optional lens hood that hides the lens and the IR LEDs under the pod. Presses into the pod's floor opening from below, so it fits a pod you already printed and wired. Prints as exported, bottom face down, tabs up, no supports. Matches the lid in a contrasting colour |
+| `hood.stl` | 1 | Optional lens hood that hides the lens and the IR LEDs under the pod. Presses into the pod's floor opening from below, so it fits a pod you already printed and wired. Prints as exported, bottom face down, tabs up, no supports; use 4 walls (or 100 % infill) so the tabs print solid. Matches the lid in a contrasting colour |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `cable-clip-4mm.stl` | 3 | Holds the USB cable in the channel under the base. Measure your cable and pick the 3.5, 4, 4.5 or 5 mm version. Prints flat, about 5 minutes each |
 | `riser.stl` | 0–1 | 40 mm column extension if the page edges get cut off |
@@ -86,11 +86,11 @@ your printer runs. If a joint won't go in, lower `grip`; if it still rocks,
 raise it (0.4 is about the most that presses in by hand) and reprint the
 posts. `fit` is the clearance of the joint itself, default 0.2 mm per side.
 
-The riser's top socket is `riser_snug` (0.15 mm) smaller per side than
-the other sockets, because the top post rocked in it at the plain size.
-That only changes `riser.stl`, so the posts you already have still fit.
-If the top post won't press into the riser, lower `riser_snug` to 0.1; if
-it still rocks, raise it to 0.2.
+The riser's top socket is `riser_snug` (0.1 mm) smaller per side than
+the other sockets, because the top post rocked in it at the plain size
+and was too tight to press in at 0.15. That only changes `riser.stl`, so
+the posts you already have still fit. If the top post still won't press
+into the riser, lower `riser_snug` to 0.05; if it rocks, raise it to 0.12.
 
 ![The hinge, its parts, a section with the cable through it, the knobs from above, and the pod tilted both ways](pivot.png)
 
@@ -144,7 +144,8 @@ put it together, so every part can be thick.
 8. Press the lid on, tabs toward the LED wings, until both sides click.
    If you printed the hood, push its four tabs up into the floor opening
    under the pod, LED slots toward the wings, until it sits flat. The light
-   sensor goes through the notch at the front or back of the hood.
+   sensor goes through the notch at the front or back of the hood. To take
+   it off, pull it straight down; levering it off one side snaps the tabs.
    To open it, put a fingernail in the notch in the front of the rim and lift.
 9. Put the page with its top edge against the front of the base, or a few
    centimetres in front of it. Go live, say "look at my paper", and aim the
@@ -293,9 +294,15 @@ the page fills the frame.
   one-piece arm instead, leaning `cam_tilt` degrees (10° by default).
 - **Lens hood:** `hood_h` (default 14 mm) is the hood's depth below the pod;
   the IR LED tips end about 2 mm inside it. If your LEDs still poke out,
-  raise it; the lens window widens with it, so the picture stays clear. If
-  the tabs won't press into the pod floor, lower `grip` and reprint the hood;
-  if it falls off, raise `grip` to 0.35.
+  raise it; the lens window widens with it, so the picture stays clear.
+  The tabs are 2.4 mm thick (`hood_tab_t`) with a corner block and a root
+  fillet, and their crush ribs stand `hood_grip` (0.15 mm) past the floor
+  opening. If the tabs won't press in, lower `hood_grip` to 0.1; if the
+  hood falls off, raise it to 0.25. The LED slots sit `ir_led_x` (16 mm)
+  either side of the lens axis, half the centre-to-centre distance between
+  the two LED columns, and are `hood_slot_w` (8 mm) wide. If they don't
+  line up with your LEDs, measure that distance, set `ir_led_x` to half of
+  it and reprint the hood.
 - **Pocket lids:** `latch_bump` (default 0.8 mm) is how far the latch bump
   stands proud. If a lid is hard to click in, lower it to 0.6; if it falls
   out or doesn't click, raise it to 1.0 (the groove takes up to 1.1). If the

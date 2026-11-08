@@ -71,7 +71,10 @@ boss_h = 3;            // clearance under the board for solder joints
 // Measured: LEDs 19 mm tall, columns at the board edges.
 ir_leds = false;
 ir_led_h = 19;         // LED tips above the board's lens-side face
-ir_led_x = 17;         // LED column centre from the lens axis
+// LED column centre from the lens axis: half the centre-to-centre distance
+// between the two columns. 17 was a guess and the hood's slots came out too
+// far apart on a real board; 16 is the corrected estimate.
+ir_led_x = 16;
 ir_led_y = 7;          // LED pitch within a column
 ir_win_x = 21;         // LED slots reach this far out from the lens axis
 ir_win_y = 11;         // and this far either side of it
@@ -86,12 +89,17 @@ ldr_y = 20;
 // still. The hood presses onto the pod's underside and hides them: a
 // window for the lens that widens at 45 degrees, steeper than the edge of
 // the camera's view so it never shows in the picture, and a slot per LED
-// column so the IR light still gets out. It holds by four short tabs with
-// crush ribs that push into the floor opening, so it fits a pod you have
-// already printed and wired.
+// column so the IR light still gets out. It holds by four short, thick
+// tabs with crush ribs that push into the floor opening, so it fits a pod
+// you have already printed and wired. Each tab has a solid corner block
+// and a fillet at its root, and stops short of the nut pockets so nothing
+// overhangs; the crush rib, not the tab, takes up the fit.
 hood_h = 14;           // hood depth below the pod; LED tips end 2 mm inside
 hood_win = 10;         // window half-width at the lens front, widening 45 deg below it
-hood_tab_h = 3.5;      // tab length into the 4 mm pod floor
+hood_tab_h = 3;        // tab length into the 4 mm pod floor
+hood_tab_t = 2.4;      // tab thickness (6 lines at 0.4 mm)
+hood_grip = 0.15;      // how far each tab's crush rib stands past the opening wall
+hood_slot_w = 8;       // LED slot width; LEDs are 5 mm, so 1.5 mm play each side
 
 /* [Hinge] */
 // The arm ends in a rounded, hollow tip. Two cheeks on the back of the pod
@@ -150,8 +158,9 @@ fit = 0.2;             // clearance per side in joints; raise if too tight
 grip = 0.25;
 // The riser's top socket is this much smaller per side than the other
 // sockets, so the top post's spigot (printed at fit/grip) sits snug in it:
-// at the plain size that join rocked. Only the riser changes.
-riser_snug = 0.15;
+// at the plain size that join rocked, and at 0.15 it was too tight to
+// press in. Only the riser changes.
+riser_snug = 0.1;
 rib_d = 2;
 joint_len = 15;        // spigot length where column pieces meet
 max_seg = 200;         // tallest piece your printer can take
@@ -677,9 +686,32 @@ module board_slot(d, h) {
 
 // Pod coordinates: pod underside on z = 0, lens axis at the origin, the
 // hood below. Prints the other way up, tabs on top.
+// One hood tab in the +X +Y corner of the floor opening, root on z = 0: a
+// bar along the front (or back) edge from the light sensor notch to the
+// corner, ending in a solid corner block, with a 45 degree fillet inside
+// the root and a crush rib on the outer face. The outer corner is cut back
+// so the tab never sits over the nut pocket below it.
+module hood_tab() {
+  b = lens_hole / 2 - fit;                 // outer faces
+  t = min(hood_tab_t, b - 8.7);            // clear of the lens holder
+  a = ldr_w / 2 + 1;                       // clear of the light sensor notch
+  i = b - t;                               // inner face
+  s = min(2 * b - 0.8, board_hole_min - 6);   // outer corner cut, x + y <= s
+  g = 1;                                   // root fillet
+  linear_extrude(hood_tab_h)
+    polygon([[a, i], [i - 1, i], [i, i - 1], [b, i - 1], [b, s - b], [s - b, b], [a, b]]);
+  // Root fillet along the bar's inner face. (None under the corner block:
+  // the IR LEDs pass just below it.)
+  translate([a, i, 0]) rotate([90, 0, 90]) linear_extrude(i - 1 - a)
+    polygon([[0, 0], [-g, 0], [0, g]]);
+  // Crush rib, tapering to nothing at the top so it starts easily.
+  translate([(a + s - b) / 2, b + fit + hood_grip - rib_d / 2, 0]) hull() {
+    cylinder(d = rib_d, h = hood_tab_h - 1.2, $fn = 12);
+    translate([0, 0, hood_tab_h - eps]) cylinder(d = 0.2, h = eps, $fn = 6);
+  }
+}
+
 module hood() {
-  t = 1.6;               // tab thickness
-  ty = lens_hole / 2 - fit;   // tab outer face
   difference() {
     union() {
       // Body with a soft bottom edge.
@@ -687,23 +719,14 @@ module hood() {
         translate([0, 0, 1.5]) linear_extrude(hood_h - 1.5) rrect(pod - 4, pod, pod_r);
         linear_extrude(hood_h) rrect(pod - 7, pod - 3, pod_r - 1.5);
       }
-      // Tabs into the front and back edges of the floor opening, clear of
-      // the light sensor notch, each with a crush rib.
-      for (sy = [-1, 1], sx = [-1, 1]) mirror([0, sy < 0 ? 1 : 0, 0]) {
-        translate([sx > 0 ? ldr_w / 2 + 1 : -lens_hole / 2 + 1.5, ty - t, -eps])
-          cube([lens_hole / 2 - ldr_w / 2 - 2.5, t, hood_tab_h]);
-        translate([sx * (ldr_w / 2 + 1 + (lens_hole / 2 - ldr_w / 2 - 2.5) / 2), ty + fit + grip - rib_d / 2, 0])
-          hull() {
-            cylinder(d = rib_d, h = hood_tab_h - 1.5, $fn = 12);
-            translate([0, 0, hood_tab_h - eps]) cylinder(d = 0.2, h = eps, $fn = 6);
-          }
-      }
+      // Tabs into the front and back edges of the floor opening, either
+      // side of the light sensor notch.
+      for (sy = [-1, 1], sx = [-1, 1]) mirror([0, sy < 0 ? 1 : 0, 0]) mirror([sx < 0 ? 1 : 0, 0, 0])
+        translate([0, 0, -eps]) hood_tab();
     }
-    // Keep the ribs on the outside of the tabs only.
-    for (sy = [-1, 1]) mirror([0, sy < 0 ? 1 : 0, 0])
-      translate([-lens_hole / 2, ty - t - 3, 0]) cube([lens_hole, 3, hood_tab_h + 1]);
     // Lens window: straight round the barrel, then widening at 45 degrees.
-    translate([0, 0, -lens_drop - eps]) linear_extrude(lens_drop + 1) rrect(2 * hood_win, 2 * hood_win, 3);
+    // The cuts stop at the hood's top face so they leave the tabs whole.
+    translate([0, 0, -lens_drop - eps]) linear_extrude(lens_drop + 2 * eps) rrect(2 * hood_win, 2 * hood_win, 3);
     w2 = hood_win + hood_h - lens_drop;
     hull() {
       translate([0, 0, -lens_drop]) linear_extrude(eps) rrect(2 * hood_win, 2 * hood_win, 3);
@@ -711,7 +734,7 @@ module hood() {
     }
     // A slot for each column of IR LEDs, and the light sensor notches.
     for (sx = [-1, 1]) translate([sx * ir_led_x, 0, -hood_h - 1])
-      linear_extrude(hood_h + 2) hull() for (j = [-1, 1]) translate([0, j * ir_led_y]) circle(d = 6);
+      linear_extrude(hood_h + 1 + eps) hull() for (j = [-1, 1]) translate([0, j * ir_led_y]) circle(d = hood_slot_w);
     for (sy = [-1, 1]) translate([-ldr_w / 2, sy > 0 ? lens_hole / 2 - 1 : -ldr_y, -hood_h - 1])
       cube([ldr_w, ldr_y - lens_hole / 2 + 1, hood_h + 2]);
     // Room for the board's nuts and screw ends under the pod floor.
