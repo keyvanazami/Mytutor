@@ -577,8 +577,18 @@ REPLY_NUDGE_TEXT = (
 )
 
 BOARD_SHOWN_NOTE = (
-    "It is on the board now. Do not show it again. If you have not said your "
-    "sentence about it yet, say it; then stop and wait for the student."
+    "It is on the board now. Do not show it again or read it out. If you have "
+    "not said your sentence about it yet, say it; then stop and wait for the "
+    "student."
+)
+
+# For a board call made after the tutor had already started talking in that
+# turn. Gemini Live took BOARD_SHOWN_NOTE's "say it" as a cue and said the
+# whole sentence again (or read the LaTeX aloud) once its audio ended.
+BOARD_SHOWN_AFTER_SPEAKING_NOTE = (
+    "It is on the board now. You already said your sentence about it, so do "
+    "not say it again and do not read the board out. Say nothing more; wait "
+    "for the student."
 )
 
 

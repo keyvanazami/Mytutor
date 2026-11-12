@@ -76,6 +76,7 @@ from .tutor_mode import (
     ANIMATION_TOOL_NAME,
     BOARD_REMINDER,
     BOARD_REMINDER_TURNS,
+    BOARD_SHOWN_AFTER_SPEAKING_NOTE,
     BOARD_SHOWN_NOTE,
     BOARD_TOOL_NAMES,
     SERVER_TOOL_NAMES,
@@ -203,6 +204,11 @@ class SessionState:
     # lands after the tutor has already answered must not ask again, or
     # the tutor repeats itself.
     tutor_words_since_heard: int = 0
+    # Tutor words in the current turn, and for each board call whether the
+    # tutor had already been talking in its turn when it made it (the
+    # result's note then says not to say it again).
+    tutor_turn_words: int = 0
+    spoke_before_call: dict[str, bool] = field(default_factory=dict)
     # Set while no tutor turn is in progress.
     tutor_idle: asyncio.Event = field(default_factory=asyncio.Event)
     # Tutor turns since the board last changed; the next page note
@@ -251,7 +257,9 @@ class SessionState:
         self.tutor_idle.clear()
 
     def tutor_said(self, text: str) -> None:
-        self.tutor_words_since_heard += len(text.split())
+        words = len(text.split())
+        self.tutor_words_since_heard += words
+        self.tutor_turn_words += words
 
     def tutor_active(self, now: float) -> None:
         self.last_tutor_activity = now
@@ -286,6 +294,7 @@ class SessionState:
     def turn_over(self) -> None:
         """Turn complete or interrupted."""
         self.tutor_idle.set()
+        self.tutor_turn_words = 0
 
     # ---- derived ----
 
@@ -551,11 +560,15 @@ class TutorSession:
         tc = payload.get("toolCall") if isinstance(payload, dict) else None
         if tc:
             state.tutor_active(_now())
-        if isinstance(tc, dict) and any(
-            isinstance(fc, dict) and fc.get("name") in BOARD_TOOL_NAMES
-            for fc in tc.get("functionCalls") or []
-        ):
+        board_calls = [
+            fc for fc in (tc.get("functionCalls") or [] if isinstance(tc, dict) else [])
+            if isinstance(fc, dict) and fc.get("name") in BOARD_TOOL_NAMES
+        ]
+        if board_calls:
             state.board_used()
+        for fc in board_calls:
+            if fc.get("id") is not None:
+                state.spoke_before_call[str(fc["id"])] = state.tutor_turn_words > 0
         sc = payload.get("serverContent") if isinstance(payload, dict) else None
         if not isinstance(sc, dict):
             return
@@ -731,7 +744,9 @@ class TutorSession:
         ):
             # Without this, Gemini Live takes the tool result as its cue to
             # start a new turn and keeps drawing and talking on its own.
-            fr["response"] = {**fr["response"], "note": BOARD_SHOWN_NOTE}
+            spoke = self.state.spoke_before_call.pop(str(fr["id"]), False)
+            note = BOARD_SHOWN_AFTER_SPEAKING_NOTE if spoke else BOARD_SHOWN_NOTE
+            fr["response"] = {**fr["response"], "note": note}
         if self.paper is not None and fr["name"] == "lookAtPaper" and self.state.look_page is not None:
             self.spawn(self.paper.answer_look(fr, self.state.look_page))
             self.state.look_page = None

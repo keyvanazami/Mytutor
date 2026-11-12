@@ -134,6 +134,31 @@ class EventsTest(unittest.TestCase):
         self.assertEqual(relay.state.turns_since_board, 1)  # interruptions don't count
         self.assertEqual(events, ["turn ended", "turn ended"])
 
+    def test_board_note_says_not_to_repeat_when_the_tutor_already_spoke(self):
+        # Gemini Live said its sentence, then called showOnBoard; the note
+        # "if you have not said your sentence, say it" made it say it again.
+        import asyncio
+        from python_backend.tutor_mode import BOARD_SHOWN_AFTER_SPEAKING_NOTE, BOARD_SHOWN_NOTE
+
+        sent = []
+
+        class Live:
+            async def send_tool_response(self, function_responses):
+                sent.extend(function_responses)
+
+        relay = self.session()
+        relay.session = Live()
+        relay.on_model_message({"serverContent": {"outputTranscription": {"text": "Spot on, we add one"}}})
+        relay.on_model_message({"toolCall": {"functionCalls": [{"id": "a", "name": "showOnBoard"}]}})
+        relay.on_model_message({"serverContent": {"turnComplete": True}})
+        relay.on_model_message({"toolCall": {"functionCalls": [{"id": "b", "name": "showOnBoard"}]}})
+        for call_id in ("a", "b"):
+            asyncio.run(relay.on_tool_response(
+                {"id": call_id, "name": "showOnBoard", "response": {"ok": True}}))
+        self.assertEqual(sent[0]["response"]["note"], BOARD_SHOWN_AFTER_SPEAKING_NOTE)
+        self.assertEqual(sent[1]["response"]["note"], BOARD_SHOWN_NOTE)
+        self.assertEqual(relay.state.spoke_before_call, {})
+
     def test_any_model_output_counts_as_the_tutor_reacting(self):
         relay = self.session()
         for msg in (
