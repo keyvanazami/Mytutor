@@ -408,6 +408,20 @@ live under `progress-reports/` (override with `PROGRESS_DIR`; gitignored).
 Code: `python_backend/tutor_transcript.py`, `progress_report.py`,
 `progress_store.py`, `frontend/parent.*`.
 
+## Where it runs
+
+The main copy runs on a Windows PC with a GPU ("bigbadboy"); the Mac is for
+development. See [docs/bigbadboy.md](docs/bigbadboy.md) for deploying,
+restarting and the iPad certificate.
+
+## Live photo avatar (optional)
+
+The tutor's face can be a real person's photo that lip-syncs to the voice,
+rendered on a separate GPU machine. See
+[avatar_service/README.md](avatar_service/README.md). Off unless
+`AVATAR_URL` is set; the drawn characters are used whenever it is not
+running.
+
 ## HTTP endpoints
 
 | Method | Path | Purpose |

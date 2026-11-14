@@ -533,3 +533,33 @@
     animation: none !important;
   }
 }
+
+/* The live photo avatar (avatar-live.js) takes the drawn face's place
+   while it is running. It is bigger than the drawn one, a real face needs
+   the room, and stands up out of the tutor bar. */
+.avatar-live {
+  flex: 0 0 auto;
+  height: 132px;
+  width: auto;
+  max-width: 132px;
+  margin-top: -64px;
+  align-self: flex-end;
+  border-radius: 16px;
+  border: 3px solid var(--panel);
+  box-shadow: 0 6px 18px rgb(31 45 74 / 0.25);
+  object-fit: cover;
+  background: #222;
+}
+
+.avatar-live[hidden] {
+  display: none;
+}
+
+.avatar-menu-live {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--line);
+  color: var(--ink, #1f2d4a);
+  font-size: 14px;
+}

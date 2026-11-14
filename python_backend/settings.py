@@ -84,6 +84,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("ANIMATIONS_PER_SESSION", "4", "Animations the tutor may ask for per session", "animations"),
     Setting("ANIMATION_DIR", "data/animations", "Where generated animations are kept", "animations"),
     Setting("MANIM_CMD", "", "Manim command line, if not found on PATH", "animations"),
+    Setting("AVATAR_URL", "", "Live photo avatar service, e.g. ws://127.0.0.1:8890/stream (empty = drawn characters only)", "avatar_proxy"),
     Setting("ANIMATION_CRITIC", "1", "A critic model watches each new animation; a major issue gets one revise-and-re-render (0 = off)", "animation_critic"),
     Setting("ANIMATION_CRITIC_LIVE", "0", "Also review live explainWithAnimation requests, not just prebuilds (adds wait for the student)", "animation_critic"),
     Setting("GEMINI_CRITIC_MODEL", "gemini-flash-latest", "Model that reviews rendered animations", "animation_critic"),

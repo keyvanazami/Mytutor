@@ -289,6 +289,12 @@ def _child_env(home: str) -> dict[str, str]:
     keep = ("PATH", "LANG", "LC_ALL", "SYSTEMROOT", "WINDIR", "PATHEXT", "COMSPEC")
     env = {k: os.environ[k] for k in keep if k in os.environ}
     env.update(HOME=home, TMPDIR=home, TEMP=home, TMP=home, PYTHONDONTWRITEBYTECODE="1")
+    if os.name == "nt":
+        # Windows programs find the home folder and their own settings
+        # through these (manim needs a home; MiKTeX will not start without
+        # its real per-user and shared folders). Folder paths, no secrets.
+        for k in ("USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "ALLUSERSPROFILE", "SYSTEMDRIVE"):
+            env[k] = os.environ.get(k, home)
     return env
 
 

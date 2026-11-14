@@ -14,7 +14,8 @@
 // the debug panel.
 
 import { createEchoGuard, createSilenceGate } from "/silence-gate.js";
-import { createMic, createSpeaker } from "/audio-io.js";
+import { base64ToUint8, createMic, createSpeaker } from "/audio-io.js";
+import { createLiveAvatar } from "/avatar-live.js";
 import { createThinkingTracker } from "/thinking.js";
 import { createLatencyPanel } from "/latency-panel.js";
 import {
@@ -943,7 +944,9 @@ function avatarTick() {
 
 function setAvatar(on) {
   avatarOn = on;
-  avatarEl.hidden = !on;
+  if (!on) liveAvatar.close();
+  else if (live && liveAvatar.state === "off") startLiveAvatar();
+  showLiveAvatar();
   document.body.classList.toggle("has-avatar", on);
   avatarBtn.setAttribute("aria-pressed", String(on));
   try {
@@ -953,9 +956,70 @@ function setAvatar(on) {
 }
 
 function showCharacterName() {
-  $("tutor-name").textContent = avatar.character.name;
+  $("tutor-name").textContent = liveShowing() ? faceLabel(liveFace) : avatar.character.name;
   avatarBtnFace.innerHTML = avatarSvg(avatar.character, "avbtn");
 }
+
+// The live avatar (avatar-live.js): a real person's photo that lip-syncs
+// to the tutor's voice, rendered on a GPU machine. Only offered when the
+// backend says that machine is up (GET /api/avatar); it runs while a
+// session is live, and whenever it is not showing (not picked, machine
+// off, stalled) the drawn character is there as before.
+const avatarLiveEl = $("avatar-live");
+const LIVE_FACE_KEY = "mytutor.liveFace";
+let liveFaces = [];
+let liveFace = null;
+try {
+  liveFace = localStorage.getItem(LIVE_FACE_KEY) || null;
+} catch {}
+
+function faceLabel(face) {
+  return String(face ?? "").replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+const liveAvatar = createLiveAvatar({
+  canvas: avatarLiveEl,
+  speaker,
+  base64ToUint8,
+  log: logEvent,
+  onState: (state, detail) => {
+    logEvent(`live avatar ${state}${detail ? ` (${detail})` : ""}`);
+    showLiveAvatar();
+  },
+});
+
+function liveShowing() {
+  return avatarOn && liveAvatar.state === "live";
+}
+
+function showLiveAvatar() {
+  const on = liveShowing();
+  avatarLiveEl.hidden = !on;
+  avatarEl.hidden = !avatarOn || on;
+  showCharacterName();
+}
+
+function startLiveAvatar() {
+  if (avatarOn && liveFace && liveFaces.includes(liveFace)) liveAvatar.connect(liveFace);
+}
+
+function setLiveFace(face) {
+  liveFace = face;
+  try {
+    if (face) localStorage.setItem(LIVE_FACE_KEY, face);
+    else localStorage.removeItem(LIVE_FACE_KEY);
+  } catch {}
+  if (!face) liveAvatar.close();
+  else if (live) startLiveAvatar();
+}
+
+fetch("/api/avatar")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((info) => {
+    liveFaces = info?.available ? info.faces : [];
+    if (live) startLiveAvatar();
+  })
+  .catch(() => {});
 
 // Avatar menu (the Avatar button opens it): who the tutor looks like. The
 // characters are data in avatar-characters.js. Picking one shows it; tapping
@@ -973,13 +1037,28 @@ function fillAvatarMenu() {
       item.type = "button";
       item.className = "avatar-menu-item";
       item.setAttribute("role", "menuitemradio");
-      item.setAttribute("aria-checked", String(showing && c.id === current));
+      item.setAttribute("aria-checked", String(showing && !liveFace && c.id === current));
       item.dataset.character = c.id;
       item.innerHTML = `<span class="avatar-menu-face">${avatarSvg(c, `avmenu-${c.id}`)}</span>`;
       const text = document.createElement("span");
       text.className = "avatar-menu-text";
       text.append(Object.assign(document.createElement("b"), { textContent: c.name }));
       if (c.kind) text.append(Object.assign(document.createElement("small"), { textContent: c.kind }));
+      item.append(text);
+      return item;
+    }),
+    ...liveFaces.map((face) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "avatar-menu-item";
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(showing && liveFace === face));
+      item.dataset.live = face;
+      item.innerHTML = `<span class="avatar-menu-face avatar-menu-live" aria-hidden="true">▶</span>`;
+      const text = document.createElement("span");
+      text.className = "avatar-menu-text";
+      text.append(Object.assign(document.createElement("b"), { textContent: faceLabel(face) }));
+      text.append(Object.assign(document.createElement("small"), { textContent: "live video" }));
       item.append(text);
       return item;
     }),
@@ -1005,6 +1084,16 @@ avatarMenu.addEventListener("click", (e) => {
   e.stopPropagation();
   const item = e.target.closest(".avatar-menu-item");
   if (!item) return;
+  if (item.dataset.live) {
+    // A live face: same rule, picking the one showing hides the avatar.
+    const hide = avatarOn && liveFace === item.dataset.live;
+    setLiveFace(item.dataset.live);
+    setAvatar(!hide);
+    setAvatarMenu(false);
+    avatarBtn.focus();
+    return;
+  }
+  setLiveFace(null);
   const next = menuPick({ current: avatar.character.id, visible: avatarOn }, item.dataset.character);
   const c = avatar.setCharacter(next.character);
   showCharacterName();
@@ -1274,16 +1363,20 @@ function handleServerMessage(msg) {
       break;
     case "gemini": {
       const sc = msg.payload?.serverContent;
-      if (sc?.interrupted) speaker.stop();
+      if (sc?.interrupted) {
+        liveAvatar.interrupt();
+        speaker.stop();
+      }
       if (sc?.interrupted || sc?.turnComplete) thinking.turnEnded();
       if (sc?.interrupted) latency.turnEnd();
       for (const p of sc?.modelTurn?.parts || []) {
         if (p.inlineData?.data) {
           latency.modelAudio("tutor");
-          speaker.play(p.inlineData.data);
+          liveAvatar.play(p.inlineData.data);
         }
       }
       if (sc?.turnComplete) latency.turnEnd();
+      if (sc?.turnComplete) liveAvatar.endTurn();
       // A unit picked before Start goes in once the greeting is done.
       if (sc?.turnComplete) sendPendingPractice();
       if (typeof sc?.outputTranscription?.text === "string") {
@@ -1350,6 +1443,7 @@ async function startSession() {
   idleBoard("Connecting…");
   // Resume audio inside the click handler (autoplay policy).
   await speaker.context().resume();
+  startLiveAvatar();
   openPaperCamera();
   pageLive.start(); // waits for the camera's first frame by itself
   setPagePaused(false);
@@ -1389,6 +1483,7 @@ function stopSession(boardText = "Tap Start and say hi.") {
   pageLive.stop();
   setPagePaused(true);
   focusWatch.stop();
+  liveAvatar.close();
   speaker.stop();
   lookingAtPage = false;
   thinking.reset();

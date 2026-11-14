@@ -14,6 +14,8 @@ Routes:
   /api/learners, /api/learners/:id/*            — learner profiles, mastery, history
                                                   (learners.py; changes need the PIN)
   GET  /api/skills/:course                      — the skill tree (skill_tree.py)
+  GET  /api/avatar                              — is there a live avatar machine, and its faces
+  WS   /avatar                                  — relay to it (avatar_proxy.py)
   GET  /                                        — static frontend
 
 The live session itself is handled in tutor_session.py; Gemini calls go
@@ -67,6 +69,7 @@ from .tutor_mode import (
 from .tutor_session import TutorSession
 from .session_capture import SessionCapture, capture_dir, is_valid_session_id, list_captures
 from .feedback_store import feedback_file, list_feedback, save_feedback
+from .avatar_proxy import avatar_status, relay_avatar
 
 log = logging.getLogger("python_backend.server")
 
@@ -527,6 +530,18 @@ async def api_animation(key: str) -> FileResponse:
     if not path.is_file():
         raise HTTPException(status_code=404, detail="not found")
     return FileResponse(path, media_type="video/mp4")
+
+
+@app.get("/api/avatar")
+async def avatar_info() -> dict[str, Any]:
+    """The optional photo avatar (avatar_proxy.py): off unless AVATAR_URL
+    points at a running avatar service."""
+    return await avatar_status()
+
+
+@app.websocket("/avatar")
+async def avatar_ws(client_ws: WebSocket) -> None:
+    await relay_avatar(client_ws)
 
 
 @app.websocket("/ws")

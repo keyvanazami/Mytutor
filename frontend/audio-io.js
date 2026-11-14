@@ -36,9 +36,13 @@ export function createSpeaker({ onStart = () => {}, onDrained = () => {} } = {})
     return ctx;
   }
 
-  function play(b64) {
+  // `data` is base64 or the PCM bytes themselves. Returns when (on the
+  // audio clock) this chunk starts, so a picture can be shown with it.
+  // `delay` (seconds) holds back a chunk that starts from silence, so a
+  // stream that arrives in uneven bursts (avatar-live.js) plays without gaps.
+  function play(data, delay = 0) {
     const ac = context();
-    const u8 = base64ToUint8(b64);
+    const u8 = typeof data === "string" ? base64ToUint8(data) : data;
     const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     const f32 = new Float32Array(u8.byteLength / 2);
     for (let i = 0; i < f32.length; i++) f32[i] = view.getInt16(i * 2, true) / 32768;
@@ -47,7 +51,7 @@ export function createSpeaker({ onStart = () => {}, onDrained = () => {} } = {})
     const src = ac.createBufferSource();
     src.buffer = buf;
     src.connect(analyser);
-    const startAt = Math.max(ac.currentTime, nextStartTime);
+    const startAt = Math.max(ac.currentTime + delay, nextStartTime);
     src.start(startAt);
     nextStartTime = startAt + buf.duration;
     sources.push(src);
@@ -56,6 +60,7 @@ export function createSpeaker({ onStart = () => {}, onDrained = () => {} } = {})
       sources = sources.filter((s) => s !== src);
       if (sources.length === 0) onDrained();
     };
+    return startAt;
   }
 
   function stop() {
