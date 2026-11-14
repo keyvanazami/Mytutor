@@ -71,7 +71,10 @@ the grooves in the current pod; on an older pod it is a tight push fit
 instead of a click.
 
 To close the ballast pockets without tape or glue, reprint `base.stl` and
-print two `pocket-lid.stl`. An older base has no slot or groove for the lids.
+print two `pocket-lid.stl`. An older base has no slot or groove for those
+lids; to keep it, print two `pocket-lid-old-base.stl` instead. They push in
+flush and are held by crush ribs on six short tabs; pull one out by a
+fingernail notch at either end.
 The column, arm and cable clips fit the new base unchanged.
 
 Matte white or light grey PLA looks best, 0.2 mm layers (0.12 mm for the
@@ -308,6 +311,9 @@ the page fills the frame.
   out or doesn't click, raise it to 1.0 (the groove takes up to 1.1). If the
   lid is tight in the pocket all round, raise `plid_clr` from 0.2 to 0.3.
   Only `pocket-lid.stl` needs reprinting for either.
+- **Lids for an older base:** if `pocket-lid-old-base.stl` won't push in,
+  lower `old_lid_grip` from 0.25 to 0.15; if it drops out when you lift the
+  stand, raise it to 0.35. Reprint the lid only.
 - **Lid snap:** `lid_snap` (default 0.35 mm) is how far each tab's bump
   stands proud. If the lid is hard to press in, lower it to 0.25; if it
   doesn't click, raise it to 0.45. Only the lid needs reprinting.
@@ -324,6 +330,7 @@ openscad -D 'part="knob"' -o stl/knob.stl camera_arm.scad
 openscad -D 'part="lid"' -o stl/lid.stl camera_arm.scad
 openscad -D 'part="base"' -o stl/base.stl camera_arm.scad
 openscad -D 'part="pocket_lid"' -o stl/pocket-lid.stl camera_arm.scad
+openscad -D 'part="pocket_lid_old"' -o stl/pocket-lid-old-base.stl camera_arm.scad
 openscad -D 'part="hood"' -o stl/hood.stl camera_arm.scad
 openscad -D 'part="cable_clip"' -D cable_d=4 -o stl/cable-clip-4mm.stl camera_arm.scad
 openscad -D 'part="thread_test"' -o stl/thread-test.stl camera_arm.scad
@@ -332,7 +339,7 @@ openscad -D 'camera="32mm"' -D 'part="arm"' -o stl/32mm-boards/arm.stl camera_ar
 ```
 
 The `part` options are `assembly`, `base`, `post` (with `seg` = 0, 1, …),
-`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser`, `cable_clip`, `pocket_lid`, `hood` and `cut_guide` (fixed-tilt arm
+`riser`, `arm`, `pod`, `knob`, `thread_test`, `lid`, `diffuser`, `cable_clip`, `pocket_lid`, `pocket_lid_old`, `hood` and `cut_guide` (fixed-tilt arm
 only). OpenSCAD prints the lens height and
 column pieces when it renders.
 

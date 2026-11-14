@@ -14,7 +14,7 @@
 //   openscad -D 'part="arm"' -o arm.stl camera_arm.scad
 // part = "assembly" | "base" | "post" (with seg = 0, 1, ...) | "riser"
 //      | "arm" | "pod" | "knob" | "lid" | "diffuser" | "cut_guide"
-//      | "cable_clip" | "pocket_lid" | "hood"
+//      | "cable_clip" | "pocket_lid" | "pocket_lid_old" | "hood"
 // camera = "b0205" (Arducam B0205, 38 mm board, 100 deg lens)
 //        | "32mm"  (32 mm boards such as the Arducam UB0234, 105 deg lens)
 
@@ -358,6 +358,41 @@ module pocket_cuts() {
   // Fingernail notch beside the latch strip's free end.
   translate([latch_tip - 3.5, -pocket_l / 2, 0]) rotate([90, 0, 90])
     linear_extrude(10) polygon([[1, -1], [-2, -1], [-2, plid_t + 0.5], [1, plid_t + 3.5]]);
+}
+
+// Lid for a base printed before the pocket lids (pockets 9 mm deep, no
+// slot or groove). It pushes in flush and is held by six short tabs along
+// the long sides, each with a crush rib like the column joints. A notch at
+// each end gives a fingernail something to pull on. Raise old_lid_grip if
+// it drops out, lower it if it won't push in. Pocket coordinates, desk
+// side on z = 0; prints desk side down, tabs up.
+old_lid_t = 2;
+old_lid_tab_h = 5;     // tab height above the lid, inside the 9 mm pocket
+old_lid_grip = grip;
+module pocket_lid_old() {
+  w = pocket_w - 2 * plid_clr;
+  l = pocket_l - 2 * plid_clr;
+  t = 1.6;
+  tab_len = 14;
+  difference() {
+    union() {
+      linear_extrude(old_lid_t) rrect(w, l, 6 - plid_clr);
+      for (sx = [-1, 1], y = [-30, 0, 30]) {
+        translate([sx > 0 ? w / 2 - t : -w / 2, y - tab_len / 2, old_lid_t - eps])
+          cube([t, tab_len, old_lid_tab_h + eps]);
+        // Crush rib, tapered at the top so it starts easily.
+        translate([sx * (w / 2 + plid_clr + old_lid_grip - rib_d / 2), y, old_lid_t - eps]) hull() {
+          cylinder(d = rib_d, h = old_lid_tab_h - 1.5, $fn = 12);
+          translate([0, 0, old_lid_tab_h - eps]) cylinder(d = 0.2, h = eps, $fn = 6);
+        }
+      }
+    }
+    // Keep the ribs on the outside of the tabs.
+    for (sx = [-1, 1]) translate([sx > 0 ? w / 2 - t - 3 : -w / 2 + t, -l / 2, old_lid_t])
+      cube([3, l, old_lid_tab_h + 1]);
+    // Fingernail notches at both ends.
+    for (sy = [-1, 1]) translate([-6, sy > 0 ? l / 2 - 2 : -l / 2 - 1, -1]) cube([12, 3, old_lid_t + 2]);
+  }
 }
 
 // Lid geometry, in pocket coordinates (lid centre at the origin, desk side
@@ -832,5 +867,7 @@ else if (part == "cable_clip") cable_clip();
 else if (part == "hood") translate([0, 0, hood_h]) hood();
 // Pocket lids print pocket side down; print two.
 else if (part == "pocket_lid") translate([0, 0, plid_t]) rotate([180, 0, 0]) pocket_lid();
+// Lid for an older base without the lid slot and groove; desk side down, print two.
+else if (part == "pocket_lid_old") pocket_lid_old();
 // The guide prints upside down, key pointing up.
 else if (part == "cut_guide") translate([0, 0, head_t + 3]) rotate([180, 0, 0]) cut_guide();
