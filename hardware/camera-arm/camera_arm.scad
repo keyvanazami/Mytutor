@@ -31,15 +31,19 @@ cam_hfov = is_b0205 ? 100 : 105;  // horizontal field of view of the lens
 cam_aspect = 16 / 9;   // sensor aspect (1080p modules are 16:9)
 lens_drop = 8;         // how far the lens front sits below the head
 lid_t = 1.6;
-// The lid snaps in: four short tabs hang from its underside along the
-// pod's left and right walls, each with a small bump that clicks into a
-// groove in the wall. The tabs are thick and the bump small, so they bend
-// well inside what PLA takes; the gap between each side's pair leaves room
-// for the LED wires. Raise lid_snap for a firmer click, lower it if the
-// lid is hard to press in.
-lid_snap = 0.35;       // how far each bump stands proud of its tab
-snap_t = 1.6;          // tab thickness (4 lines at 0.4 mm)
-snap_h = 10;           // tab length below the lid; stops beside the board
+// The lid presses in. Four short tabs hang from its underside along the
+// pod's left and right walls, the gap between each side's pair leaving room
+// for the LED wires. The tabs print standing up, so bending them pulls the
+// layers apart and they snapped off at the root; now they are thick and
+// stiff, with a fillet at the root, and a crush rib on each one holds the
+// lid by friction instead of a click. They stop above the groove that the
+// pod still has for the old snap lid, so the lid fits old and new pods.
+lid_tab_t = 3;         // tab thickness; the board edge is below the tab tips
+lid_tab_h = 7;         // tab length below the lid, clear of the pod's old groove
+lid_grip = 0.2;        // how far each crush rib stands past the pod wall
+// Pod groove from the earlier snap lid (the pod keeps it; the lid no longer uses it).
+lid_snap = 0.35;
+snap_h = 10;
 snap_len = 12;         // tab length along the wall
 snap_y = 9;            // tab centres either side of the pod's middle
 snap_clr = 0.1;        // gap between a tab and the pod wall
@@ -633,11 +637,26 @@ module head_cuts() {
 module lid() {
   soft_slab(pod - 5.4, pod - 5.4, lid_t, pod_r - 2.7, 0.6);
   for (s = [-1, 1], y = [-snap_y, snap_y]) mirror([s < 0 ? 1 : 0, 0, 0])
-    translate([(pod - 7) / 2 - snap_clr, y, 0]) snap_tab();
+    translate([(pod - 7) / 2 - snap_clr, y, 0]) lid_tab();
 }
 
-// Bump on a snap tab: a gentle lead-in at the tip, a 45 degree catch above
-// it. Profile in (out from the tab face, height above the tab tip).
+// One stiff lid tab, outer face on x = 0, lid underside on z = 0: a 45
+// degree lead-in at the tip, a fillet at the root, and a crush rib that
+// tapers to nothing at the tip so it starts easily.
+module lid_tab() {
+  f = 2;               // root fillet
+  rotate([90, 0, 0]) linear_extrude(snap_len, center = true)
+    polygon([[0, eps], [0, -lid_tab_h + 0.8], [-0.8, -lid_tab_h], [-lid_tab_t, -lid_tab_h],
+             [-lid_tab_t, -f], [-lid_tab_t - f, eps]]);
+  translate([snap_clr + lid_grip - rib_d / 2, 0, -lid_tab_h + 0.5]) hull() {
+    translate([0, 0, 2]) cylinder(d = rib_d, h = lid_tab_h - 2.5 + eps, $fn = 12);
+    cylinder(d = 0.2, h = eps, $fn = 6);
+  }
+}
+
+// Bump profile of the earlier snap lid, which sets the pod's groove: a
+// gentle lead-in at the tip, a 45 degree catch above it. Profile in (out
+// from the tab face, height above the tab tip).
 snap_lead = 1.2;       // lead-in height
 snap_flat = 0.3;
 snap_tip = 0.6;        // straight run below the lead-in
@@ -646,17 +665,6 @@ module snap_profile(b, grow = 0) {
   polygon([[-1, snap_tip - grow], [0, snap_tip - grow], [b + grow, snap_tip + snap_lead],
            [b + grow, snap_tip + snap_lead + snap_flat],
            [0, snap_bump_top() + grow], [-1, snap_bump_top() + grow]]);
-}
-
-// One tab, outer face at x = 0, hanging down from z = 0. The lid prints
-// top face down, so the tabs point up and the 45 degree catch needs no
-// support; a small fillet at the root spreads the bending load.
-module snap_tab() {
-  translate([-snap_t, -snap_len / 2, -snap_h]) cube([snap_t, snap_len, snap_h + eps]);
-  translate([0, 0, -snap_h]) rotate([90, 0, 0])
-    linear_extrude(snap_len, center = true) snap_profile(lid_snap);
-  translate([-snap_t, 0, 0]) rotate([90, 0, 0]) linear_extrude(snap_len, center = true)
-    polygon([[0, eps], [-1, eps], [0, -1]]);
 }
 
 // Groove in the pod wall that the bump drops into, wall face at x = 0,
@@ -859,7 +867,7 @@ else if (part == "arm") arm();
 else if (part == "pod") translate([0, -reach, 0]) pod_part();
 else if (part == "knob") knob();
 else if (part == "thread_test") thread_test();
-// The lid prints top face down, tabs pointing up.
+// The lid prints top face down, tabs pointing up; 100% infill or 4+ walls.
 else if (part == "lid") translate([0, 0, lid_t]) rotate([180, 0, 0]) lid();
 else if (part == "diffuser") diffuser();
 else if (part == "cable_clip") cable_clip();

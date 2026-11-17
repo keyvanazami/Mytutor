@@ -47,7 +47,7 @@ with the defaults: letter page and the Arducam B0205.
 | `pod.stl` | 1 | The camera pod with its LED wings and the two hinge cheeks on its back. Prints floor down, 170 × 74 mm |
 | `knob.stl` | 2 | Thumb knob with a 14 mm printed thread. Prints head down, shank up, with 100% infill (or at least 4 walls); a hollow shank can twist off. 0.12–0.16 mm layers give the smoothest thread |
 | `thread-test.stl` | 1 | Optional, about 10 minutes: a slice of the arm's threaded wall, printed the same way up. Check that a knob runs in by hand before you print the arm |
-| `lid.stl` | 1 | Pod cover that snaps in. Prints top face down, its four tabs pointing up, no supports. Use 4 walls (or 100% infill) so the tabs are solid. Print in a contrasting colour for the two-tone look |
+| `lid.stl` | 1 | Pod cover that presses in. Four thick tabs with crush ribs hold it by friction; they don't bend, so they don't snap off at the layer seam like the old snap tabs. Fits any pod you've printed. Prints top face down, tabs pointing up, no supports. Use 4 walls (or 100% infill) so the tabs are solid. Print in a contrasting colour for the two-tone look |
 | `hood.stl` | 1 | Optional lens hood that hides the lens and the IR LEDs under the pod. Presses into the pod's floor opening from below, so it fits a pod you already printed and wired. Prints as exported, bottom face down, tabs up, no supports; use 4 walls (or 100 % infill) so the tabs print solid. Matches the lid in a contrasting colour |
 | `diffuser.stl` | 2 | Print in white or natural PLA so light passes through |
 | `cable-clip-4mm.stl` | 3 | Holds the USB cable in the channel under the base. Measure your cable and pick the 3.5, 4, 4.5 or 5 mm version. Prints flat, about 5 minutes each |
@@ -66,9 +66,8 @@ camera fixed at 10° (`arm.stl`, `arm-ir-leds.stl`, `arm-32mm.stl` and the
 `camera_arm.scad` with `pivot = false`.
 
 **Upgrading a stand you already printed:** print the new arm, the pod and two knobs.
-The base, column and diffusers don't change. The snap-in lid needs
-the grooves in the current pod; on an older pod it is a tight push fit
-instead of a click.
+The base, column and diffusers don't change. The press-in lid fits
+any pod, old or new.
 
 To close the ballast pockets without tape or glue, reprint `base.stl` and
 print two `pocket-lid.stl`. An older base has no slot or groove for those
@@ -144,7 +143,8 @@ put it together, so every part can be thick.
 7. Slide the pod's cheeks over the arm tip, line up the holes, and screw a
    knob in from each side until the pod holds its angle. If the cable is in
    the way of the holes, push it to the middle.
-8. Press the lid on, tabs toward the LED wings, until both sides click.
+8. Press the lid on, tabs toward the LED wings, until it sits flush. Lift it
+   back out by the fingernail notch at the front.
    If you printed the hood, push its four tabs up into the floor opening
    under the pod, LED slots toward the wings, until it sits flat. The light
    sensor goes through the notch at the front or back of the hood. To take
@@ -314,9 +314,9 @@ the page fills the frame.
 - **Lids for an older base:** if `pocket-lid-old-base.stl` won't push in,
   lower `old_lid_grip` from 0.25 to 0.15; if it drops out when you lift the
   stand, raise it to 0.35. Reprint the lid only.
-- **Lid snap:** `lid_snap` (default 0.35 mm) is how far each tab's bump
-  stands proud. If the lid is hard to press in, lower it to 0.25; if it
-  doesn't click, raise it to 0.45. Only the lid needs reprinting.
+- **Pod lid:** `lid_grip` (default 0.2 mm) is how far each tab's crush rib
+  stands past the pod wall. If the lid is hard to press in, lower it to 0.1;
+  if it falls out, raise it to 0.3. Only the lid needs reprinting.
 - **No light switch:** `light_switch = false` leaves the arm top solid.
 - **A taller printer:** raise `max_seg` (default 200 mm) and the column prints
   in one piece once it fits.
