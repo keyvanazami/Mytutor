@@ -1,0 +1,9 @@
+# Only what the Dockerfile copies is needed; keep secrets, data and big
+# local files out of the build upload.
+*
+!python_backend/
+!frontend/
+!curriculum/
+!animation_library/index.json
+**/__pycache__
+**/*.pyc

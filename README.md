@@ -414,6 +414,11 @@ The main copy runs on a Windows PC with a GPU ("bigbadboy"); the Mac is for
 development. See [docs/bigbadboy.md](docs/bigbadboy.md) for deploying,
 restarting and the iPad certificate.
 
+A second copy runs on Google Cloud for trusted tester families: Cloud Run
+behind Google sign-in, each family's data kept apart, a daily minutes cap,
+library and saved animations only, no photo avatar. See
+[docs/gcp.md](docs/gcp.md).
+
 ## Live photo avatar (optional)
 
 The tutor's face can be a real person's photo that lip-syncs to the voice,

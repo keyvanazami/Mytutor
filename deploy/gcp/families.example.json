@@ -1,0 +1,15 @@
+{
+  "families": [
+    {
+      "id": "azami",
+      "name": "Azami",
+      "emails": ["parent1@example.com", "parent2@example.com"],
+      "daily_minutes": 90
+    },
+    {
+      "id": "friend-family",
+      "name": "Friend family",
+      "emails": ["friend@example.com"]
+    }
+  ]
+}

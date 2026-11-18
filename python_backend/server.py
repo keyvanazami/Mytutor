@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request, WebSocket
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -67,9 +67,11 @@ from .tutor_mode import (
     build_tutor_tool_declarations,
 )
 from .tutor_session import TutorSession
-from .session_capture import SessionCapture, capture_dir, is_valid_session_id, list_captures
+from .session_capture import SessionCapture, is_valid_session_id, list_captures
 from .feedback_store import feedback_file, list_feedback, save_feedback
 from .avatar_proxy import avatar_status, relay_avatar
+from . import families as fam_mod
+from .families import Families, Family, NotAllowed, home_family
 
 log = logging.getLogger("python_backend.server")
 
@@ -93,6 +95,11 @@ agent: GeminiLive | None = None
 progress_store = ProgressStore()
 # Learner profiles and practice history (learners.py, docs/LEARNERS.md).
 learner_store = LearnerStore()
+# Signed-in families on a hosted server (families.py, docs/gcp.md); unused
+# at home, where every request gets the one household above.
+families = Families()
+# Live tutor sessions open right now (MAX_LIVE_SESSIONS).
+_live_sessions = 0
 # Report builds run after the tutor WS closes; hold refs so they aren't GC'd.
 _report_tasks: set[asyncio.Task] = set()
 # Manim animations for the tutor (None when manim isn't installed).
@@ -105,9 +112,13 @@ async def _lifespan(_app: FastAPI):
     try:
         # First start after learners were added: one learner named after
         # the parent page's student, so nothing changes for one child.
-        learner_store.ensure_default(progress_store.student_name())
+        # (Hosted: each family gets its own on first sign-in, families.py.)
+        if not fam_mod.hosted():
+            learner_store.ensure_default(progress_store.student_name())
     except Exception:  # noqa: BLE001
         log.exception("could not set up the learners folder")
+    if fam_mod.hosted():
+        log.info("[server] hosted: families from %s, data in %s", fam_mod.FAMILIES_FILE or "(FAMILIES_FILE unset: nobody can sign in)", fam_mod.FAMILIES_DIR)
     if API_KEY:
         agent = GeminiLive(API_KEY)
     studio = build_studio(getattr(agent, "client", None))
@@ -164,6 +175,33 @@ def tools_summary(tools: list[dict[str, Any]]) -> str:
     )
 
 
+# ---------- Which family a request is for (families.py) ----------
+
+def family_for(conn: Request | WebSocket) -> Family:
+    """The home household, or on a hosted server the signed-in family."""
+    if not fam_mod.hosted():
+        return home_family(progress_store, learner_store)
+    return families.for_headers(conn.headers)
+
+
+def request_family(request: Request) -> Family:
+    try:
+        return family_for(request)
+    except NotAllowed:
+        raise HTTPException(status_code=403, detail="This account is not invited to MyTutor.")
+
+
+def same_origin(conn: Request | WebSocket) -> bool:
+    """Hosted: a socket must come from our own page, so another site the
+    family has open can't start sessions in their name."""
+    origin = conn.headers.get("origin")
+    if not origin:
+        return True
+    from urllib.parse import urlparse
+
+    return urlparse(origin).netloc == conn.headers.get("host", "")
+
+
 # ---------- Health + static helpers ----------
 
 @app.get("/healthz")
@@ -182,13 +220,13 @@ async def healthz() -> dict:
 
 
 @app.get("/api/practice/catalog")
-async def practice_catalog(learner: str = "") -> dict:
+async def practice_catalog(learner: str = "", fam: Family = Depends(request_family)) -> dict:
     """Course and unit picker boards for the top bar's Courses menu
     (with ?learner=, each unit tile carries its mastery state)."""
-    known = learner_store.get(learner) if learner else None
+    known = fam.learners.get(learner) if learner else None
     if known is None:
         return catalog_boards()
-    return catalog_boards(mastery=mastery.compute(learner_store.history(known["id"])))
+    return catalog_boards(mastery=mastery.compute(fam.learners.history(known["id"])))
 
 
 # ---------- Learners (learners.py) ----------
@@ -197,36 +235,36 @@ def _public_learner(p: dict) -> dict:
     return {k: p.get(k) for k in ("id", "name", "avatar", "voices", "recent_courses", "default")}
 
 
-def _learner_or_404(learner_id: str) -> dict:
-    profile = learner_store.get(learner_id)
+def _learner_or_404(fam: Family, learner_id: str) -> dict:
+    profile = fam.learners.get(learner_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="No such learner.")
     return profile
 
 
 @app.get("/api/learners")
-async def learners_list() -> dict:
+async def learners_list(fam: Family = Depends(request_family)) -> dict:
     """For the board's name chip: no PIN, only names and preferences."""
-    return {"learners": [_public_learner(p) for p in learner_store.list()], "default": learner_store.default_id()}
+    return {"learners": [_public_learner(p) for p in fam.learners.list()], "default": fam.learners.default_id()}
 
 
 @app.post("/api/learners")
-async def learners_add(request: Request) -> dict:
-    _require_parent(request)
+async def learners_add(request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
     body = await request.json()
     try:
-        return _public_learner(learner_store.create(body.get("name"), avatar=body.get("avatar")))
+        return _public_learner(fam.learners.create(body.get("name"), avatar=body.get("avatar")))
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err)) from err
 
 
 @app.put("/api/learners/{learner_id}")
-async def learners_update(learner_id: str, request: Request) -> dict:
-    _require_parent(request)
-    _learner_or_404(learner_id)
+async def learners_update(learner_id: str, request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
+    _learner_or_404(fam, learner_id)
     body = await request.json()
     try:
-        return _public_learner(learner_store.update(learner_id, **{
+        return _public_learner(fam.learners.update(learner_id, **{
             k: body[k] for k in ("name", "default", *PREF_FIELDS) if k in body
         }))
     except ValueError as err:
@@ -234,36 +272,36 @@ async def learners_update(learner_id: str, request: Request) -> dict:
 
 
 @app.put("/api/learners/{learner_id}/prefs")
-async def learners_prefs(learner_id: str, request: Request) -> dict:
+async def learners_prefs(learner_id: str, request: Request, fam: Family = Depends(request_family)) -> dict:
     """The board remembers a learner's avatar, voices and recent courses."""
-    _learner_or_404(learner_id)
+    _learner_or_404(fam, learner_id)
     body = await request.json()
-    return _public_learner(learner_store.update(learner_id, **{k: body[k] for k in PREF_FIELDS if k in body}))
+    return _public_learner(fam.learners.update(learner_id, **{k: body[k] for k in PREF_FIELDS if k in body}))
 
 
 @app.delete("/api/learners/{learner_id}")
-async def learners_delete(learner_id: str, request: Request) -> dict:
-    _require_parent(request)
-    if not learner_store.delete(learner_id):
+async def learners_delete(learner_id: str, request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
+    if not fam.learners.delete(learner_id):
         raise HTTPException(status_code=404, detail="No such learner.")
     return {"ok": True}
 
 
 @app.post("/api/learners/{learner_id}/reset")
-async def learners_reset(learner_id: str, request: Request) -> dict:
-    _require_parent(request)
-    if not learner_store.reset(learner_id):
+async def learners_reset(learner_id: str, request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
+    if not fam.learners.reset(learner_id):
         raise HTTPException(status_code=404, detail="No such learner.")
     return {"ok": True}
 
 
 @app.get("/api/learners/{learner_id}/mastery")
-async def learners_mastery(learner_id: str, request: Request, course: str = "") -> dict:
+async def learners_mastery(learner_id: str, request: Request, course: str = "", fam: Family = Depends(request_family)) -> dict:
     """Topic states for the parent page's Skills view. Without a course:
     the courses this learner has practised, with their unit roll-ups."""
-    _require_parent(request)
-    _learner_or_404(learner_id)
-    events = learner_store.history(learner_id)
+    _require_parent(request, fam)
+    _learner_or_404(fam, learner_id)
+    events = fam.learners.history(learner_id)
     m = mastery.compute(events)
     if course:
         return mastery.course_mastery(course, m)
@@ -277,23 +315,23 @@ async def learners_mastery(learner_id: str, request: Request, course: str = "") 
 
 
 @app.get("/api/learners/{learner_id}/profile")
-async def learners_profile(learner_id: str, request: Request) -> dict:
+async def learners_profile(learner_id: str, request: Request, fam: Family = Depends(request_family)) -> dict:
     """The parent page's profile view: totals and progress over time."""
-    _require_parent(request)
-    profile = _learner_or_404(learner_id)
-    return {"learner": _public_learner(profile), **mastery.profile_summary(learner_store.history(learner_id))}
+    _require_parent(request, fam)
+    profile = _learner_or_404(fam, learner_id)
+    return {"learner": _public_learner(profile), **mastery.profile_summary(fam.learners.history(learner_id))}
 
 
 @app.get("/api/learners/{learner_id}/history")
-async def learners_history(learner_id: str, request: Request, limit: int = 100) -> dict:
-    _require_parent(request)
-    _learner_or_404(learner_id)
-    events = learner_store.history(learner_id)
+async def learners_history(learner_id: str, request: Request, limit: int = 100, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
+    _learner_or_404(fam, learner_id)
+    events = fam.learners.history(learner_id)
     return {"events": events[-max(1, min(limit, 1000)):][::-1]}
 
 
 @app.get("/api/skills/{course}")
-async def skills_course(course: str) -> dict:
+async def skills_course(course: str, fam: Family = Depends(request_family)) -> dict:
     tree = skill_tree.load_tree()
     if not tree.course_skills(course):
         raise HTTPException(status_code=404, detail="No such course.")
@@ -302,86 +340,86 @@ async def skills_course(course: str) -> dict:
 
 # ---------- Parent progress reports ----------
 
-def _require_parent(request: Request) -> None:
+def _require_parent(request: Request, fam: Family) -> None:
     auth = request.headers.get("authorization") or ""
     token = auth[7:] if auth.lower().startswith("bearer ") else ""
-    if not progress_store.token_valid(token):
+    if not fam.progress.token_valid(token):
         raise HTTPException(status_code=401, detail="Parent PIN required.")
 
 
 @app.get("/api/parent/status")
-async def parent_status() -> dict:
-    s = progress_store.public_settings()
+async def parent_status(fam: Family = Depends(request_family)) -> dict:
+    s = fam.progress.public_settings()
     return {"pin_set": s["pin_set"], "enabled": s["enabled"]}
 
 
 @app.post("/api/parent/setup")
-async def parent_setup(request: Request) -> dict:
-    if progress_store.public_settings()["pin_set"]:
+async def parent_setup(request: Request, fam: Family = Depends(request_family)) -> dict:
+    if fam.progress.public_settings()["pin_set"]:
         raise HTTPException(status_code=409, detail="A PIN is already set. Log in instead.")
     body = await request.json()
     try:
-        progress_store.set_pin(str(body.get("pin") or ""))
+        fam.progress.set_pin(str(body.get("pin") or ""))
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err)) from err
-    return {"token": progress_store.issue_token()}
+    return {"token": fam.progress.issue_token()}
 
 
 @app.post("/api/parent/login")
-async def parent_login(request: Request) -> dict:
+async def parent_login(request: Request, fam: Family = Depends(request_family)) -> dict:
     body = await request.json()
-    if not progress_store.check_pin(str(body.get("pin") or "")):
+    if not fam.progress.check_pin(str(body.get("pin") or "")):
         await asyncio.sleep(1)  # slow down guessing
         raise HTTPException(status_code=401, detail="Wrong PIN.")
-    return {"token": progress_store.issue_token()}
+    return {"token": fam.progress.issue_token()}
 
 
 @app.get("/api/parent/settings")
-async def parent_get_settings(request: Request) -> dict:
-    _require_parent(request)
-    return progress_store.public_settings()
+async def parent_get_settings(request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
+    return fam.progress.public_settings()
 
 
 @app.put("/api/parent/settings")
-async def parent_put_settings(request: Request) -> dict:
-    _require_parent(request)
+async def parent_put_settings(request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
     body = await request.json()
     if body.get("new_pin"):
         try:
-            progress_store.set_pin(str(body["new_pin"]))
+            fam.progress.set_pin(str(body["new_pin"]))
         except ValueError as err:
             raise HTTPException(status_code=400, detail=str(err)) from err
     enabled = body.get("enabled")
     student = body.get("student")
-    settings = progress_store.update_settings(
+    settings = fam.progress.update_settings(
         enabled=bool(enabled) if enabled is not None else None,
         student=str(student) if student is not None else None,
     )
     # A PIN change logs every page out; hand this one a fresh token.
     if body.get("new_pin"):
-        settings["token"] = progress_store.issue_token()
+        settings["token"] = fam.progress.issue_token()
     return settings
 
 
 @app.get("/api/parent/reports")
-async def parent_reports(request: Request) -> dict:
-    _require_parent(request)
-    return {"reports": await progress_store.list()}
+async def parent_reports(request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
+    return {"reports": await fam.progress.list()}
 
 
 @app.get("/api/parent/reports/{report_id}")
-async def parent_report(report_id: str, request: Request) -> dict:
-    _require_parent(request)
-    report = await progress_store.load(report_id)
+async def parent_report(report_id: str, request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
+    report = await fam.progress.load(report_id)
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found.")
     return report
 
 
 @app.delete("/api/parent/reports/{report_id}")
-async def parent_delete_report(report_id: str, request: Request) -> dict:
-    _require_parent(request)
-    if not await progress_store.delete(report_id):
+async def parent_delete_report(report_id: str, request: Request, fam: Family = Depends(request_family)) -> dict:
+    _require_parent(request, fam)
+    if not await fam.progress.delete(report_id):
         raise HTTPException(status_code=404, detail="Report not found.")
     return {"ok": True}
 
@@ -401,8 +439,12 @@ def _homework_skills(relay: TutorSession | None) -> list[tuple[str, str]]:
 
 
 async def _save_progress_report(
-    transcript: TutorTranscript, learner: dict | None = None, skills: list[tuple[str, str]] | None = None
+    transcript: TutorTranscript,
+    learner: dict | None = None,
+    skills: list[tuple[str, str]] | None = None,
+    fam: Family | None = None,
 ) -> None:
+    fam = fam or home_family(progress_store, learner_store)
     generate = None
     if agent is not None:
         generate = lambda prompt: agent.generate(DEFAULT_REPORT_MODEL, prompt)  # noqa: E731
@@ -410,21 +452,24 @@ async def _save_progress_report(
         report = await build_progress_report(
             transcript,
             generate,
-            student=(learner or {}).get("name") or progress_store.student_name(),
+            student=(learner or {}).get("name") or fam.progress.student_name(),
             learner=(learner or {}).get("id") or "",
             skills=skills,
         )
-        path = await progress_store.save(report)
+        path = await fam.progress.save(report)
         log.info("[server] progress report saved: %s", path)
         if learner is not None:
             for event in homework_events(report):
-                learner_store.append(learner["id"], event)
+                fam.learners.append(learner["id"], event)
     except Exception:  # noqa: BLE001
         log.exception("progress report failed")
 
 
 def _schedule_progress_report(
-    transcript: TutorTranscript | None, learner: dict | None = None, relay: TutorSession | None = None
+    transcript: TutorTranscript | None,
+    learner: dict | None = None,
+    relay: TutorSession | None = None,
+    fam: Family | None = None,
 ) -> None:
     """After a tutor session: build + store its report, if reports are on
     and the student actually said something. Homework problems it finds
@@ -432,30 +477,31 @@ def _schedule_progress_report(
     if transcript is None:
         return
     transcript.finish()
-    if not transcript.has_student_activity() or not progress_store.reports_enabled():
+    fam = fam or home_family(progress_store, learner_store)
+    if not transcript.has_student_activity() or not fam.progress.reports_enabled():
         return
-    task = asyncio.create_task(_save_progress_report(transcript, learner, _homework_skills(relay)))
+    task = asyncio.create_task(_save_progress_report(transcript, learner, _homework_skills(relay), fam))
     _report_tasks.add(task)
     task.add_done_callback(_report_tasks.discard)
 
 # ---------- Debug prompt captures (session_capture) ----------
 
 @app.get("/api/captures")
-async def api_captures() -> JSONResponse:
-    return JSONResponse({"captures": await asyncio.to_thread(list_captures)})
+async def api_captures(fam: Family = Depends(request_family)) -> JSONResponse:
+    return JSONResponse({"captures": await asyncio.to_thread(list_captures, fam.capture_dir)})
 
 
 @app.get("/api/captures/{session_id}.jsonl")
-async def api_capture_jsonl(session_id: str) -> FileResponse:
-    path = capture_dir() / f"{session_id}.jsonl"
+async def api_capture_jsonl(session_id: str, fam: Family = Depends(request_family)) -> FileResponse:
+    path = fam.capture_dir / f"{session_id}.jsonl"
     if not is_valid_session_id(session_id) or not path.is_file():
         raise HTTPException(status_code=404, detail="No such capture")
     return FileResponse(path, media_type="application/x-ndjson", filename=path.name)
 
 
 @app.get("/api/captures/{session_id}.zip")
-async def api_capture_zip(session_id: str) -> Response:
-    root = capture_dir()
+async def api_capture_zip(session_id: str, fam: Family = Depends(request_family)) -> Response:
+    root = fam.capture_dir
     path = root / f"{session_id}.jsonl"
     if not is_valid_session_id(session_id) or not path.is_file():
         raise HTTPException(status_code=404, detail="No such capture")
@@ -482,7 +528,7 @@ async def api_capture_zip(session_id: str) -> Response:
 # ---------- Feedback from the board's pencil button (feedback_store) ----------
 
 @app.post("/api/feedback")
-async def api_feedback(request: Request) -> JSONResponse:
+async def api_feedback(request: Request, fam: Family = Depends(request_family)) -> JSONResponse:
     try:
         body = await request.json()
     except ValueError:
@@ -499,7 +545,8 @@ async def api_feedback(request: Request) -> JSONResponse:
     }
     try:
         doc = await asyncio.to_thread(
-            save_feedback, record, images if isinstance(images, dict) else {}, server=server_info
+            save_feedback, record, images if isinstance(images, dict) else {}, server=server_info,
+            directory=fam.feedback_dir,
         )
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
@@ -508,13 +555,13 @@ async def api_feedback(request: Request) -> JSONResponse:
 
 
 @app.get("/api/feedback")
-async def api_feedback_list() -> JSONResponse:
-    return JSONResponse({"feedback": await asyncio.to_thread(list_feedback)})
+async def api_feedback_list(fam: Family = Depends(request_family)) -> JSONResponse:
+    return JSONResponse({"feedback": await asyncio.to_thread(list_feedback, fam.feedback_dir)})
 
 
 @app.get("/api/feedback/{feedback_id}/{name}")
-async def api_feedback_file(feedback_id: str, name: str) -> FileResponse:
-    path = feedback_file(feedback_id, name)
+async def api_feedback_file(feedback_id: str, name: str, fam: Family = Depends(request_family)) -> FileResponse:
+    path = feedback_file(feedback_id, name, fam.feedback_dir)
     if path is None:
         raise HTTPException(status_code=404, detail="No such feedback")
     return FileResponse(path)
@@ -544,11 +591,84 @@ async def avatar_ws(client_ws: WebSocket) -> None:
     await relay_avatar(client_ws)
 
 
+DAILY_LIMIT_TEXT = "That's all the tutor time for today. See you tomorrow!"
+BUSY_TEXT = "The tutor is busy with other students right now. Try again in a few minutes."
+SESSION_LIMIT_TEXT = "Time for a break! Tap Start to keep going."
+WRAP_UP_SEC = 120
+WRAP_UP_NOTE = (
+    "(About two minutes are left in this session. Finish the step you are on, "
+    "then tell the student it's time for a short break. Don't start anything new.)"
+)
+
+
+def session_limit(fam: Family) -> float | None:
+    """Seconds this session may run: the smaller of SESSION_MAX_MINUTES and
+    what is left of the family's daily minutes. None = no limit."""
+    limits = []
+    if fam_mod.SESSION_MAX_MINUTES > 0:
+        limits.append(fam_mod.SESSION_MAX_MINUTES * 60)
+    left = fam.minutes_left()
+    if left is not None:
+        limits.append(left * 60)
+    return min(limits) if limits else None
+
+
+async def end_for_today(client_ws: WebSocket, text: str, reason: str = "limit") -> None:
+    """Tell the board why it is closing (it shows ``message``), then close."""
+    try:
+        await client_ws.send_text(json.dumps({"type": "live_close", "reason": reason, "message": text}))
+        await client_ws.close(code=1000)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def run_with_limit(
+    relay: TutorSession, session: Any, capture: SessionCapture | None, client_ws: WebSocket, limit: float | None
+) -> None:
+    """relay.run, cut off after ``limit`` seconds: two minutes before, the
+    tutor is asked to wrap up; at the end the board says why it stopped."""
+    if limit is None:
+        await relay.run(session, capture)
+        return
+    run = asyncio.create_task(relay.run(session, capture))
+
+    async def clock() -> None:
+        if limit > WRAP_UP_SEC * 2:
+            await asyncio.sleep(limit - WRAP_UP_SEC)
+            try:
+                await relay.note(WRAP_UP_NOTE, "time_limit")
+            except Exception:  # noqa: BLE001
+                log.exception("wrap-up note failed")
+            await asyncio.sleep(WRAP_UP_SEC)
+        else:
+            await asyncio.sleep(limit)
+
+    timer = asyncio.create_task(clock())
+    done, _ = await asyncio.wait({run, timer}, return_when=asyncio.FIRST_COMPLETED)
+    if run in done:
+        timer.cancel()
+        run.result()
+        return
+    # Tell the board first: cancelling the relay sends a plain live_close.
+    await end_for_today(client_ws, session_limit_reason(limit), reason="time_limit")
+    run.cancel()
+    try:
+        await run
+    except (asyncio.CancelledError, Exception):  # noqa: BLE001
+        pass
+
+
+def session_limit_reason(limit: float) -> str:
+    max_sec = fam_mod.SESSION_MAX_MINUTES * 60
+    return SESSION_LIMIT_TEXT if max_sec > 0 and limit >= max_sec else DAILY_LIMIT_TEXT
+
+
 @app.websocket("/ws")
 async def ws_endpoint(client_ws: WebSocket) -> None:
     """The live homework tutor: picks the provider and voice, opens the
     model session (and the Debug capture), then hands everything that
     happens while it is open to tutor_session.TutorSession."""
+    global _live_sessions
     await client_ws.accept()
     params = client_ws.query_params
 
@@ -572,11 +692,28 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         await fail("Server has no GEMINI_API_KEY configured.")
         return
 
+    # Which family (hosted server) and how long this session may last.
+    try:
+        fam = family_for(client_ws)
+    except NotAllowed:
+        await fail("This account is not invited to MyTutor.")
+        return
+    if fam_mod.hosted() and not same_origin(client_ws):
+        await fail("Sessions can only start from the MyTutor page.")
+        return
+    limit = session_limit(fam)
+    if limit is not None and limit <= 0:
+        await end_for_today(client_ws, DAILY_LIMIT_TEXT)
+        return
+    if fam_mod.MAX_LIVE_SESSIONS and _live_sessions >= fam_mod.MAX_LIVE_SESSIONS:
+        await end_for_today(client_ws, BUSY_TEXT)
+        return
+
     # Who is learning (?learner= from the board's name chip, else the
     # default learner): practice skips what they did before, and the
     # prompt gets a short note on what they have practised.
-    learner = learner_store.resolve(params.get("learner"))
-    history = LearnerHistory(learner_store, learner["id"], session_id=secrets.token_hex(6)) if learner else None
+    learner = fam.learners.resolve(params.get("learner"))
+    history = LearnerHistory(fam.learners, learner["id"], session_id=secrets.token_hex(6)) if learner else None
     learner_note = ""
     if history is not None:
         try:
@@ -623,6 +760,9 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         learner=history,
     )
 
+    _live_sessions += 1
+    loop = asyncio.get_running_loop()
+    started: float | None = None
     try:
         async with open_session_ctx() as session:
             opened: dict[str, Any] = {"type": "live_open", "mode": "tutor", "provider": provider}
@@ -645,6 +785,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                         model=DEFAULT_OPENAI_REALTIME_MODEL if provider == "openai" else agent.live_model,
                         system_instruction=instructions,
                         tools=tools,
+                        directory=fam.capture_dir,
                     )
                     await safe_send(
                         {
@@ -657,12 +798,16 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     log.exception("could not start session capture")
                     await safe_send({"type": "error", "message": f"Prompt capture off: {err}"})
 
-            await relay.run(session, capture)
+            started = loop.time()
+            await run_with_limit(relay, session, capture, client_ws, limit)
     except Exception as err:  # noqa: BLE001
         name = "OpenAI Realtime" if provider == "openai" else "Gemini Live"
         await fail(f"Failed to open {name} session: {err}")
     finally:
-        _schedule_progress_report(transcript, learner, relay)
+        _live_sessions -= 1
+        if started is not None:
+            await asyncio.to_thread(fam.add_usage, loop.time() - started)
+        _schedule_progress_report(transcript, learner, relay, fam)
 
 
 # ---------- Static frontend (LAST so explicit routes win) ----------

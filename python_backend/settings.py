@@ -105,6 +105,14 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("SESSION_CAPTURE_DIR", "data/captures", "Debug session captures", "session_capture"),
     Setting("FEEDBACK_DIR", "data/feedback", "Feedback from the board's pencil button", "feedback_store"),
     Setting("LEARNERS_DIR", "data/learners", "Learner profiles and practice history", "learners"),
+    # Hosted server (families.py, docs/gcp.md); all unset at home
+    Setting("FAMILY_HEADER", "", "Header naming the signed-in user (GCP IAP: X-Goog-Authenticated-User-Email); set = one data folder per family", "families"),
+    Setting("FAMILIES_FILE", "", "JSON list of invited families and their Google addresses (needed with FAMILY_HEADER)", "families"),
+    Setting("FAMILIES_DIR", "data/families", "Where each family's learners, reports, captures and feedback are kept", "families"),
+    Setting("DAILY_SESSION_MINUTES", "0", "Live tutor minutes per family per day (0 = no cap; families.json can override)", "families"),
+    Setting("SESSION_MAX_MINUTES", "0", "Longest single session, minutes; the tutor wraps up 2 minutes before (0 = no limit)", "families"),
+    Setting("MAX_LIVE_SESSIONS", "0", "Live sessions open at once across the server (0 = no limit)", "families"),
+    Setting("USAGE_TIMEZONE", "America/Los_Angeles", "Time zone whose midnight resets the daily minutes", "families"),
 )
 
 

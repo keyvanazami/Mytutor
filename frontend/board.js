@@ -1276,7 +1276,8 @@ function handleServerMessage(msg) {
       break;
     case "live_close":
       logEvent(`session closed (${msg.reason ?? "?"})`);
-      if (live) stopSession("Disconnected. Tap Start to talk again.");
+      // A daily or per-session time limit (hosted server) says why.
+      if (live) stopSession(msg.message || "Disconnected. Tap Start to talk again.");
       break;
     case "paper_read":
       // What the page reader made of the newest photo (paper_reader.py).

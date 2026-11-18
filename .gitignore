@@ -26,3 +26,9 @@ animation_library/videos/
 
 # Voice eval runs and cached student speech (evals/).
 data/evals/
+
+# GCP tester deployment (docs/gcp.md): tester addresses and local settings.
+deploy/gcp/families.json
+deploy/gcp/config.sh
+# Hosted per-family data when run locally with FAMILY_HEADER (families.py).
+data/families/
