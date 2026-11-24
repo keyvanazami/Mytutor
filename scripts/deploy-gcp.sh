@@ -38,8 +38,12 @@ setup() {
     say "Creating project $PROJECT"
     gcloud projects create "$PROJECT" --name="MyTutor testers"
   fi
-  say "Linking billing"
-  gcloud billing projects link "$PROJECT" --billing-account="$BILLING_ACCOUNT"
+  if [ "$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)' 2>/dev/null)" = "True" ]; then
+    say "Billing already on"
+  else
+    say "Linking billing"
+    gcloud billing projects link "$PROJECT" --billing-account="$BILLING_ACCOUNT"
+  fi
 
   say "Turning on the APIs"
   g services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
@@ -69,11 +73,14 @@ setup() {
     --role=roles/secretmanager.secretAccessor >/dev/null
 
   say "Budget alert at \$$BUDGET_USD a month (emails at 50%, 90%, 100%)"
-  if ! gcloud billing budgets list --billing-account="$BILLING_ACCOUNT" --format='value(displayName)' \
-       | grep -qx "MyTutor testers"; then
-    gcloud billing budgets create --billing-account="$BILLING_ACCOUNT" --display-name="MyTutor testers" \
+  # The budgets API bills its calls to a quota project; use this one.
+  if ! gcloud billing budgets list --billing-account="$BILLING_ACCOUNT" --billing-project="$PROJECT" \
+       --format='value(displayName)' | grep -qx "MyTutor testers"; then
+    gcloud billing budgets create --billing-account="$BILLING_ACCOUNT" --billing-project="$PROJECT" \
+      --display-name="MyTutor testers" \
       --budget-amount="${BUDGET_USD}USD" --filter-projects="projects/$(project_number)" \
-      --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
+      --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0 \
+      || echo "!! Budget not created. Make it by hand: console.cloud.google.com/billing > Budgets & alerts."
   fi
 
   cat <<EOF
