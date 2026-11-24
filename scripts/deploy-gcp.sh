@@ -37,12 +37,12 @@ setup() {
   if ! gcloud projects describe "$PROJECT" >/dev/null 2>&1; then
     say "Creating project $PROJECT"
     gcloud projects create "$PROJECT" --name="MyTutor testers"
-  fi
-  if [ "$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)' 2>/dev/null)" = "True" ]; then
-    say "Billing already on"
-  else
     say "Linking billing"
     gcloud billing projects link "$PROJECT" --billing-account="$BILLING_ACCOUNT"
+  else
+    # A project made in the console already has billing; the billing API
+    # check runs on gcloud's shared quota and often returns 429, so skip it.
+    say "Using existing project $PROJECT (billing must already be on)"
   fi
 
   say "Turning on the APIs"
