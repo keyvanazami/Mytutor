@@ -67,8 +67,14 @@ as before. `python -m python_backend.settings` lists them.
    - APIs & Services → Credentials → Create OAuth client ID → Web
      application. Add the redirect URI
      `https://iap.googleapis.com/v1/oauth/clientIds/<CLIENT_ID>:handleRedirect`.
-   - Security → Identity-Aware Proxy → Settings for the project: set this
-     client id and secret as the custom OAuth client.
+   - Give the client to IAP from Terminal (the IAP page only shows
+     Settings once the service exists):
+
+     ```bash
+     read -p "Client ID: " CID; read -s -p "Client secret: " CS; echo
+     printf 'access_settings:\n  oauth_settings:\n    client_id: %s\n    client_secret: %s\n' "$CID" "$CS" > ~/iap.yaml
+     gcloud iap settings set ~/iap.yaml --project=<project>; rm ~/iap.yaml; unset CS
+     ```
 5. Copy `deploy/gcp/families.example.json` to `deploy/gcp/families.json`,
    put in the real families and addresses.
 6. Ship it:
@@ -101,6 +107,9 @@ Cloud Run runs one small instance only while someone uses it and scales
 to zero about 15 minutes later; the bucket costs cents a month. Gemini is
 the real cost and shows on this project's bill separately from home use.
 The budget alert only sends email; the daily minutes cap is what stops use.
+
+Live copy (2026-11-24): project `mathonpaper`, https://mytutor-139864013496.us-west1.run.app
+(`/healthz` answers 404 there: run.app reserves that path).
 
 ## Not checked yet
 

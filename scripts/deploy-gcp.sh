@@ -47,7 +47,7 @@ setup() {
 
   say "Turning on the APIs"
   g services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-    secretmanager.googleapis.com iap.googleapis.com storage.googleapis.com \
+    secretmanager.googleapis.com iap.googleapis.com storage.googleapis.com cloudresourcemanager.googleapis.com \
     generativelanguage.googleapis.com apikeys.googleapis.com billingbudgets.googleapis.com
 
   say "Bucket gs://$BUCKET (learner data, reports, videos)"
