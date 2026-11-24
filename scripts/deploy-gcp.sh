@@ -134,10 +134,13 @@ families() {
 
 videos() {
   say "Library videos"
-  g storage rsync animation_library/videos "gs://$BUCKET/library/videos" --recursive
+  # cp --no-clobber, not rsync: gcloud's rsync can fail on a new bucket
+  # ("Unable to read file .../rsync_files/..."). Changed videos keep their
+  # old copy; delete it in the bucket first to replace one.
+  g storage cp --no-clobber --recursive 'animation_library/videos/*' "gs://$BUCKET/library/videos/"
   if [ -d data/animations ]; then
     say "Saved generated animations"
-    g storage rsync data/animations "gs://$BUCKET/animations" --recursive
+    g storage cp --no-clobber --recursive 'data/animations/*' "gs://$BUCKET/animations/"
   fi
 }
 
