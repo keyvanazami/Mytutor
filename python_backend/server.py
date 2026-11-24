@@ -805,9 +805,11 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
         await fail(f"Failed to open {name} session: {err}")
     finally:
         _live_sessions -= 1
+        # Schedule the report before any await: a disconnect can cancel
+        # this handler at the next await, which would skip the report.
+        _schedule_progress_report(transcript, learner, relay, fam)
         if started is not None:
             await asyncio.to_thread(fam.add_usage, loop.time() - started)
-        _schedule_progress_report(transcript, learner, relay, fam)
 
 
 # ---------- Static frontend (LAST so explicit routes win) ----------
