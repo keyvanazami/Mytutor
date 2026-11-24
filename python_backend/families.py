@@ -1,6 +1,8 @@
 """One data folder per signed-in family, for a hosted server (docs/gcp.md).
 
-At home ``FAMILY_HEADER`` is unset and nothing here changes anything: the
+Sign-in comes either from a proxy header (``FAMILY_HEADER``, e.g. IAP) or
+from the app's own "Sign in with Google" (``GOOGLE_CLIENT_ID``,
+google_signin.py). At home both are unset and nothing here changes anything: the
 server has one household, kept in PROGRESS_DIR, LEARNERS_DIR,
 SESSION_CAPTURE_DIR and FEEDBACK_DIR as before.
 
@@ -38,6 +40,7 @@ from pathlib import Path
 from typing import Any, Mapping
 from zoneinfo import ZoneInfo
 
+from . import google_signin
 from .feedback_store import feedback_dir
 from .learners import LearnerStore
 from .progress_store import ProgressStore
@@ -125,12 +128,16 @@ def today() -> str:
 
 
 def hosted() -> bool:
-    return bool(FAMILY_HEADER)
+    return bool(FAMILY_HEADER) or google_signin.enabled()
 
 
-def signed_in_email(headers: Mapping[str, str]) -> str:
-    raw = (headers.get(FAMILY_HEADER) or headers.get(FAMILY_HEADER.lower()) or "").strip()
-    return _PREFIX.sub("", raw, count=1).strip().lower()
+def signed_in_email(headers: Mapping[str, str], cookies: Mapping[str, str] | None = None) -> str:
+    """From the proxy's header (FAMILY_HEADER), or else the app's own
+    sign-in cookie (google_signin.py)."""
+    if FAMILY_HEADER:
+        raw = (headers.get(FAMILY_HEADER) or headers.get(FAMILY_HEADER.lower()) or "").strip()
+        return _PREFIX.sub("", raw, count=1).strip().lower()
+    return google_signin.email_from_cookie((cookies or {}).get(google_signin.COOKIE))
 
 
 class Families:
@@ -215,8 +222,8 @@ class Families:
                 fam.daily_minutes = DAILY_SESSION_MINUTES
             return fam
 
-    def for_headers(self, headers: Mapping[str, str]) -> Family:
-        return self.for_email(signed_in_email(headers))
+    def for_headers(self, headers: Mapping[str, str], cookies: Mapping[str, str] | None = None) -> Family:
+        return self.for_email(signed_in_email(headers, cookies))
 
 
 def home_family(progress: ProgressStore, learners: LearnerStore) -> Family:

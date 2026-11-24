@@ -220,3 +220,92 @@ class SessionLimitTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoogleSigninTest(unittest.TestCase):
+    """The app's own Sign in with Google (google_signin.py)."""
+
+    def test_cookie_round_trip(self):
+        from python_backend import google_signin as gs
+
+        cookie = gs.make_cookie("Ann@Example.com", now=1000)
+        self.assertEqual(gs.email_from_cookie(cookie, now=2000), "ann@example.com")
+        self.assertEqual(gs.email_from_cookie(cookie, now=1000 + gs.SESSION_DAYS * 86400 + 1), "")
+        body, sig = cookie.rsplit(".", 1)
+        self.assertEqual(gs.email_from_cookie(body + "." + "0" * len(sig), now=2000), "")
+        forged = gs.make_cookie("eve@example.com", now=1000).split(".")[0] + "." + sig
+        self.assertEqual(gs.email_from_cookie(forged, now=2000), "")
+        self.assertEqual(gs.email_from_cookie("junk"), "")
+        self.assertEqual(gs.email_from_cookie(None), "")
+
+    def test_token_checks(self):
+        from python_backend import google_signin as gs
+        import httpx
+
+        def client(info, status=200):
+            return httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(status, json=info)))
+
+        good = {"aud": "cid", "iss": "https://accounts.google.com", "email_verified": "true",
+                "exp": "9999999999", "email": "Ann@Example.com"}
+        with mock.patch.object(gs, "GOOGLE_CLIENT_ID", "cid"):
+            self.assertEqual(asyncio.run(gs.verify_id_token("t", client(good))), "ann@example.com")
+            for bad in ({"aud": "other"}, {"iss": "evil"}, {"email_verified": "false"}, {"exp": "1"}):
+                with self.assertRaises(gs.BadToken):
+                    asyncio.run(gs.verify_id_token("t", client({**good, **bad})))
+            with self.assertRaises(gs.BadToken):
+                asyncio.run(gs.verify_id_token("t", client({}, status=400)))
+
+
+class SigninServerTest(unittest.TestCase):
+    def setUp(self):
+        from fastapi.testclient import TestClient
+        from python_backend import google_signin as gs
+        from python_backend import server
+
+        self.server, self.gs = server, gs
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        path = write_families(root, [{"id": "azami", "emails": ["ann@example.com"]}])
+        self.patches = [
+            mock.patch.object(fam_mod, "FAMILY_HEADER", ""),
+            mock.patch.object(gs, "GOOGLE_CLIENT_ID", "cid"),
+            mock.patch.object(server, "families", Families(str(path), str(root / "families"))),
+        ]
+        for p in self.patches:
+            p.start()
+        self.client = TestClient(server.app, base_url="https://testserver")
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def sign_in(self, email):
+        async def verify(token, http=None):
+            return email
+
+        with mock.patch.object(self.gs, "verify_id_token", verify):
+            return self.client.post("/api/auth/google", json={"credential": "x"})
+
+    def test_pages_send_strangers_to_sign_in(self):
+        r = self.client.get("/", follow_redirects=False)
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(r.headers["location"], "/signin.html")
+        self.assertEqual(self.client.get("/signin.html").status_code, 200)
+        self.assertEqual(self.client.get("/api/learners").status_code, 403)
+
+    def test_invited_family_signs_in(self):
+        r = self.sign_in("ann@example.com")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(self.gs.COOKIE, r.cookies)
+        self.assertEqual(self.client.get("/", follow_redirects=False).status_code, 200)
+        self.assertEqual(self.client.get("/api/learners").status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/config").json()["email"], "ann@example.com")
+        self.client.post("/api/auth/signout")
+        self.client.cookies.clear()
+        self.assertEqual(self.client.get("/api/learners").status_code, 403)
+
+    def test_uninvited_account_is_refused(self):
+        r = self.sign_in("eve@example.com")
+        self.assertEqual(r.status_code, 403)
+        self.assertNotIn(self.gs.COOKIE, r.cookies)

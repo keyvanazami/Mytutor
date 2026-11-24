@@ -29,6 +29,8 @@ import logging
 import os
 import secrets
 import zipfile
+
+import httpx
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -72,6 +74,8 @@ from .feedback_store import feedback_file, list_feedback, save_feedback
 from .avatar_proxy import avatar_status, relay_avatar
 from . import families as fam_mod
 from .families import Families, Family, NotAllowed, home_family
+from . import google_signin
+from fastapi.responses import RedirectResponse
 
 log = logging.getLogger("python_backend.server")
 
@@ -181,7 +185,7 @@ def family_for(conn: Request | WebSocket) -> Family:
     """The home household, or on a hosted server the signed-in family."""
     if not fam_mod.hosted():
         return home_family(progress_store, learner_store)
-    return families.for_headers(conn.headers)
+    return families.for_headers(conn.headers, conn.cookies)
 
 
 def request_family(request: Request) -> Family:
@@ -200,6 +204,63 @@ def same_origin(conn: Request | WebSocket) -> bool:
     from urllib.parse import urlparse
 
     return urlparse(origin).netloc == conn.headers.get("host", "")
+
+
+# ---------- "Sign in with Google" (google_signin.py) ----------
+
+# Pages that need a signed-in, invited family; the rest of the static
+# files (scripts, styles, icons) hold nothing private.
+_GUARDED_PAGES = {"/", "/index.html", "/parent.html"}
+
+
+@app.middleware("http")
+async def signin_gate(request: Request, call_next):
+    if google_signin.enabled() and request.url.path in _GUARDED_PAGES:
+        try:
+            families.for_headers(request.headers, request.cookies)
+        except NotAllowed:
+            return RedirectResponse("/signin.html", status_code=302)
+    return await call_next(request)
+
+
+@app.get("/api/auth/config")
+async def auth_config(request: Request) -> dict:
+    email = fam_mod.signed_in_email(request.headers, request.cookies) if google_signin.enabled() else ""
+    return {"clientId": google_signin.GOOGLE_CLIENT_ID, "email": email}
+
+
+@app.post("/api/auth/google")
+async def auth_google(request: Request) -> JSONResponse:
+    if not google_signin.enabled():
+        raise HTTPException(status_code=404, detail="Sign-in is off on this server.")
+    body = await request.json()
+    try:
+        email = await google_signin.verify_id_token(str(body.get("credential") or ""))
+    except google_signin.BadToken as err:
+        log.warning("[signin] rejected token: %s", err)
+        raise HTTPException(status_code=401, detail="Google sign-in didn't work. Try again.")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Couldn't reach Google. Try again.")
+    try:
+        fam = families.for_email(email)
+    except NotAllowed:
+        log.info("[signin] %s is not invited", email)
+        raise HTTPException(status_code=403, detail=f"{email} is not invited to MyTutor.")
+    log.info("[signin] %s signed in (family %s)", email, fam.id)
+    response = JSONResponse({"ok": True, "email": email, "family": fam.name})
+    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(
+        google_signin.COOKIE, google_signin.make_cookie(email),
+        max_age=int(google_signin.SESSION_DAYS * 86400), httponly=True, secure=secure, samesite="lax",
+    )
+    return response
+
+
+@app.post("/api/auth/signout")
+async def auth_signout() -> JSONResponse:
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(google_signin.COOKIE)
+    return response
 
 
 # ---------- Health + static helpers ----------
@@ -570,7 +631,7 @@ async def api_feedback_file(feedback_id: str, name: str, fam: Family = Depends(r
 # ---------- /ws — Live API relay ----------
 
 @app.get("/api/animations/{key}.mp4")
-async def api_animation(key: str) -> FileResponse:
+async def api_animation(key: str, fam: Family = Depends(request_family)) -> FileResponse:
     if studio is None or not is_valid_key(key):
         raise HTTPException(status_code=404, detail="not found")
     path = studio.video_path(key)

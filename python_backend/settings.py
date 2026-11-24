@@ -107,6 +107,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("LEARNERS_DIR", "data/learners", "Learner profiles and practice history", "learners"),
     # Hosted server (families.py, docs/gcp.md); all unset at home
     Setting("FAMILY_HEADER", "", "Header naming the signed-in user (GCP IAP: X-Goog-Authenticated-User-Email); set = one data folder per family", "families"),
+    Setting("GOOGLE_CLIENT_ID", "", "Web OAuth client id; set = the app's own Sign in with Google page guards it (google_signin.py)", "google_signin"),
+    Setting("SESSION_SECRET", "", "Signs the sign-in cookie; keep it fixed or everyone signs in again", "google_signin", True),
+    Setting("SESSION_DAYS", "30", "Days a sign-in lasts", "google_signin"),
     Setting("FAMILIES_FILE", "", "JSON list of invited families and their Google addresses (needed with FAMILY_HEADER)", "families"),
     Setting("FAMILIES_DIR", "data/families", "Where each family's learners, reports, captures and feedback are kept", "families"),
     Setting("DAILY_SESSION_MINUTES", "0", "Live tutor minutes per family per day (0 = no cap; families.json can override)", "families"),
