@@ -182,17 +182,24 @@ function setStatus(text, kind = "") {
 
 // ---------- Voice model ----------
 
+// The Debug panel's menu also offers the previous Gemini Live model
+// ("gemini-previous"): same provider and voices, older model, sent as
+// ?liveModel=previous at Start (agent.pick_live_model).
 const PROVIDER_LABELS = { gemini: "Gemini Live", openai: "OpenAI Realtime" };
-let provider = params.get("provider") || "gemini";
+const VOICE_MODELS = { gemini: "gemini", "gemini-previous": "gemini", openai: "openai" };
+let voiceModel = params.get("provider") || "gemini";
 try {
-  provider = localStorage.getItem("mytutor.provider") || provider;
+  voiceModel = localStorage.getItem("mytutor.provider") || voiceModel;
 } catch {}
-if (!PROVIDER_LABELS[provider]) provider = "gemini";
-providerSelect.value = provider;
+if (!VOICE_MODELS[voiceModel]) voiceModel = "gemini";
+let provider = VOICE_MODELS[voiceModel];
+const liveModelQuery = () => (voiceModel === "gemini-previous" ? "&liveModel=previous" : "");
+providerSelect.value = voiceModel;
 providerSelect.addEventListener("change", () => {
-  provider = providerSelect.value;
+  voiceModel = providerSelect.value;
+  provider = VOICE_MODELS[voiceModel] || "gemini";
   try {
-    localStorage.setItem("mytutor.provider", provider);
+    localStorage.setItem("mytutor.provider", voiceModel);
   } catch {}
   fillVoices();
 });
@@ -285,9 +292,22 @@ fetch("/healthz")
       voiceCatalog = h.voices;
       fillVoices();
     }
+    // Name the Gemini models, and drop the previous-model choice when the
+    // server has none (GEMINI_LIVE_PREVIOUS_MODEL empty).
+    const geminiNow = providerSelect.querySelector('option[value="gemini"]');
+    const geminiPrev = providerSelect.querySelector('option[value="gemini-previous"]');
+    if (geminiNow && h.model) geminiNow.textContent = `Gemini Live (${h.model})`;
+    if (geminiPrev && h.previousModel) geminiPrev.textContent = `Gemini Live (${h.previousModel}, previous)`;
+    else if (geminiPrev && "previousModel" in h) {
+      geminiPrev.remove();
+      if (voiceModel === "gemini-previous") {
+        voiceModel = "gemini";
+        providerSelect.value = "gemini";
+      }
+    }
     const missing = { gemini: !h.hasKey, openai: !h.hasOpenAIKey };
     for (const opt of providerSelect.options) {
-      if (missing[opt.value]) opt.textContent = `${PROVIDER_LABELS[opt.value]} (no API key)`;
+      if (missing[VOICE_MODELS[opt.value]]) opt.textContent += " (no API key)";
     }
   })
   .catch(() => {});
@@ -1289,7 +1309,7 @@ function handleServerMessage(msg) {
     case "live_open":
       connected = true;
       setStatus(`Live on ${PROVIDER_LABELS[msg.provider] ?? msg.provider}`, "live");
-      logEvent(`session open (${msg.provider}${msg.voice ? `, voice ${msg.voice}` : ""})`);
+      logEvent(`session open (${msg.model || msg.provider}${msg.voice ? `, voice ${msg.voice}` : ""})`);
       if ($("prebuild-status")) $("prebuild-status").textContent = "none yet";
       if (Array.isArray(msg.tools)) logEvent(`tutor given: ${msg.tools.join(", ")}`);
       latency.reset();
@@ -1493,7 +1513,7 @@ async function startSession() {
   voiceSelect.disabled = true; // a voice is fixed for the whole session
   showLearner(); // locked while live
   ws = new WebSocket(
-    `${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}${voiceQ}${capture}${learnerQuery(learnerId)}`,
+    `${proto}//${location.host}/ws?mode=tutor&provider=${encodeURIComponent(provider)}${liveModelQuery()}${voiceQ}${capture}${learnerQuery(learnerId)}`,
   );
   ws.onopen = () => {
     logEvent("ws open");

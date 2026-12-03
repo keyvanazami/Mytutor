@@ -38,7 +38,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .agent import DEFAULT_LIVE_MODEL, GeminiLive
+from .agent import DEFAULT_LIVE_MODEL, PREVIOUS_LIVE_MODEL, GeminiLive, pick_live_model
 from .animation_prebuild import PREBUILD_ENABLED
 from .animations import (
     AnimationStudio,
@@ -209,6 +209,7 @@ async def healthz() -> dict:
     return {
         "ok": True,
         "model": DEFAULT_LIVE_MODEL,
+        "previousModel": PREVIOUS_LIVE_MODEL if PREVIOUS_LIVE_MODEL != DEFAULT_LIVE_MODEL else "",
         "hasKey": bool(API_KEY),
         "openaiModel": DEFAULT_OPENAI_REALTIME_MODEL,
         "hasOpenAIKey": bool(OPENAI_API_KEY),
@@ -677,6 +678,9 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     # fall back to the provider default, voices.py).
     provider = "openai" if params.get("provider") == "openai" else "gemini"
     voice = pick_voice(provider, params.get("voice"))
+    # ``?liveModel=previous`` (Debug panel) talks through the older Gemini
+    # Live model instead of the default one.
+    live_model = pick_live_model(params.get("liveModel"))
 
     async def fail(message: str) -> None:
         try:
@@ -741,7 +745,9 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
             return openai_realtime_session(
                 api_key=OPENAI_API_KEY, instructions=instructions, tools=tools, voice=voice
             )
-        return agent.tutor_session(animations=animations_on, voice=voice, learner_note=learner_note)
+        return agent.tutor_session(
+            animations=animations_on, voice=voice, learner_note=learner_note, model=live_model
+        )
 
     # Read each paper photo with a full vision model and hand the live
     # model a transcription (see paper_reader). Needs Gemini even when
@@ -766,6 +772,8 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
     try:
         async with open_session_ctx() as session:
             opened: dict[str, Any] = {"type": "live_open", "mode": "tutor", "provider": provider}
+            if provider == "gemini":
+                opened["model"] = live_model
             if learner:
                 opened["learner"] = {"id": learner["id"], "name": learner["name"]}
             if voice:
@@ -782,7 +790,7 @@ async def ws_endpoint(client_ws: WebSocket) -> None:
                     capture = SessionCapture(
                         mode="tutor",
                         provider=provider,
-                        model=DEFAULT_OPENAI_REALTIME_MODEL if provider == "openai" else agent.live_model,
+                        model=DEFAULT_OPENAI_REALTIME_MODEL if provider == "openai" else live_model,
                         system_instruction=instructions,
                         tools=tools,
                         directory=fam.capture_dir,

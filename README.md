@@ -457,7 +457,9 @@ URL-safe versus standard base64 in audio bytes.
   (no separate worklet file) and downsamples to 16 kHz by nearest
   neighbour: fine for speech.
 - Gemini Live model names change often; the default is
-  `gemini-3.8-live`, override with `GEMINI_LIVE_MODEL`.
+  `gemini-4-live`, override with `GEMINI_LIVE_MODEL`. The Debug panel's
+  Voice model menu can switch a session back to
+  `GEMINI_LIVE_PREVIOUS_MODEL` (default `gemini-3.8-live`).
 - The server listens on the whole LAN without authentication apart from
   the parent PIN.
 

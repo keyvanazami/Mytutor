@@ -21,11 +21,21 @@ from .tutor_mode import build_tutor_system_instruction, build_tutor_tool_declara
 
 log = logging.getLogger(__name__)
 
-# gemini-2.5-flash-preview-native-audio-dialog was shut down on
-# 2025-10-20. gemini-3.8-live is the GA live model (2026-09-15); if it
-# misbehaves, GEMINI_LIVE_MODEL=gemini-2.5-flash-native-audio-preview-12-2025
-# works until that preview shuts down (2026-11-17).
-DEFAULT_LIVE_MODEL = os.environ.get("GEMINI_LIVE_MODEL", "gemini-3.8-live")
+# gemini-4-live (released 2026-12-02) replaces gemini-3.8-live (GA
+# 2026-09-15, no shutdown date announced). The app's config works on both
+# unchanged: no thinking_config (so 4 Live runs in its fast mode, which
+# still takes blocking tool calls), no affective dialog, 16 kHz PCM in and
+# 24 kHz PCM out. The Debug panel's Voice model menu can pick the previous
+# model per session (?liveModel=previous on /ws).
+DEFAULT_LIVE_MODEL = os.environ.get("GEMINI_LIVE_MODEL", "gemini-4-live")
+PREVIOUS_LIVE_MODEL = os.environ.get("GEMINI_LIVE_PREVIOUS_MODEL", "gemini-3.8-live")
+
+
+def pick_live_model(requested: str | None) -> str:
+    """The live model a session asks for: "previous" picks
+    PREVIOUS_LIVE_MODEL, anything else the default. Only these two can be
+    picked, so a page can't point the server's key at any model it likes."""
+    return PREVIOUS_LIVE_MODEL if requested == "previous" and PREVIOUS_LIVE_MODEL else DEFAULT_LIVE_MODEL
 
 # Sliding-window compression for the tutor's live session. Without it a Gemini Live
 # session stops at ~15 min of audio (2 min once a lookAtPaper frame goes
@@ -118,7 +128,12 @@ class GeminiLive:
 
     @asynccontextmanager
     async def tutor_session(
-        self, *, animations: bool = False, voice: str | None = None, learner_note: str = ""
+        self,
+        *,
+        animations: bool = False,
+        voice: str | None = None,
+        learner_note: str = "",
+        model: str | None = None,
     ) -> AsyncIterator[Any]:
         """Gemini Live session for the blackboard homework tutor.
 
@@ -130,8 +145,10 @@ class GeminiLive:
         ``voice`` is a Gemini prebuilt voice name (voices.py, the board's
         Voice menu); None keeps the model's default voice. ``learner_note``
         is the learner section of the prompt (mastery.tutor_note).
+        ``model`` overrides ``live_model`` for this session (pick_live_model).
         """
 
+        live_model = model or self.live_model
         media = live_media_resolution()
 
         def connect(handle: str | None):
@@ -151,7 +168,7 @@ class GeminiLive:
                     parts=[types.Part(text=build_tutor_system_instruction(animations=animations, learner_note=learner_note))]
                 ),
             )
-            return self.client.aio.live.connect(model=self.live_model, config=config)
+            return self.client.aio.live.connect(model=live_model, config=config)
 
         # A voice or image setting this live model doesn't take: retry
         # without the voice first (the default one still works), then

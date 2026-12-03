@@ -53,7 +53,8 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("GEMINI_API_KEY", "", "Gemini key; needed for Gemini Live, the page reader and animations", "server", True),
     Setting("OPENAI_API_KEY", "", "OpenAI key; only for the OpenAI Realtime voice model", "server", True),
     # Gemini Live (the talking tutor)
-    Setting("GEMINI_LIVE_MODEL", "gemini-3.8-live", "Live model the tutor talks through", "agent"),
+    Setting("GEMINI_LIVE_MODEL", "gemini-4-live", "Live model the tutor talks through", "agent"),
+    Setting("GEMINI_LIVE_PREVIOUS_MODEL", "gemini-3.8-live", "Older live model the Debug panel can switch to (empty = no switch)", "agent"),
     Setting("GEMINI_LIVE_MEDIA_RESOLUTION", "high", "How closely Live looks at photos: low, medium, high, default", "agent"),
     Setting("GEMINI_VAD_START_SENSITIVITY", "low", "How easily noise counts as the student starting to talk: low, high, default", "agent"),
     Setting("GEMINI_VAD_PREFIX_MS", "200", "Speech needed before a turn starts, ms (0 = SDK default)", "agent"),
