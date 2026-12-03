@@ -73,6 +73,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("PAPER_READ_TIMEOUT", "8", "Seconds before a page reading is given up", "paper_reader"),
     Setting("PAPER_READ_LATE_LIMIT", "15", "Seconds a late reading is still delivered to the tutor", "paper_reader"),
     Setting("PAPER_READ_KEEP_AFTER", "1.5", "A reading this many seconds along is finished, not cancelled, when a newer photo comes", "paper_reader"),
+    Setting("PAPER_READ_HEDGE", "4", "A page reading not back after this many seconds gets a second request; the first to land is used (0 = off)", "paper_reader"),
     # Session
     Setting("REPLY_WAIT", "5", "Seconds of tutor silence after the student stops before it is asked to answer (0 = off)", "tutor_session"),
     Setting("REPLY_WATCH_LIMIT", "20", "Seconds after the student stops that their words are still looked for", "tutor_session"),

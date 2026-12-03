@@ -175,6 +175,49 @@ class PageReaderTest(unittest.TestCase):
         self.assertEqual(calls[2]["config"].thinking_config.thinking_level.value, "LOW")
         self.assertEqual(len(calls), 3)
 
+    def test_slow_reading_gets_a_second_request_and_the_first_back_wins(self):
+        # The API takes 2-20 s for the same page; a second try after
+        # hedge_after usually lands long before the first.
+        calls = []
+
+        async def generate_content(**kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                await asyncio.sleep(5)
+                return SimpleNamespace(text="slow")
+            return SimpleNamespace(text="fast")
+
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        read = gemini_reader(client, "m", hedge_after=0.05)
+        began = time.monotonic()
+        self.assertEqual(asyncio.run(read(b"jpeg", "image/jpeg")), "fast")
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual(len(calls), 2)
+
+    def test_quick_reading_sends_one_request(self):
+        calls = []
+
+        async def generate_content(**kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(text="ok")
+
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        self.assertEqual(asyncio.run(gemini_reader(client, "m", hedge_after=1)(b"jpeg", "image/jpeg")), "ok")
+        self.assertEqual(len(calls), 1)
+
+    def test_hedged_reading_uses_the_other_try_when_one_fails(self):
+        calls = []
+
+        async def generate_content(**kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                await asyncio.sleep(0.1)
+                return SimpleNamespace(text="first")
+            raise RuntimeError("503 overloaded")
+
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        self.assertEqual(asyncio.run(gemini_reader(client, "m", hedge_after=0.01)(b"jpeg", "image/jpeg")), "first")
+
     def test_gemini_reader_other_errors_still_fail(self):
         async def generate_content(**kwargs):
             raise RuntimeError("503 overloaded")

@@ -790,6 +790,48 @@ a:focus-visible {
   color: var(--muted);
 }
 
+/* The tutor is checking the page (board.js pageCheck): a ring round
+   the page while the photo is read, then "Checked" for a few seconds. */
+.page-pane-body.is-checking {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--processing) 55%, transparent), var(--shadow);
+}
+
+.page-pane-body.is-checked {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 55%, transparent), var(--shadow);
+  transition: box-shadow 0.3s;
+}
+
+.page-check {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--processing);
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+
+.page-check[hidden] {
+  display: none;
+}
+
+.page-check.is-reading {
+  animation: live-blink 1.4s ease-in-out infinite;
+}
+
+.page-check.is-checked {
+  background: var(--live);
+}
+
+.page-check.is-failed {
+  background: var(--danger);
+}
+
 /* Mic stopped: the camera is off; the last frame stays, greyed out. */
 .page-pane.is-paused .page-image {
   filter: grayscale(1);

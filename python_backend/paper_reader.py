@@ -119,13 +119,17 @@ def pending_note() -> str:
     """Sent as soon as a new photo arrives, before its reading lands.
     Without it the live model happily judges the new work from the
     low-res frame (usually "looks good!") and only catches the mistake
-    once the transcription shows up a few seconds later."""
+    once the transcription shows up a few seconds later. It also kept
+    repeating "check the exponent" from the previous reading after the
+    student had fixed it (2026-12-03, sec x to sec^2 x)."""
     return (
         "(Note, do not reply to this note: a new photo of the student's page "
         "just arrived and a careful transcription of it is on its way, "
         "usually within a few seconds. Until that <page> note arrives, do not "
         "say whether their newest work is right or wrong, even if the photo "
-        "looks clear. If they ask about it now, answer with only a few words so "
+        "looks clear. Earlier <page> notes may be out of date: they may have "
+        "just fixed what you pointed out, so do not repeat a hint or "
+        "correction from an earlier reading either. If they ask about it now, answer with only a few words so "
         "they know you are checking, like 'Let me take a close look.', and "
         "nothing about whether it is right; you will be asked to answer as "
         "soon as the transcription is in.)"
@@ -203,7 +207,50 @@ _LEVEL_ORDER = ["minimal", "low", "medium", "high"]
 _REFUSED: dict[str, set[str]] = {}
 
 
-def gemini_reader(client: Any, model: str = DEFAULT_PAPER_MODEL, *, thinking: str = PAPER_THINKING) -> GenerateFn:
+# The same page takes anywhere from 2 to 20 s at gemini-flash-latest
+# (2026-12-03: 6.7, 13.0 and 20.6 s for one photo, three tries in a
+# row); the time is the API's queue, not the photo. A reading not back
+# after this many seconds gets a second, identical request, and whichever
+# lands first is used. 0 turns it off.
+try:
+    PAPER_READ_HEDGE = float(os.environ.get("PAPER_READ_HEDGE", "4"))
+except ValueError:
+    PAPER_READ_HEDGE = 4.0
+
+
+async def _hedged(call: Callable[[], Awaitable[Any]], hedge_after: float) -> Any:
+    """Run ``call()``; if it is still going after ``hedge_after`` seconds,
+    run it once more and return the first to succeed. Raises the first
+    error only when every try failed. The losers are cancelled."""
+    tasks = [asyncio.ensure_future(call())]
+    try:
+        if hedge_after > 0:
+            done, _ = await asyncio.wait(tasks, timeout=hedge_after)
+            if not done:
+                tasks.append(asyncio.ensure_future(call()))
+        first_error: BaseException | None = None
+        pending = set(tasks)
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                if task.exception() is None:
+                    return task.result()
+                first_error = first_error or task.exception()
+        assert first_error is not None
+        raise first_error
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+
+
+def gemini_reader(
+    client: Any,
+    model: str = DEFAULT_PAPER_MODEL,
+    *,
+    thinking: str = PAPER_THINKING,
+    hedge_after: float = PAPER_READ_HEDGE,
+) -> GenerateFn:
     """generate(image, mime) -> transcription, using ``client.aio``."""
     base = dict(media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH, temperature=0)
     levels = _LEVEL_ORDER[_LEVEL_ORDER.index(thinking):] if thinking in _THINKING_LEVELS else []
@@ -221,8 +268,9 @@ def gemini_reader(client: Any, model: str = DEFAULT_PAPER_MODEL, *, thinking: st
         while True:
             name, cfg = config()
             try:
-                response = await client.aio.models.generate_content(
-                    model=model, contents=contents, config=cfg
+                response = await _hedged(
+                    lambda: client.aio.models.generate_content(model=model, contents=contents, config=cfg),
+                    hedge_after,
                 )
                 return (response.text or "").strip()
             except Exception as err:

@@ -463,6 +463,37 @@ const pageLiveDot = $("page-live");
 const pagePausedNote = $("page-paused");
 const PAGE_PANE_KEY = "mytutor.pagePane";
 
+// Shows on the page when the tutor is checking it: "Reading your page..."
+// from the moment a photo goes to the tutor until the page reader's
+// transcription lands, then "Checked" for a few seconds. Without it the
+// student couldn't tell whether the tutor had looked at a fix they just
+// made (2026-12-03).
+const pageCheck = (() => {
+  const el = $("page-check");
+  const body = pagePane.querySelector(".page-pane-body");
+  let timer = null;
+  function show(state, text, holdMs = 0) {
+    clearTimeout(timer);
+    el.className = `page-check is-${state}`;
+    el.textContent = text;
+    el.hidden = false;
+    body.classList.toggle("is-checking", state === "reading");
+    body.classList.toggle("is-checked", state === "checked");
+    if (holdMs) timer = setTimeout(clear, holdMs);
+  }
+  function clear() {
+    clearTimeout(timer);
+    el.hidden = true;
+    body.classList.remove("is-checking", "is-checked");
+  }
+  return {
+    reading: () => show("reading", "Reading your page…", 40000),
+    checked: () => show("checked", "✓ Checked your page", 4000),
+    failed: () => show("failed", "Couldn't read the page", 5000),
+    clear,
+  };
+})();
+
 // The pane only takes room once there is a page to show (the camera's
 // first frame); until then the board has the whole width. On a phone it is
 // a snapshot in the board's corner; tapping it makes it big (and back).
@@ -712,6 +743,7 @@ function dispatchTool(call) {
       const reuse = paperWatch.looksUnchanged();
       wsSend(withCameraView({ type: "paper_frame", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", reuse }));
       paperWatch.sentElsewhere();
+      pageCheck.reading();
     }
     pushTranscript("tool", snap ? `lookAtPaper → ${snap.width}×${snap.height}` : "lookAtPaper → no camera");
     // The answer comes after the page is read: show that it is looking
@@ -824,6 +856,7 @@ const paperWatch = (() => {
     const msg = { type: "paper_update", data: snap.base64, hires: snap.hires, mimeType: "image/jpeg", nudge: false };
     if (recent.length) msg.recent = recent;
     wsSend(withCameraView(msg));
+    pageCheck.reading();
     watchStatus.textContent = `${sends} sent`;
     const extra = recent.length ? ` + ${recent.length} older` : "";
     pushTranscript("tool", `page sent ${snap.width}×${snap.height}${extra}`);
@@ -1282,6 +1315,7 @@ function handleServerMessage(msg) {
     case "paper_read":
       // What the page reader made of the newest photo (paper_reader.py).
       pushTranscript("tool", `page read:\n${msg.text}`);
+      pageCheck.checked();
       break;
     case "paper_read_status": {
       // The page reading was slow, failed or was replaced by a newer photo.
@@ -1296,6 +1330,7 @@ function handleServerMessage(msg) {
       }[msg.state] ?? `page read ${msg.state}`;
       pushTranscript("tool", label);
       logEvent(label);
+      if (msg.state === "failed" || msg.state === "timeout") pageCheck.failed();
       break;
     }
     case "reply_nudge": {
@@ -1476,6 +1511,7 @@ function stopSession(boardText = "Tap Start and say hi.") {
   live = false;
   connected = false;
   pendingPractice = null;
+  pageCheck.clear();
   startBtn.classList.remove("is-live");
   showCaption(boardText, { fresh: true });
   captionFresh = true;
