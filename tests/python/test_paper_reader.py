@@ -10,6 +10,7 @@ import unittest
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
+from python_backend import paper_reader
 from python_backend.paper_reader import (
     READ_PROMPT,
     PageReader,
@@ -25,6 +26,9 @@ from python_backend.tutor_mode import PAPER_NUDGE_TEXT, build_tutor_system_instr
 
 
 class PageReaderTest(unittest.TestCase):
+    def setUp(self):
+        paper_reader._REFUSED.clear()
+
     def test_newer_photo_replaces_older_reading(self):
         async def run():
             started = []
@@ -143,8 +147,32 @@ class PageReaderTest(unittest.TestCase):
         read = gemini_reader(client, "m")
         with self.assertLogs("python_backend.paper_reader", "WARNING"):
             self.assertEqual(asyncio.run(read(b"jpeg", "image/jpeg")), "ok")
+        # minimal, low, medium, high, then plain.
+        self.assertEqual(len(calls), 5)
         # Remembered: the next page goes straight to the plain config.
         self.assertEqual(asyncio.run(read(b"jpeg", "image/jpeg")), "ok")
+        self.assertEqual(len(calls), 6)
+
+    def test_gemini_reader_steps_up_to_low_when_minimal_is_refused(self):
+        # gemini-flash-latest (3.8 Flash) refuses MINIMAL. Reading with no
+        # thinking level let it think at its default: 4-33 s a page.
+        calls = []
+
+        async def generate_content(**kwargs):
+            calls.append(kwargs)
+            tc = kwargs["config"].thinking_config
+            if tc is not None and tc.thinking_level.value == "MINIMAL":
+                raise RuntimeError("400 INVALID_ARGUMENT: Thinking level MINIMAL is not supported for this model.")
+            return SimpleNamespace(text="ok")
+
+        client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
+        with self.assertLogs("python_backend.paper_reader", "WARNING"):
+            self.assertEqual(asyncio.run(gemini_reader(client, "m")(b"jpeg", "image/jpeg")), "ok")
+        self.assertEqual([c["config"].thinking_config.thinking_level.value for c in calls], ["MINIMAL", "LOW"])
+        # A later session's reader for the same model skips the refused
+        # level, so it doesn't waste its first read on the 400.
+        asyncio.run(gemini_reader(client, "m")(b"jpeg", "image/jpeg"))
+        self.assertEqual(calls[2]["config"].thinking_config.thinking_level.value, "LOW")
         self.assertEqual(len(calls), 3)
 
     def test_gemini_reader_other_errors_still_fail(self):

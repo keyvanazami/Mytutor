@@ -192,29 +192,47 @@ _THINKING_LEVELS = {
 PAPER_THINKING = os.environ.get("GEMINI_PAPER_THINKING", "minimal").strip().lower()
 
 
+# Levels to try, cheapest thinking first, when a model refuses the one
+# asked for. gemini-flash-latest (3.8 Flash, 2026-12) refuses MINIMAL;
+# falling straight back to no thinking_config let it think at its own
+# default, and page reads took 4-33 s (2026-12-03 session) instead of
+# about 2 s at LOW.
+_LEVEL_ORDER = ["minimal", "low", "medium", "high"]
+# Models seen refusing a level, by model name, kept for the life of the
+# server so every new session doesn't spend its first read on a 400.
+_REFUSED: dict[str, set[str]] = {}
+
+
 def gemini_reader(client: Any, model: str = DEFAULT_PAPER_MODEL, *, thinking: str = PAPER_THINKING) -> GenerateFn:
     """generate(image, mime) -> transcription, using ``client.aio``."""
     base = dict(media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH, temperature=0)
-    level = _THINKING_LEVELS.get(thinking)
-    configs = [types.GenerateContentConfig(**base)]
-    if level is not None:
-        configs.insert(0, types.GenerateContentConfig(**base, thinking_config=types.ThinkingConfig(thinking_level=level)))
+    levels = _LEVEL_ORDER[_LEVEL_ORDER.index(thinking):] if thinking in _THINKING_LEVELS else []
+    refused = _REFUSED.setdefault(model, set())
+
+    def config() -> tuple[str | None, types.GenerateContentConfig]:
+        for name in levels:
+            if name not in refused:
+                level = types.ThinkingConfig(thinking_level=_THINKING_LEVELS[name])
+                return name, types.GenerateContentConfig(**base, thinking_config=level)
+        return None, types.GenerateContentConfig(**base)
 
     async def generate(image: bytes, mime: str) -> str:
         contents = [types.Part.from_bytes(data=image, mime_type=mime), READ_PROMPT]
         while True:
+            name, cfg = config()
             try:
                 response = await client.aio.models.generate_content(
-                    model=model, contents=contents, config=configs[0]
+                    model=model, contents=contents, config=cfg
                 )
                 return (response.text or "").strip()
             except Exception as err:
                 # A model that doesn't take a thinking level says so in a
-                # 400; from then on read without one. Anything else is a
-                # real failure.
-                if len(configs) > 1 and "think" in str(err).lower():
-                    log.warning("page reader model refused thinking_level; reading without it (%s)", err)
-                    configs.pop(0)
+                # 400; from then on try the next level up, and only read
+                # without one when none is taken. Anything else is a real
+                # failure.
+                if name is not None and "think" in str(err).lower():
+                    log.warning("page reader model %s refused thinking_level %s; trying the next (%s)", model, name, err)
+                    refused.add(name)
                     continue
                 raise
 
