@@ -96,8 +96,9 @@ into the riser, lower `riser_snug` to 0.05; if it rocks, raise it to 0.12.
 
 The arm's socket is 18 mm deep (`arm_sock`), not 10 like the base's: at
 10 mm the weight of the pod pried the arm off the top post. The arm is
-taller at the column to make room, and the cable leaves the top of the post
-into a short ramp down to the tunnel. The posts don't change, so the top
+taller at the column to make room. Above the post the cable comes out
+into a wide funnel (16 × 12 mm, 10 mm tall) that slopes forward into the
+switch pocket, so it turns the corner easily as you push it up the column. The posts don't change, so the top
 post just runs 8 mm further into the arm and the lens sits 8 mm lower
 (222 mm instead of 230 mm); add the riser if the page edges get cut off.
 To tune the arm without reprinting the post, change `arm_fit` (default

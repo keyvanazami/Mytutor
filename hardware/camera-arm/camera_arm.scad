@@ -189,12 +189,16 @@ sock_depth = 10;       // how far the column sits into the base
 // the top post under the weight of the pod. The top post runs further up
 // into the arm, so the arm (and the lens) sits arm_sock - sock_depth lower
 // on the same posts; the posts don't change. The cable leaves the top of
-// the post into a ramp that runs down to the tunnel.
+// the post into a wide funnel that slopes into the switch pocket.
 arm_sock = 18;
 // Clearance per side in the arm's socket only, so the arm can be tuned
 // without reprinting the post: lower it if the arm still rocks, raise it
 // if the arm won't press all the way down.
 arm_fit = fit;
+// Cable funnel above the post: much roomier than the post's bore.
+ramp_w = 16;           // across the arm (the switch pocket is 18)
+ramp_d = 12;           // front-back over the post
+ramp_h = 10;           // height above the top of the post
 
 /* [Ballast pocket lids] */
 // Each ballast pocket under the base closes with a printed lid that sits
@@ -214,7 +218,7 @@ pocket_h = base_t - 2;                   // depth, leaves a 2 mm roof
 
 /* [Arm and head] */
 arm_w0 = col_w + 6;    // arm section at the column
-arm_h0 = arm_sock + 12;   // room for the deep socket, the cable ramp and a roof
+arm_h0 = arm_sock + ramp_h + 4;   // room for the deep socket, the cable funnel and a roof
 arm_w1 = 20;           // arm section where it meets the pod
 arm_h1 = 14;
 // The camera seat slopes up toward the front; the pod grows to keep room
@@ -499,10 +503,13 @@ module arm() {
     }
     // Column socket underneath.
     translate([0, 0, -eps]) linear_extrude(arm_sock) col_profile(arm_fit);
-    // Ramp from the top of the post's bore down and forward to the tunnel.
+    // Wide funnel from the top of the post's bore down and forward into the
+    // switch pocket (or the tunnel), so the cable pushed up the column turns
+    // the corner without snagging. A ledge round it still stops the post.
     hull() {
-      translate([0, 0, arm_sock - eps]) linear_extrude(7) bore_profile();
-      translate([-bore_w / 2, ramp_y, head_t]) cube([bore_w, eps, 7]);
+      translate([0, 0, arm_sock - eps]) linear_extrude(ramp_h) rrect(ramp_w, ramp_d, 3);
+      translate([-ramp_w / 2, ramp_y, head_t])
+        cube([ramp_w, eps, light_switch ? ramp_h + 8 : 7]);
     }
     // Cable tunnel from the socket to the pod.
     translate([-bore_w / 2, ramp_y - eps, head_t])
