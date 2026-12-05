@@ -43,7 +43,7 @@ with the defaults: letter page and the Arducam B0205.
 | `pocket-lid.stl` | 2 | Closes a ballast pocket, flush with the underside. Prints as exported, pocket side down, no supports. Holds about 15% less ballast than the old taped pockets |
 | `post-1.stl` | 1 | Lower column piece, ~123 mm |
 | `post-2.stl` | 1 | Upper column piece, prints upside down so its spigot points up |
-| `arm.stl` | 1 | Prints flat on its underside, 30 × 144 mm. Ends in a hollow, round-nosed tip with a printed thread in each side, and has the switch cut-out |
+| `arm.stl` | 1 | Prints flat on its underside, 30 × 144 mm. Its 18 mm deep socket grips the top post; reprint it if an older arm falls off the column. Ends in a hollow, round-nosed tip with a printed thread in each side, and has the switch cut-out |
 | `pod.stl` | 1 | The camera pod with its LED wings and the two hinge cheeks on its back. Prints floor down, 170 × 74 mm |
 | `knob.stl` | 2 | Thumb knob with a 14 mm printed thread. Prints head down, shank up, with 100% infill (or at least 4 walls); a hollow shank can twist off. 0.12–0.16 mm layers give the smoothest thread |
 | `thread-test.stl` | 1 | Optional, about 10 minutes: a slice of the arm's threaded wall, printed the same way up. Check that a knob runs in by hand before you print the arm |
@@ -93,6 +93,16 @@ the other sockets, because the top post rocked in it at the plain size
 and was too tight to press in at 0.15. That only changes `riser.stl`, so
 the posts you already have still fit. If the top post still won't press
 into the riser, lower `riser_snug` to 0.05; if it rocks, raise it to 0.12.
+
+The arm's socket is 18 mm deep (`arm_sock`), not 10 like the base's: at
+10 mm the weight of the pod pried the arm off the top post. The arm is
+taller at the column to make room, and the cable leaves the top of the post
+into a short ramp down to the tunnel. The posts don't change, so the top
+post just runs 8 mm further into the arm and the lens sits 8 mm lower
+(222 mm instead of 230 mm); add the riser if the page edges get cut off.
+To tune the arm without reprinting the post, change `arm_fit` (default
+0.2 mm per side): lower it if the arm still rocks, raise it if the arm
+won't press all the way down.
 
 ![The hinge, its parts, a section with the cable through it, the knobs from above, and the pod tilted both ways](pivot.png)
 

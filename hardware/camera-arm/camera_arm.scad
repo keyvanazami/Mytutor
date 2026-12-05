@@ -184,7 +184,17 @@ base_d = 150;
 base_t = 12;
 base_r = 22;
 base_front = 20;       // base front edge, ahead of the column centre
-sock_depth = 10;       // how far the column sits into the base and arm
+sock_depth = 10;       // how far the column sits into the base
+// The arm's socket is deeper than the base's: at 10 mm the arm pried off
+// the top post under the weight of the pod. The top post runs further up
+// into the arm, so the arm (and the lens) sits arm_sock - sock_depth lower
+// on the same posts; the posts don't change. The cable leaves the top of
+// the post into a ramp that runs down to the tunnel.
+arm_sock = 18;
+// Clearance per side in the arm's socket only, so the arm can be tuned
+// without reprinting the post: lower it if the arm still rocks, raise it
+// if the arm won't press all the way down.
+arm_fit = fit;
 
 /* [Ballast pocket lids] */
 // Each ballast pocket under the base closes with a printed lid that sits
@@ -204,7 +214,7 @@ pocket_h = base_t - 2;                   // depth, leaves a 2 mm roof
 
 /* [Arm and head] */
 arm_w0 = col_w + 6;    // arm section at the column
-arm_h0 = 22;
+arm_h0 = arm_sock + 12;   // room for the deep socket, the cable ramp and a roof
 arm_w1 = 20;           // arm section where it meets the pod
 arm_h1 = 14;
 // The camera seat slopes up toward the front; the pod grows to keep room
@@ -234,6 +244,8 @@ lens_h = max((page_w + 2 * frame_margin) / (2 * tan_h),
 arm_z = lens_h + lens_drop;
 col_bottom = base_t - sock_depth;
 col_len = arm_z + sock_depth - col_bottom;
+// Where the arm's underside actually sits on those posts.
+arm_seat = arm_z - (arm_sock - sock_depth);
 n_seg = ceil(col_len / max_seg);
 seg_len = col_len / n_seg;
 
@@ -253,9 +265,12 @@ shank_len = cheek_t + tip_wall - 0.5;
 arm_end = pivot ? hinge_y - tip_len : pod_back + 6;
 // Turn of the knobs in the assembly view that meshes their threads (preview only).
 knob_phase = 210;
+// The cable ramp reaches the tunnel floor this far ahead of the column axis.
+ramp_y = sw_y - 11;
 function arm_top(y) = arm_h0 + (arm_h1 - arm_h0) * (y - sock_y) / (arm_end - sock_y);
 
-echo(str("lens height above desk: ", round(lens_h), " mm"));
+echo(str("lens height above desk: ", round(lens_h - (arm_sock - sock_depth)), " mm (",
+           round(lens_h), " mm wanted; add the riser if the page edges get cut off)"));
 if (pivot)
   echo(str("hinged pod: each 5 deg of tilt moves the centre of view about ",
            round(lens_h * tan(5)), " mm"));
@@ -483,16 +498,20 @@ module arm() {
       if (!pivot) head();
     }
     // Column socket underneath.
-    translate([0, 0, -eps]) linear_extrude(sock_depth) col_profile(fit);
+    translate([0, 0, -eps]) linear_extrude(arm_sock) col_profile(arm_fit);
+    // Ramp from the top of the post's bore down and forward to the tunnel.
+    hull() {
+      translate([0, 0, arm_sock - eps]) linear_extrude(7) bore_profile();
+      translate([-bore_w / 2, ramp_y, head_t]) cube([bore_w, eps, 7]);
+    }
     // Cable tunnel from the socket to the pod.
-    translate([-bore_w / 2, -bore_d / 2, head_t])
-      cube([bore_w, (pivot ? arm_end + 1 : pod_back + 8) + bore_d / 2, 7]);
+    translate([-bore_w / 2, ramp_y - eps, head_t])
+      cube([bore_w, (pivot ? arm_end + 1 : pod_back + 8) - ramp_y + eps, 7]);
     // Hinged arm: the tunnel opens into the hollow tip, which is open at
     // its rounded end facing the pod's cable window.
     if (pivot) translate([-tip_in / 2, arm_end - 4, hinge_z - win_h / 2])
       cube([tip_in, tip_len + hinge_r + 6, win_h]);
     if (pivot) hinge_holes();
-    translate([0, 0, -eps]) linear_extrude(head_t + 7) bore_profile();
     if (!pivot) head_cuts();
     if (light_switch) switch_cuts();
   }
@@ -838,7 +857,7 @@ module assembly() {
   color(c) base();
   for (i = [0 : n_seg - 1])
     color(c) translate([0, 0, col_bottom + i * seg_len]) post(i);
-  translate([0, 0, arm_z]) {
+  translate([0, 0, arm_seat]) {
     color(c) arm();
     if (pivot)
       translate([0, hinge_y, hinge_z]) rotate([view_tilt, 0, 0]) translate([0, -hinge_y, -hinge_z])
