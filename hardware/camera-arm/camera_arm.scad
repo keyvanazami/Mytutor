@@ -199,6 +199,7 @@ arm_fit = fit;
 ramp_w = 16;           // across the arm (the switch pocket is 18)
 ramp_d = 12;           // front-back over the post
 ramp_h = 10;           // height above the top of the post
+tunnel_h = 10;         // cable tunnel height along the arm (was 7); 14 mm wide
 
 /* [Ballast pocket lids] */
 // Each ballast pocket under the base closes with a printed lid that sits
@@ -213,7 +214,9 @@ latch_bump = 0.8;      // how far the latch bump stands proud; the groove takes 
 latch_t = 1.6;         // springy strip thickness
 tongue_w = 24;         // front tongue width
 pocket_w = (base_w - 3 * 10 - 16) / 2;   // 52
-pocket_l = base_d - 50;                  // 100
+// Long enough for 4.75 in (121 mm) weights; the pockets now run forward
+// past the column, as far as the base's rounded front corners allow.
+pocket_l = 124;
 pocket_h = base_t - 2;                   // depth, leaves a 2 mm roof
 
 /* [Arm and head] */
@@ -390,11 +393,12 @@ module pocket_cuts() {
 // it drops out, lower it if it won't push in. Pocket coordinates, desk
 // side on z = 0; prints desk side down, tabs up.
 old_lid_t = 2;
+old_pocket_l = 100;    // pocket length in those older bases
 old_lid_tab_h = 5;     // tab height above the lid, inside the 9 mm pocket
 old_lid_grip = grip;
 module pocket_lid_old() {
   w = pocket_w - 2 * plid_clr;
-  l = pocket_l - 2 * plid_clr;
+  l = old_pocket_l - 2 * plid_clr;
   t = 1.6;
   tab_len = 14;
   difference() {
@@ -509,11 +513,16 @@ module arm() {
     hull() {
       translate([0, 0, arm_sock - eps]) linear_extrude(ramp_h) rrect(ramp_w, ramp_d, 3);
       translate([-ramp_w / 2, ramp_y, head_t])
-        cube([ramp_w, eps, light_switch ? ramp_h + 8 : 7]);
+        cube([ramp_w, eps, light_switch ? ramp_h + 8 : tunnel_h]);
     }
-    // Cable tunnel from the socket to the pod.
+    // Cable tunnel from the socket to the pod. On the hinged arm its last
+    // few mm taper into the narrower, taller tip hollow so nothing catches.
     translate([-bore_w / 2, ramp_y - eps, head_t])
-      cube([bore_w, (pivot ? arm_end + 1 : pod_back + 8) - ramp_y + eps, 7]);
+      cube([bore_w, (pivot ? arm_end - 8 : pod_back + 8) - ramp_y + eps, tunnel_h]);
+    if (pivot) hull() {
+      translate([-bore_w / 2, arm_end - 8 - eps, head_t]) cube([bore_w, eps, tunnel_h]);
+      translate([-tip_in / 2, arm_end - 4, hinge_z - win_h / 2]) cube([tip_in, eps, win_h]);
+    }
     // Hinged arm: the tunnel opens into the hollow tip, which is open at
     // its rounded end facing the pod's cable window.
     if (pivot) translate([-tip_in / 2, arm_end - 4, hinge_z - win_h / 2])

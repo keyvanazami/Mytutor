@@ -39,7 +39,7 @@ with the defaults: letter page and the Arducam B0205.
 
 | File | Qty | Notes |
 |---|---|---|
-| `base.stl` | 1 | 150 × 150 mm, prints top side up. The two ballast pockets underneath have a slot at the front and a groove and fingernail notch at the back for the pocket lids |
+| `base.stl` | 1 | 150 × 150 mm, prints top side up. The two ballast pockets underneath are 124 × 52 mm and about 7.5 mm deep under the lid, long enough for 4.75 in (121 mm) weights, and have a slot at the front and a groove and fingernail notch at the back for the pocket lids |
 | `pocket-lid.stl` | 2 | Closes a ballast pocket, flush with the underside. Prints as exported, pocket side down, no supports. Holds about 15% less ballast than the old taped pockets |
 | `post-1.stl` | 1 | Lower column piece, ~123 mm |
 | `post-2.stl` | 1 | Upper column piece, prints upside down so its spigot points up |
@@ -98,7 +98,9 @@ The arm's socket is 18 mm deep (`arm_sock`), not 10 like the base's: at
 10 mm the weight of the pod pried the arm off the top post. The arm is
 taller at the column to make room. Above the post the cable comes out
 into a wide funnel (16 × 12 mm, 10 mm tall) that slopes forward into the
-switch pocket, so it turns the corner easily as you push it up the column. The posts don't change, so the top
+switch pocket, so it turns the corner easily as you push it up the column.
+Along the arm the tunnel is 14 mm wide and 10 mm tall (it was 7), and it
+tapers into the hollow tip instead of stepping in. The posts don't change, so the top
 post just runs 8 mm further into the arm and the lens sits 8 mm lower
 (222 mm instead of 230 mm); add the riser if the page edges get cut off.
 To tune the arm without reprinting the post, change `arm_fit` (default
