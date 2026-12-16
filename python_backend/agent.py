@@ -113,7 +113,12 @@ class GeminiLive:
 
     def __init__(self, api_key: str, *, live_model: str = DEFAULT_LIVE_MODEL) -> None:
         self.api_key = api_key
-        self.client = genai.Client(api_key=api_key)
+        # google-genai 3.x defaults to API version v1, which has no Live
+        # websocket: every live.connect gets "HTTP 404". v1beta has both
+        # Live and the plain calls, so pin it.
+        self.client = genai.Client(
+            api_key=api_key, http_options=types.HttpOptions(api_version="v1beta")
+        )
         self.live_model = live_model
 
     async def generate(self, model: str, prompt: str) -> str:
@@ -177,7 +182,8 @@ class GeminiLive:
             try:
                 session = await open_resumable(connect)
                 break
-            except Exception:
+            except Exception as exc:
+                log.warning("live connect failed: %s: %s", type(exc).__name__, exc)
                 if voice is not None:
                     log.warning("live model refused voice=%s; retrying with the default voice", voice)
                     voice = None
