@@ -39,7 +39,7 @@ with the defaults: letter page and the Arducam B0205.
 
 | File | Qty | Notes |
 |---|---|---|
-| `base.stl` | 1 | 150 × 150 mm, prints top side up. The two ballast pockets underneath are 124 × 52 mm and about 7.5 mm deep under the lid, long enough for 4.75 in (121 mm) weights, and have a slot at the front and a groove and fingernail notch at the back for the pocket lids |
+| `base.stl` | 1 | 150 × 150 mm and 15 mm thick, prints top side up. The two ballast pockets underneath are 124 × 52 mm and about 10.5 mm deep under the lid, long enough for 4.75 in (121 mm) weights, and have a slot at the front and a groove and fingernail notch at the back for the pocket lids |
 | `pocket-lid.stl` | 2 | Closes a ballast pocket, flush with the underside. Prints as exported, pocket side down, no supports. Holds about 15% less ballast than the old taped pockets |
 | `post-1.stl` | 1 | Lower column piece, ~123 mm |
 | `post-2.stl` | 1 | Upper column piece, prints upside down so its spigot points up |

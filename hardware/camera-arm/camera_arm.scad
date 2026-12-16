@@ -181,10 +181,13 @@ clip_len = 12;
 /* [Base] */
 base_w = 150;
 base_d = 150;
-base_t = 12;
+base_t = 15;           // was 12; the extra 3 mm all goes to deeper ballast pockets
 base_r = 22;
 base_front = 20;       // base front edge, ahead of the column centre
-sock_depth = 10;       // how far the column sits into the base
+sock_depth = 10;       // grip length at the column ends (crush ribs)
+// How far the column sits into the base. It deepens along with base_t, so
+// the posts, the cable clips and the lens height don't change.
+base_sock = base_t - 2;
 // The arm's socket is deeper than the base's: at 10 mm the arm pried off
 // the top post under the weight of the pod. The top post runs further up
 // into the arm, so the arm (and the lens) sits arm_sock - sock_depth lower
@@ -249,7 +252,7 @@ lens_h = max((page_w + 2 * frame_margin) / (2 * tan_h),
 // Arm bottom sits lens_drop above the lens; the column runs from the base
 // socket floor up into the arm socket.
 arm_z = lens_h + lens_drop;
-col_bottom = base_t - sock_depth;
+col_bottom = base_t - base_sock;
 col_len = arm_z + sock_depth - col_bottom;
 // Where the arm's underside actually sits on those posts.
 arm_seat = arm_z - (arm_sock - sock_depth);
@@ -354,10 +357,10 @@ module base() {
   difference() {
     translate([0, base_front - base_d / 2, 0]) soft_slab(base_w, base_d, base_t, base_r, 2);
     // Column socket.
-    translate([0, 0, base_t - sock_depth]) linear_extrude(sock_depth + 1) col_profile(fit);
+    translate([0, 0, base_t - base_sock]) linear_extrude(base_sock + 1) col_profile(fit);
     // Cable channel on the underside, from under the column out the back.
     translate([-8, base_front - base_d - 1, -eps])
-      cube([16, base_d - base_front + 1 + bore_d / 2, base_t - sock_depth + 6]);
+      cube([16, base_d - base_front + 1 + bore_d / 2, base_t - base_sock + 6]);
     // Ballast pockets on the underside, either side of the channel. Fill
     // with steel nuts or coins and snap a pocket_lid over each.
     for (s = [-1, 1]) translate([s * pocket_x, pocket_y, 0]) pocket_cuts();
@@ -457,7 +460,7 @@ module pocket_lid() {
 // is the strong way for a print. Crush ribs on both sides hold it in the
 // channel like the column joints.
 chan_w = 16;
-chan_h = base_t - sock_depth + 6;
+chan_h = base_t - base_sock + 6;
 module cable_clip() {
   w = chan_w - 2 * fit;
   h = chan_h - 0.3;            // sits flush with the underside, just short of the ceiling
