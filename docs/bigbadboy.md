@@ -39,6 +39,15 @@ every boot, run once on bigbadboy:
 powershell -ExecutionPolicy Bypass -File C:\Users\o\mytutor\scripts\bigbadboy\install-task.ps1 -AtStartup
 ```
 
+## Restarting on bigbadboy itself
+
+Double-click `C:\Users\o\mytutor\restart.cmd` (it asks for admin rights).
+It runs `scripts\bigbadboy\restart.ps1`, which stops whatever holds port
+8888 and the avatar service, starts the `MyTutor` task again, and waits
+until both answer. Admin matters: a server started over SSH from the Mac
+runs elevated, and a normal shell gets "Access denied" when it tries to
+stop it.
+
 ## iPad, once
 
 The iPad must trust the certificate before the mic and camera work:

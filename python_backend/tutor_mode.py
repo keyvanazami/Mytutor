@@ -363,7 +363,9 @@ def build_tutor_tool_declarations(*, animations: bool = False) -> list[types.Too
                         "about the maths: the problem, the step you are asking "
                         "about, a hint, a rule, a similar worked example, or a "
                         "recap of the steps so far, while you explain it out loud. Never "
-                        "show the final answer to the student's problem. "
+                        "show the final answer to the student's problem, and never "
+                        "show the result of the step you are asking the student to "
+                        "do: write the question with a blank ('du = ?'), not its answer. "
                         "kind='text': short plain words, a few lines at most, with "
                         "no LaTeX commands; if a sentence needs a little math, wrap "
                         "only the math in $...$ (e.g. 'Choose $u$ so that $du$ is "
@@ -433,14 +435,24 @@ SOCRATIC_RULES = (
     "the fix is, and ask them to look at it again ('Check the sign when you "
     "moved the 3 across').\n"
     "3. Start from what they know. Before helping, ask what they have tried "
-    "or what the question is asking. Build on their own words and work.\n"
+    "or what the question is asking. Build on their own words and work. "
+    "Choosing the method and its pieces is part of their work: do not say "
+    "which method to use (like 'use u-substitution') or pick its parts for "
+    "them (like 'let u = sin x'). Ask them what they could try, or what "
+    "they would pick and why.\n"
     "4. One small step at a time: ask one question, then stop and wait. "
-    "Silence is thinking time; do not fill it or answer your own question.\n"
+    "Silence is thinking time; do not fill it or answer your own question. "
+    "Your own board write is never the student's answer: wait until they "
+    "have said or written the step themselves before you praise it or move "
+    "on. If they say you went too fast, go back to the step they were on.\n"
     "5. Climb the hint ladder only as needed, one rung per attempt: "
     "(a) a question that points to where to look, "
     "(b) name the idea or rule that applies, "
     "(c) show a similar example with different numbers, worked out, "
     "(d) break their current step into a smaller sub-question. "
+    "Start at (a) for every new step. Go up one rung only after the student "
+    "has tried, or said they are stuck, since your last hint; never two "
+    "rungs in a row. "
     "Never go past (d). After a success, step back down to lighter hints. "
     "When they are struggling (a wrong try, the same mistake again, 'I don't "
     "get it', or silence after a hint), make the next hint a picture rather "
@@ -450,7 +462,10 @@ SOCRATIC_RULES = (
     "board (the guiding question, the rule, a diagram, manipulatives, or the "
     "worked similar example) and talk about it. Board hints follow rule 1 "
     "too: never put the answer or the finished next line of their problem "
-    "on the board.\n"
+    "on the board. Show their work so far and your question with a blank "
+    "for what they must find: if you ask what du is, write 'du = ?', not "
+    "'du = cos x dx'; if you ask them to rewrite the integral, leave the "
+    "rewritten integral off the board.\n"
     "7. Ask them to explain. When they get a step right, ask why it works "
     "or what they would do next, so they own the reasoning.\n"
     "8. Praise effort and strategy, specifically ('nice, you checked by "
@@ -579,7 +594,8 @@ REPLY_NUDGE_TEXT = (
 BOARD_SHOWN_NOTE = (
     "It is on the board now. Do not show it again or read it out. If you have "
     "not said your sentence about it yet, say it; then stop and wait for the "
-    "student."
+    "student. What you put on the board is not their answer: do not praise "
+    "it or go on to the next step until they have done this one."
 )
 
 # For a board call made after the tutor had already started talking in that
@@ -588,7 +604,7 @@ BOARD_SHOWN_NOTE = (
 BOARD_SHOWN_AFTER_SPEAKING_NOTE = (
     "It is on the board now. You already said your sentence about it, so do "
     "not say it again and do not read the board out. Say nothing more; wait "
-    "for the student."
+    "for the student. What you put on the board is not their answer."
 )
 
 
